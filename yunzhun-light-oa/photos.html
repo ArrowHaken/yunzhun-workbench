@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f8f7">
+<title>拍照上传 · 云准</title>
+<style>
+  :root{
+    --acc:#1d5b45; --accS:#e8f2ec; --ink:#12100d; --ink2:#3b3833; --ink3:#7b8781;
+    --mut:#98a29d; --line:#e4eae7; --line2:#eef2f0; --bg:#f6f8f7;
+    --amb:#a9761b; --ambS:#fdf4e6; --red:#a8443a; --redS:#fbeeec;
+    --ez:cubic-bezier(.2,.7,.3,1);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB",
+      "Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    -webkit-text-size-adjust:100%;
+    overflow-x:hidden;
+  }
+  button{font:inherit;cursor:pointer}
+
+  .top{
+    position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;
+    padding:calc(12px + env(safe-area-inset-top)) 16px 12px;
+    background:rgba(255,255,255,.95);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .top h1{margin:0;font-size:17px;font-weight:700;letter-spacing:0}
+  .top .grow{flex:1}
+  .back{
+    border:0;background:transparent;color:var(--acc);font-size:15px;
+    padding:6px 4px;font-weight:600;display:none
+  }
+  .back.on{display:block}
+
+  .wrap{max-width:920px;margin:0 auto;padding:14px 14px calc(30px + env(safe-area-inset-bottom))}
+  /* 检索条要跟着页面一起停住，否则列表一长又得翻回去改关键词。
+     sticky 得挂在这层 .wrap 上：里面那层高度和它自己一样，粘不住。 */
+  #tools{
+    position:sticky;top:calc(52px + env(safe-area-inset-top));z-index:16;
+    background:var(--bg);padding-bottom:10px;
+  }
+  .tools{padding:0}
+  .q{position:relative;margin:0 0 9px}
+  .q input{
+    width:100%;border:1px solid var(--line);background:#fff;border-radius:12px;
+    padding:12px 14px;font-family:inherit;font-size:15px;line-height:1.4;
+    color:var(--ink);min-height:46px;-webkit-appearance:none;appearance:none;
+  }
+  .q input::placeholder{color:#65766d}
+  .q input:focus{outline:none;border-color:var(--acc)}
+  .seg{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+  .seg::-webkit-scrollbar{display:none}
+  .seg button{
+    flex:0 0 auto;display:flex;align-items:center;gap:6px;white-space:nowrap;
+    border:1px solid var(--line);background:#fff;color:var(--ink2);font-family:inherit;
+    border-radius:10px;padding:9px 13px;font-size:14px;min-height:42px;
+  }
+  .seg button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  .seg b{font-size:13px;font-variant-numeric:tabular-nums;font-weight:600;
+    padding:1px 6px;border-radius:999px;background:#eef2f0;color:var(--ink3)}
+  .seg button.on b{background:rgba(255,255,255,.24);color:#fff}
+
+  /* ---- 订单条目 ---- */
+  .ord{width:100%;display:grid;align-items:center;grid-template-columns:1.1fr 1fr .8fr 1fr 18px;gap:8px;
+    background:white;border:0;border-bottom:1px solid var(--line);padding:16px 14px;text-align:center;color:var(--ink2);font-size:14px}
+  .ord:hover{background:#edf5f0}
+  .ord-no{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .ord .customer{overflow-wrap:anywhere}
+  .ord .count{font-size:13px;color:#5a6961}
+  .tag{justify-self:center;font-size:13px;line-height:1.5;color:#5a6961}
+  .tag.done{color:var(--acc)}.tag.wait{color:#855914}
+  .arw{color:var(--acc);font-size:18px}
+  @media(max-width:600px){
+    .ord{grid-template-columns:minmax(0,1fr) auto 14px;grid-template-areas:'no tag arrow' 'customer count arrow';padding:12px;text-align:left;gap:4px 8px}
+    .ord-no{grid-area:no}.ord .customer{grid-area:customer}.ord .count{grid-area:count;justify-self:end}
+    .ord .tag{grid-area:tag;justify-self:end}.ord .arw{grid-area:arrow}
+  }
+
+  /* ---- 阶段切换：一排胶囊，点一下就换环节 ----------
+     全部阶段摊在一页里要滑很久，换成一次只看一个环节。 */
+  .stabs{
+    position:sticky;top:calc(52px + env(safe-area-inset-top));z-index:15;
+    display:flex;gap:8px;overflow-x:auto;
+    padding:10px 0 12px;margin:0 0 2px;
+    background:var(--bg);
+    scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  }
+  .stabs::-webkit-scrollbar{display:none}
+  .stab{
+    flex:0 0 auto;display:flex;align-items:center;gap:7px;white-space:nowrap;
+    border:1px solid var(--line);background:#fff;color:var(--ink2);
+    border-radius:12px;padding:11px 15px;font-size:14.5px;font-family:inherit;
+    min-height:46px;transition:background-color .15s var(--ez),color .15s var(--ez),
+      border-color .15s var(--ez);
+  }
+  .stab:active{transform:scale(.985)}
+  .stab.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  .stab i{
+    font-style:normal;font-size:12.5px;font-weight:600;
+    padding:3px 7px;border-radius:999px;
+    background:var(--ambS);color:#8a6218;
+  }
+  .stab i.done{background:var(--accS);color:var(--acc)}
+  .stab.on i{background:rgba(255,255,255,.24);color:#fff}
+
+  /* ---- 阶段卡：一张卡就是一个实验环节 ---- */
+  .stage{
+    background:#fff;border:1px solid var(--line);border-radius:14px;
+    margin:0 0 12px;overflow:hidden;
+  }
+  .stage-b{padding:15px 16px}
+
+  /* 阶段里的样本块：一个样本一组，组内是它在这一阶段的照片位 */
+  .sblk{padding:0 0 15px;margin:0 0 15px;border-bottom:1px dashed var(--line2)}
+  .sblk:last-child{border-bottom:0;padding-bottom:0;margin-bottom:0}
+  .smname{
+    font-size:15px;font-weight:600;color:var(--ink2);margin:0 0 11px;
+    word-break:break-word;
+  }
+
+  /* ---- 照片位 ---- */
+  .slot{margin:0 0 16px}
+  .slot:last-child{margin-bottom:0}
+  .slot-h{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+  .slot-h .lb{font-size:15px;font-weight:600;color:var(--ink2)}
+  .slot-h .hint{font-size:13px;color:var(--mut)}
+  .slot-h .ok{margin-left:auto;font-size:12.5px;color:var(--acc);font-weight:600}
+  .slot-h .read-state{font-weight:400;color:#54685c}
+  .slot-h .read-state:empty{display:none}
+  .slot-h .read-state:not(:empty)::before{content:' · '}
+  .read-values:not(:empty){display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(68px,28%) auto;gap:8px;
+    padding:9px 12px;background:var(--accS);color:#435d50;font-size:13px;line-height:1.5}
+  .read-values b{display:block;color:var(--acc);font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .read-values sup{font-size:.7em;line-height:0}
+  .read-values b.missing{color:#81570e;font-weight:500;font-size:15px}
+  .read-values button{min-width:44px;min-height:44px;border:0;border-radius:6px;background:transparent;
+    color:var(--acc);font-size:14px;font-weight:600;padding:0 10px}
+  .read-values button:hover{background:#d8e9df}
+  .read-values button:disabled{opacity:.6;cursor:default}
+  .read-edit{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+  .read-edit .photo-icon{width:17px;height:17px}
+  .read-form{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,33%);gap:9px 12px}
+  .read-form input{display:block;width:100%;min-width:0;min-height:44px;border:1px solid #b5cbbf;border-radius:5px;
+    font:inherit;font-size:16px;font-variant-numeric:tabular-nums;padding:6px 8px;margin-top:4px;color:var(--ink);background:#fff}
+  .read-form input[aria-invalid=true]{border-color:var(--red)}
+  .read-error{grid-column:1/-1;color:#922e27}.read-error:empty{display:none}
+  .read-buttons{grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px}
+  .read-buttons button[type=submit]{padding:0 20px;color:white;background:var(--acc)}
+  @media(max-width:400px){.read-values:not(:empty){padding-inline:8px;gap:4px;font-size:12px}
+    .read-form{column-gap:8px}.read-values b{font-size:16px}.read-values .read-edit{padding-inline:6px}}
+  @media(max-width:359px){.read-edit span{display:none}}
+
+  /* 未上传：一个虚线大按钮，直接唤起相机 */
+  .pick{
+    position:relative;display:flex;align-items:center;justify-content:center;gap:8px;
+    min-height:92px;border:1.5px dashed #cdd8d2;border-radius:12px;
+    background:#fafcfb;color:var(--acc);font-size:15px;font-weight:600;
+    overflow:hidden;
+  }
+  .pick:active{background:#f2f8f5}
+  .pick input[type=file]{
+    position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;
+  }
+
+
+  /* 已上传：缩略图 + 换一张 */
+  .shot{position:relative;border-radius:12px;overflow:hidden;background:#f2f5f3}
+  .shot img{display:block;width:100%;height:auto;max-height:320px;object-fit:cover}
+  .shot-bar{
+    display:flex;align-items:center;gap:10px;padding:10px 12px;background:#fff;
+    border-top:1px solid var(--line2);
+  }
+
+  .mini{
+    border:1px solid var(--line);background:#fff;color:var(--ink2);
+    border-radius:9px;padding:8px 14px;font-size:14px;min-height:40px;
+    position:relative;overflow:hidden;
+  }
+  .mini input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+  .mini.del{color:var(--red);border-color:#efd9d5}
+
+  /* ---- 状态 / 空 ---- */
+  .empty{
+    text-align:center;padding:56px 24px;color:var(--mut);font-size:15px;line-height:1.9
+  }
+  .empty b{display:block;font-size:16px;color:var(--ink2);margin-bottom:6px}
+  .load{text-align:center;padding:40px;color:var(--mut);font-size:15px}
+
+  /* ---- 提示条 ---- */
+  #toast{
+    position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));
+    transform:translateX(-50%) translateY(12px);
+    background:#12231c;color:#fff;font-size:14.5px;padding:13px 20px;border-radius:12px;
+    opacity:0;pointer-events:none;transition:opacity .2s var(--ez),transform .2s var(--ez);
+    z-index:90;max-width:calc(100vw - 40px);line-height:1.5;
+  }
+  #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  #toast.bad{background:#7d2c24}
+
+  /* 上传中的遮罩 */
+  .busy{
+    position:fixed;inset:0;z-index:95;background:rgba(18,16,13,.32);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .busy-in{
+    background:#fff;border-radius:14px;padding:22px 26px;font-size:15px;
+    display:flex;align-items:center;gap:12px;color:var(--ink2)
+  }
+  .spinner{
+    width:20px;height:20px;border:2.5px solid #dfe8e3;border-top-color:var(--acc);
+    border-radius:50%;animation:spin .7s linear infinite;flex:none
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .top{min-height:60px}.top h1{overflow-wrap:anywhere;min-width:0}
+  #tools,.stabs{top:calc(61px + env(safe-area-inset-top))}#view{padding-top:4px}
+  .q input,.seg button,.stab,.pick,.shot,.mini,.stage,.busy-in{border-radius:6px;letter-spacing:0}
+  .shot img{object-fit:contain}.shot-bar{justify-content:flex-end;flex-wrap:wrap}
+  .pick:focus-within,.mini:focus-within,:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+  .slot-h{flex-wrap:wrap}.empty,.slot-h .hint{color:#596b61}
+  .stabs{flex-wrap:wrap;gap:6px}.stab{padding:8px 11px;gap:6px;min-height:42px;font-size:14px}
+  .seg button{flex:1;justify-content:center;min-height:42px;padding:6px;gap:5px;font-size:14px}
+  .seg{gap:6px}.seg b{min-width:18px;padding:1px 4px}
+  .seg button:not(.on) b{color:#486154}
+  .empty .mini{display:block;margin:12px auto;color:var(--acc)}
+  @media(min-width:700px){.tools{display:flex;gap:16px;align-items:center}.q{flex:1;margin:0}.seg button{padding-inline:16px}}
+  @media(max-width:460px){.stabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.stab{flex-direction:column;justify-content:center;gap:2px;padding:5px}.stab i{margin:0}.stabs:has(:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .pick input,.mini input{cursor:pointer}.empty b{overflow-wrap:anywhere}
+  [data-photo-home] .top{min-height:calc(60px + env(safe-area-inset-top));padding-block:calc(8px + env(safe-area-inset-top)) 8px}
+  [data-photo-home] .back{min-height:44px;align-items:center;gap:4px;flex:none}
+  [data-photo-home] .back.on,.photo-refresh,.photo-actions label{display:inline-flex;align-items:center;justify-content:center}
+  [data-photo-home] .q input{font-size:16px}
+  [data-photo-home] :is(.mini,.stab,.seg button){min-height:44px}
+  [data-photo-home] :is(.wrap,.top){padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+  [data-photo-home] .top h1{font-size:16px;color:var(--acc)}
+  [data-photo-home] .top small{font-size:12px;color:#65766d;white-space:nowrap}
+  .photo-refresh{width:44px;height:44px;flex:none;margin-right:-8px;background:none;border:0;color:var(--acc);border-radius:6px}
+  .photo-refresh:disabled{opacity:.55}.photo-refresh:disabled svg{animation:spin .9s linear infinite}
+  .photo-icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .photo-actions{display:flex;gap:8px;flex:1}
+  .photo-actions .pick{gap:6px;flex:1;min-height:52px;color:var(--acc);background:var(--accS);border:0;font-weight:600}
+  .photo-actions .pick:first-child{background:var(--acc);color:white}
+  .shot-bar .photo-actions .pick{min-height:44px;font-size:14px}
+  @media(max-width:360px){.shot-bar{padding:8px;gap:6px}.mini.del{padding-inline:10px}.shot-bar .photo-actions{gap:6px}.shot-bar .photo-icon{display:none}}
+
+  html:has(#camera[open]){overflow:hidden}
+  #camera[open]{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+    width:100%;height:100%;height:100dvh;max-width:none;max-height:none;margin:0;border:0;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background:#101413;color:white;overscroll-behavior:contain}
+  #camera::backdrop{background:#101413}
+  #camera header{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;padding:6px}
+  #camera header div{text-align:center;font-size:15px;font-weight:600;line-height:1.45}
+  #camera small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd7d1;font-size:13px;font-weight:400}
+  #camera button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;min-width:48px;
+    border:0;background:none;color:white;font-size:15px;gap:6px;padding:6px}
+  #camera button:focus-visible{outline-color:white;outline-offset:0}
+  #camera button:disabled{opacity:.4;cursor:default}
+  #camera .photo-icon{width:23px;height:23px}
+  #camera .finder{position:relative;min-height:0;background:#000}
+  #camera video,#camera canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  #camera .cam-notice{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:10px 22px;text-align:center;gap:14px;font-size:15px;background:#151a18}
+  #camera footer{display:grid;grid-template-columns:minmax(0,1fr) 76px minmax(0,1fr);align-items:center;justify-items:center;
+    width:100%;max-width:480px;margin:auto;padding:18px 4px 22px;gap:6px}
+  #camera footer [data-side=right]{grid-column:3}
+  #camera #shutter{width:72px;height:72px;border-radius:50%;border:3px solid white;padding:4px;background:white;background-clip:content-box}
+  #camera #shutter:active{transform:scale(.95)}
+  #camera #usePhoto,#camera #retryCamera{padding:8px 12px;border-radius:6px;background:var(--accS);color:var(--acc);font-weight:600}
+  #camera #usePhoto .photo-icon,#camera #retryCamera .photo-icon{width:18px;height:18px}
+  #camera:is([data-mode=review],[data-mode=error]) footer{grid-template-columns:1fr 1fr}
+  #camera [hidden]{display:none}
+  @media(max-height:480px){#camera header{padding-block:0}#camera footer{padding-block:6px}#camera #shutter{width:56px;height:56px}}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <button class="back" id="back" type="button">‹ 返回</button>
+  <h1 id="title">拍照上传</h1>
+  <span class="grow"></span>
+</div>
+
+<!-- 检索条放在 #view 外面：重画列表时它不动，
+     输入框才不会每敲一个字就失焦。 -->
+<div class="wrap" id="tools" hidden>
+  <div class="tools">
+    <div class="q">
+      <input id="q" type="search" inputmode="search" autocomplete="off"
+        aria-label="搜索订单或样本" placeholder="搜单号、客户名、样本名">
+    </div>
+    <div class="seg" id="seg">
+      <button type="button" data-f="all">全部<b id="nAll">0</b></button>
+      <button type="button" data-f="miss">缺图<b id="nMiss">0</b></button>
+      <button type="button" data-f="done">当前已齐<b id="nDone">0</b></button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap" id="view">
+  <div class="load">正在读取…</div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  var DATA = null;      /* /api/photo-needs 的结果 */
+  var OPEN = null;      /* 当前打开的订单 */
+
+  var $ = function(id){ return document.getElementById(id); };
+  var home = document.documentElement.hasAttribute('data-photo-home');
+  var cameraButtons = home || navigator.maxTouchPoints>0 || matchMedia('(pointer: coarse)').matches;
+  function icon(name){return '<svg class="photo-icon" aria-hidden="true"><use href="'+(home?'photo-icons':'order-icons')+'.svg#'+name+'"></use></svg>';}
+  if(home){
+    $('title').textContent='云准拍照';
+    document.querySelector('.top').insertAdjacentHTML('beforeend','<small id="demoLabel">隔离环境，勿传真实照片</small><button class="photo-refresh" type="button" id="photoRefresh" aria-label="刷新照片清单" title="刷新照片清单">'+icon('RefreshCw')+'</button>');
+    $('photoRefresh').onclick=refresh;
+  }
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  var tT = null;
+  function toast(m, bad){
+    var t = $("toast"); t.textContent = m;
+    t.className = "on" + (bad ? " bad" : "");
+    clearTimeout(tT); tT = setTimeout(function(){ t.className = ""; }, 2400);
+  }
+
+  function busy(on, text){
+    var old = document.getElementById("busy");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    if (!on) return;
+    var d = document.createElement("div");
+    d.id = "busy"; d.className = "busy";
+    d.innerHTML = '<div class="busy-in"><span class="spinner"></span>' +
+      esc(text || "上传中…") + '</div>';
+    document.body.appendChild(d);
+  }
+
+  /* ---------- 列表 ---------- */
+  /* 检索状态存在这两个变量里，不放在 DOM 上：
+     重画列表时输入框和筛选条原地不动，只换 #view，输入焦点不会丢。 */
+  var Q = "";      /* 搜索词：单号 / 客户名 / 样本名 */
+  var F = "all", listY = 0, lastId = '';
+
+  function norm(s){ return String(s == null ? "" : s).toLowerCase(); }
+
+  /* 一个订单算不算命中：单号、客户、任一空样本名，任一处包含就算。
+     查样本名是有意的 —— 实验员常常只记得管号，不记得它在哪张单上。 */
+  function hit(o, q){
+    if (!q) return true;
+    if (norm(o.no).indexOf(q) >= 0 || norm(o.legacyNo).indexOf(q) >= 0) return true;
+    if (norm(o.customer).indexOf(q) >= 0) return true;
+    return (o.receipts || []).concat(o.samples || []).some(function(sm){
+      return norm(sm.name).indexOf(q) >= 0 || norm(sm.no).indexOf(q) >= 0;
+    });
+  }
+
+  function pick(){
+    var q = norm(Q).trim();
+    var base = DATA.orders.filter(function(o){ return hit(o, q); });
+    return {
+      q: q,
+      base: base,
+      miss: base.filter(function(o){return !o.archived && o.missing>0;}),
+      done: base.filter(function(o){return !o.archived && o.sampleCount && o.missing===0;})
+    };
+  }
+
+  function renderList(){
+    OPEN = null;
+    previews.clear();
+    /* 这一页是从工作台的侧栏跳进来的整页，列表状态下「返回」要回工作台，
+       不然人只能靠浏览器后退，侧栏里嵌着打开时后退是退到平台页面去。 */
+    $("back").classList.toggle("on",!home);
+    $("back").textContent = "‹ 工作台";
+    $("title").textContent = home ? "云准拍照" : "拍照上传";
+    if(home)$('demoLabel').hidden=false;
+
+    if (!DATA || !DATA.orders.length){
+      $('tools').hidden=true;
+      $('view').innerHTML='<div class="empty"><b>'+(DATA?'暂无订单':'订单读取失败')+'</b><button class="mini" id="retry" type="button">重新读取</button></div>';
+      $('retry').onclick=refresh;
+      return;
+    }
+
+    $("tools").hidden = false;
+    drawList();
+  }
+
+  /* 只重画 #view 和三个计数，不动输入框 */
+  function drawList(){
+    if (!DATA || !DATA.orders || !DATA.orders.length) return;
+    var p = pick();
+    $("nAll").textContent = p.base.length;
+    $("nMiss").textContent = p.miss.length;
+    $("nDone").textContent = p.done.length;
+    Array.prototype.forEach.call(document.querySelectorAll("#seg button"), function(b){
+      b.classList.toggle("on", b.getAttribute("data-f") === F);
+      b.setAttribute('aria-pressed',String(b.dataset.f===F));
+    });
+
+    var list=F==='miss'?p.miss:F==='done'?p.done:p.base;
+    var h='';
+    if(!list.length)h='<div class="empty"><b>'+(p.q?'未找到匹配订单':F==='miss'?'当前没有缺图的订单':'暂无已齐订单')+'</b></div>';
+    else h=list.map(function(o){
+      var labels=Array.from(new Set((o.receipts || []).concat(o.samples).flatMap(function(s){return s.slots.filter(function(sl){return sl.due && !sl.file;}).map(function(sl){return sl.label;});})));
+      var status=o.archived?'已归档':!o.sampleCount?'待登记样本':!o.missing?'当前已齐':labels.length===1?'缺'+labels[0]+(o.missing>1?' × '+o.missing:''):'缺 '+o.missing+' 张';
+      return '<button class="ord" type="button" data-open="'+esc(o.id)+'">'+
+        '<span class="ord-no">'+esc(o.no || '未编号')+'</span><span class="customer">'+esc(o.customer || '—')+'</span>'+
+        '<span class="count">'+o.sampleCount+' 个样本</span><span class="tag '+(o.archived?'':o.missing?'wait':'done')+'">'+esc(status)+'</span>'+
+        '<span class="arw" aria-hidden="true">›</span></button>';
+    }).join('');
+
+    $("view").innerHTML = h;
+    Array.prototype.forEach.call($("view").querySelectorAll("[data-open]"), function(b){
+      b.onclick = function(){
+        var id = b.getAttribute("data-open");
+        var hitOrder = DATA.orders.filter(function(x){ return x.id === id; })[0];
+        if (hitOrder) {
+          listY=window.scrollY;lastId=id;
+          if(home)history.pushState({photoOrder:id},'');
+          renderOrder(hitOrder);window.scrollTo(0,0);
+        }
+      };
+    });
+  }
+
+  /* ---------- 单个订单 ---------- */
+  /* 阶段顺序固定：实验就是这么走的，不按字母排也不按缺图数排 */
+  var STAGES = [{k:'recv',name:'收样入库'},{k:'dissoc',name:'组织解离'},{k:'sort',name:'分选'},{k:'load',name:'上机'}];
+
+  function photoActions(sl,i){
+    var label=sl.file?'重拍':'拍照';
+    return '<div class="photo-actions">'+
+      '<button type="button" class="pick" data-camera="'+i+'" aria-label="'+label+'：'+esc(sl.label)+'">'+icon('Camera')+label+'</button>'+
+      '<label class="pick">'+icon('Images')+'相册<input type="file" accept="image/*" aria-label="相册：'+esc(sl.label)+'" data-up="'+i+'"></label>'+
+      '<input hidden type="file" accept="image/*" capture="environment" aria-label="系统相机：'+esc(sl.label)+'" data-native="'+i+'"></div>';
+  }
+
+  var previews=new Map(),editForm=null;
+  function concentration(value,input){
+    if(!String(value??'').trim() || !Number.isFinite(Number(value)))return '';
+    if(!Number(value))return '0';
+    var [mantissa,power]=Number(value).toExponential().split('e');
+    return input?mantissa+'e'+power[0]+power.slice(1).padStart(2,'0'):mantissa+' × 10<sup>'+Number(power)+'</sup>';
+  }
+  function leaveCheck(){
+    if(!editForm)return true;
+    if(editForm.getAttribute('aria-busy')==='true')return false;
+    if(Array.from(editForm.querySelectorAll('input')).some(i=>i.value!==i.defaultValue) && !confirm('放弃本次读数修改？'))return false;
+    editForm.cancelCheck();return true;
+  }
+  function editReading(el,info,sm,sl,values){
+    if(!leaveCheck())return;
+    cancelRefresh();
+    var box=el.closest('.slot').querySelector('.read-values'),file=sl.file;
+    box.innerHTML='<form class="read-form" autocomplete="off">'+
+      '<label>活细胞浓度（个/mL）<input name="fconc" maxlength="48" autocapitalize="off" spellcheck="false" value="'+esc(concentration(values.fconc,true))+'"></label>'+
+      '<label>活率（%）<input name="fviab" maxlength="48" inputmode="decimal" value="'+esc(values.fviab)+'"></label>'+
+      '<div class="read-error" role="alert"></div><div class="read-buttons"><button type="button">取消</button>'+
+      '<button type="submit">保存</button></div></form>';
+    var form=editForm=box.querySelector('form'),controls=form.elements,error=form.querySelector('.read-error');
+    var cancel=form.querySelector('[type=button]'),save=form.querySelector('[type=submit]'),stale=false;
+    form.cancelCheck=function(){
+      editForm=null;
+      showReading(el,info,sm,sl);
+      box.querySelector('.read-edit')?.focus({preventScroll:true});
+    };
+    cancel.onclick=function(){form.cancelCheck();refresh(!stale);};
+    form.onkeydown=function(e){if(e.key==='Escape' && !cancel.disabled)cancel.click();};
+    form.oninput=function(e){if(!stale){error.textContent='';e.target.removeAttribute('aria-invalid');}};
+    form.onsubmit=async function(e){
+      e.preventDefault();if(save.disabled || stale)return;
+      var input={fconc:controls.fconc.value,fviab:controls.fviab.value};
+      form.setAttribute('aria-busy','true');error.textContent='';save.textContent='保存中…';
+      for(var field of controls)field.disabled=true;
+      try{
+        var response=await fetch('api/photo-check',{method:'POST',headers:{'content-type':'application/json'},
+          body:JSON.stringify({sid:sm.id,file,version:info.version,values:input}),signal:window.AbortSignal?.timeout?.(15000)});
+        var result=await response.json();
+        if(!result.ok || !result.countRead){
+          stale=response.status===409 || response.status===403;
+          if(stale)cancel.textContent='重新读取';
+          if(result.field==='fconc' || result.field==='fviab')controls[result.field].setAttribute('aria-invalid','true');
+          error.textContent=result.error || '保存失败，请重试';return;
+        }
+        sl.countRead=result.countRead;editForm=null;
+        showReading(el,sl.countRead,sm,sl);
+        toast(sl.countRead.previewOnly?'图片读数已保存，原件未改':result.kept?.length?'已核对，保留 OA 手填值':'读数已核对');
+        refresh(true);
+      }catch{error.textContent='保存失败，请重试';}
+      finally{
+        form.removeAttribute('aria-busy');
+        for(var field of controls)field.disabled=false;
+        save.disabled=stale;save.textContent='保存';
+        form.querySelector('[aria-invalid=true]')?.focus();
+      }
+    };
+    controls.fconc.focus({preventScroll:true});controls.fconc.select();
+  }
+  function showReading(el,info,sm,sl){
+    var box=el.closest('.slot').querySelector('.read-values');
+    if(editForm && box.contains(editForm))return;
+    var status=info?.checked?'已核对':{pending:'识别中',ready:'已识别',review:'待核对',failed:'识别失败'}[info?.status] || '';
+    if(info?.duplicate && info.status!=='pending')status=info.checked?'已核对 · 重复图':'重复图';
+    if(info?.previewOnly && status && !info.checked)status+=' · 仅核对';
+    el.textContent=status;
+    if(!status){box.replaceChildren();return;}
+    var values=info.checked?.values || info.values || info.auto || {};
+    function metric(name,value,suffix){
+      if(info.status==='pending')return '<span>'+name+'<b>…</b></span>';
+      if(!String(value??'').trim() || !Number.isFinite(Number(value)))return '<span>'+name+'<b class="missing">'+(info.checked?'未填写':'未读出')+'</b></span>';
+      return '<span>'+name+'<b>'+(suffix?Number(value)+suffix:concentration(value))+'</b></span>';
+    }
+    var editable=!OPEN.archived && info.version && info.status!=='pending';
+    box.innerHTML=metric('活细胞浓度（个/mL）',values.fconc,'')+metric('活率',values.fviab,'%')+
+      (editable?'<button type="button" class="read-edit" title="修改读数" aria-label="修改读数">'+icon('SquarePen')+'<span>修改</span></button>':'');
+    if(editable)box.querySelector('.read-edit').onclick=()=>editReading(el,info,sm,sl,values);
+  }
+  function updateReadings(flat){
+    $('view').querySelectorAll('[data-read-slot]').forEach(function(el){
+      var {sm,sl}=flat[el.dataset.readSlot],info=sl.countRead,file=sl.file;
+      if(!info?.preview || OPEN.archived)return showReading(el,info,sm,sl);
+      var key=JSON.stringify([sm.id,file]);
+      if(!previews.has(key)){
+        var task=fetch('api/photo-preview',{method:'POST',headers:{'content-type':'application/json'},
+          body:JSON.stringify({sid:sm.id,file:file}),signal:window.AbortSignal?.timeout?.(30000)})
+          .then(r=>r.json()).then(j=>j.ok && j.read?j.read:{status:'failed'}).catch(()=>({status:'failed'}));
+        previews.set(key,task);
+      }
+      showReading(el,{status:'pending',previewOnly:info.previewOnly},sm,sl);
+      var preview=previews.get(key);
+      preview.then(function(read){
+        if(read.status==='failed' && previews.get(key)===preview)previews.delete(key);
+        if(el.isConnected && sl.file===file && sl.countRead?.preview)showReading(el,{...sl.countRead,...read},sm,sl);
+      });
+    });
+  }
+
+  /* 一个照片位：未传就给一个虚线大按钮，已传就给缩略图 + 换/删 */
+  function slotHtml(sl, i){
+    var h = '<div class="slot">' +
+      '<div class="slot-h">' +
+        '<span class="lb">' + esc(sl.label) + '</span>' +
+        (OPEN.archived && !sl.file ? '<span class="hint">未上传</span>' : '') +
+        (sl.file ? '<span class="ok">已上传'+(sl.field==='countimg'?'<span class="read-state" role="status" data-read-slot="'+i+'"></span>':'')+'</span>' : '') +
+      '</div>';
+    if (sl.file){
+      h += '<div class="shot">' +
+        (sl.field==='countimg'?'<div class="read-values" aria-live="polite" aria-atomic="true"></div>':'') +
+        '<img src="' + esc(sl.url) + '" alt="' + esc(sl.label) + '" loading="lazy">' +
+        (OPEN.archived?'':'<div class="shot-bar">' +
+          '<button class="mini del" type="button" data-del="' + i + '">删除</button>' +
+          (cameraButtons?photoActions(sl,i):'<label class="mini">换一张<input type="file" accept="image/*" data-up="' + i + '"></label>')+'</div>') +
+        '</div>';
+    } else if(!OPEN.archived){
+      h += cameraButtons?photoActions(sl,i):'<label class="pick">拍照或选图<input type="file" accept="image/*" aria-label="上传'+esc(sl.label)+'" data-up="' + i + '"></label>';
+    }
+    return h + '</div>';
+  }
+
+  /* 按阶段排，不按样本排。
+     实验员是一次把所有样本的「收样图」拍完，再统一进解离；
+     按样本排列的话，每换一个样本都要重新滑一遍全流程。 */
+  /* 当前选中的环节。上传完刷新时保持不动，
+     否则刚传完一张就被弹到别的阶段，人会以为传丢了。 */
+  var CUR_STAGE = "";
+
+  function renderOrder(o, keep){
+    OPEN = o;
+    /* 订单页里没有列表可筛，检索条留着只会白占两行 */
+    $("tools").hidden = true;
+    $("back").classList.add("on");
+    if(home){$('back').innerHTML=icon('ArrowLeft')+'返回';$('demoLabel').hidden=true;}
+    else $("back").textContent = "‹ 返回";
+    $("title").textContent = o.no || "订单";
+
+    /* 扁平索引：序号跨阶段连续，和 data-up / data-del 对得上。
+       即使一次只渲染一个阶段，索引也必须按全量建。 */
+    var flat = [];
+    var byStage = {};
+    (o.receipts || []).concat(o.samples).forEach(function(sm){
+      sm.slots.forEach(function(sl){
+        var idx = flat.length;
+        flat.push({ sm: sm, sl: sl });
+        (byStage[sl.stage] = byStage[sl.stage] || []).push({ sm: sm, sl: sl, idx: idx });
+      });
+    });
+
+    var avail = STAGES.filter(function(st){
+      return byStage[st.k] && byStage[st.k].length;
+    });
+
+    /* 没指定就落在第一个还缺图的阶段；全齐了就停在第一个 */
+    if (!keep || !byStage[CUR_STAGE]){
+      var firstMiss = avail.filter(function(st){
+        return byStage[st.k].some(function(x){return x.sl.due && !x.sl.file;});
+      })[0];
+      CUR_STAGE=(firstMiss || avail[0] || {}).k || '';
+    }
+
+    /* 阶段切换条 */
+    var h = '<div class="stabs">' + avail.map(function(st){
+      var items = byStage[st.k];
+      var miss=items.filter(function(x){return x.sl.due && !x.sl.file;}).length;
+      var uploaded=items.filter(function(x){return x.sl.file;}).length;
+      var text=uploaded===items.length?'已齐':o.archived?uploaded+'/'+items.length:miss?'缺 '+miss:'待开始';
+      return '<button class="stab' + (st.k === CUR_STAGE ? " on" : "") +
+        '" type="button" data-st="' + st.k + '">' +
+        esc(st.name) +
+        '<i class="'+(uploaded===items.length?'done':'')+'">'+text+'</i>' +
+        '</button>';
+    }).join("") + '</div>';
+
+    var cur = avail.filter(function(st){ return st.k === CUR_STAGE; })[0];
+    if (cur){
+      var items = byStage[cur.k];
+      var groups = [];
+      items.forEach(function(x){
+        var g = groups[groups.length - 1];
+        if (!g || g.sm.id !== x.sm.id) groups.push({ sm: x.sm, list: [x] });
+        else g.list.push(x);
+      });
+
+      h += '<div class="stage">' +
+        '<div class="stage-b">';
+      groups.forEach(function(g){
+        h += '<div class="sblk">' +
+          '<div class="smname">' + esc(g.sm.name || g.sm.no || g.sm.id) + '</div>';
+        g.list.forEach(function(x){ h += slotHtml(x.sl, x.idx); });
+        h += '</div>';
+      });
+      h += '</div></div>';
+    } else {
+      h+='<div class="empty"><b>待登记样本</b></div>';
+    }
+
+    $("view").innerHTML = h;
+    bind(flat);
+    updateReadings(flat);
+
+    /* 切阶段：保持同一个订单，只换环节 */
+    Array.prototype.forEach.call($("view").querySelectorAll("[data-st]"), function(b){
+      b.onclick = function(){
+        if(!leaveCheck())return;
+        CUR_STAGE = b.getAttribute("data-st");
+        renderOrder(o, true);
+        window.scrollTo(0,0);
+      };
+    });
+  }
+
+
+
+  // 仅识别状态有变化时，不替换手机正在使用的相机、相册输入框。
+  function syncReadStatus(order){
+    var skipRead=function(k,v){return k==='countRead'?undefined:v;};
+    if (!OPEN || order.id!==OPEN.id || JSON.stringify(order,skipRead)!==JSON.stringify(OPEN,skipRead)) return false;
+    var slots=o=>(o.receipts || []).concat(o.samples).flatMap(sm=>sm.slots.map(sl=>({sm,sl})));
+    var incoming=slots(order),current=slots(OPEN);
+    current.forEach(function({sl},i){if(sl.field==='countimg')sl.countRead=incoming[i].sl.countRead;});
+    updateReadings(current);
+    DATA.orders[DATA.orders.indexOf(order)]=OPEN;
+    return true;
+  }
+  var picking=false,camera=null;
+  function cancelRefresh(){
+    requestNo++;refreshing=false;
+    if(home)$('photoRefresh').disabled=false;
+  }
+  function bind(all){
+    $('view').querySelectorAll('[data-camera]').forEach(function(button){
+      button.onclick=function(){
+        if(camera || !leaveCheck())return;
+        openCamera(all[button.dataset.camera],button);
+      };
+    });
+    $('view').querySelectorAll('[data-up],[data-native]').forEach(function(inp){
+      // Returning from the phone camera may fire visibilitychange before the file arrives.
+      inp.onclick=function(){if(!leaveCheck())return false;picking=true;cancelRefresh();};
+      inp.oncancel=function(){picking=false;};
+      inp.onchange = function(){
+        picking=false;
+        var i = Number(inp.dataset.up ?? inp.dataset.native);
+        var hit = all[i];
+        var f = inp.files && inp.files[0];
+        if (!hit || !f) return;
+        cancelRefresh();inp.value='';upload(hit, f);
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-del]"), function(b){
+      b.onclick = function(){
+        var i = Number(b.getAttribute("data-del"));
+        var hit = all[i];
+        if (!hit || !leaveCheck()) return;
+        if (!confirm("删除这张「" + hit.sl.label + "」？")) return;
+        cancelRefresh();busy(true,'删除中…');link(hit, '');
+      };
+    });
+  }
+
+  /* ---------- 手机取景 ---------- */
+  function openCamera(hit,button){
+    var actions=button.closest('.photo-actions'),album=actions.querySelector('input:not([capture])');
+    var native=actions.querySelector('input[capture]'),dialog=document.createElement('dialog');
+    if(!dialog.showModal){album.click();return;}
+    cancelRefresh();picking=false;
+    dialog.id='camera';dialog.setAttribute('aria-labelledby','cameraTitle');
+    dialog.innerHTML=`<header>
+      <button type="button" id="closeCamera" aria-label="关闭相机" title="关闭相机">${icon('X')}</button>
+      <div id="cameraTitle">${esc(hit.sl.label)}<small>${esc(hit.sm.name || hit.sm.no || hit.sm.id)}</small></div>
+    </header>
+    <div class="finder">
+      <video autoplay playsinline muted webkit-playsinline></video><canvas hidden></canvas>
+      <div class="cam-notice"><span role="status"></span>
+        <button type="button" id="retryCamera">${icon('RefreshCw')}重试</button>
+      </div>
+    </div>
+    <footer>
+      <button type="button" id="pickAlbum">${icon('Images')}相册</button>
+      <button type="button" id="shutter" title="拍照" aria-label="拍照" disabled></button>
+      <button type="button" id="flipCamera" data-side="right" aria-label="切换镜头" title="切换镜头">${icon('SwitchCamera')}</button>
+      <button type="button" id="nativeCamera">${icon('Camera')}系统相机</button>
+      <button type="button" id="retake">${icon('RefreshCw')}重拍</button>
+      <button type="button" id="usePhoto">${icon('Check')}使用照片</button>
+    </footer>`;
+    document.body.appendChild(dialog);
+    var video=dialog.querySelector('video'),photo=dialog.querySelector('canvas');
+    var notice=dialog.querySelector('.cam-notice'),shutter=$('shutter'),flip=$('flipCamera');
+    var stream=null,facing='environment',attempt=0,watch,timeout,frameObserver;
+    var probe=document.createElement('canvas');probe.width=24;probe.height=18;
+    var pixels=probe.getContext('2d',{willReadFrequently:true});
+    function display(mode,message){
+      var review=mode==='review',error=mode==='error',live=mode==='live';
+      dialog.dataset.mode=mode;
+      video.hidden=review || error;photo.hidden=!review;
+      notice.hidden=live || review;notice.querySelector('span').textContent=message || '';
+      $('retryCamera').hidden=!error || !navigator.mediaDevices?.getUserMedia;
+      $('nativeCamera').hidden=!error;$('pickAlbum').hidden=review;
+      shutter.hidden=flip.hidden=review || error;shutter.disabled=flip.disabled=!live;
+      $('retake').hidden=$('usePhoto').hidden=!review;
+    }
+    function stop(){
+      // 关闭、重试、换镜头后，迟到的授权结果不能重新打开旧镜头。
+      attempt++;clearInterval(watch);clearTimeout(timeout);
+      if(stream)stream.getTracks().forEach(track=>track.stop());
+      stream=null;video.pause();video.srcObject=null;
+    }
+    function close(){
+      frameObserver?.disconnect();
+      stop();camera=null;photo.width=0;dialog.close();dialog.remove();
+      if(button.isConnected)button.focus({preventScroll:true});
+    }
+    function fail(message){stop();display('error',message);}
+    function hasImage(source){
+      // 有些设备有视频尺寸、时间也在走，但只返回纯黑帧。
+      pixels.clearRect(0,0,24,18);pixels.drawImage(source,0,0,24,18);
+      var data=pixels.getImageData(0,0,24,18).data;
+      for(var i=0;i<data.length;i+=4)if(data[i]>5 || data[i+1]>5 || data[i+2]>5)return true;
+      return false;
+    }
+    var noFrame='没有收到有效画面，请检查镜头或重试。';
+    async function start(){
+      stop();photo.width=0;display('opening','正在打开相机…');
+      if(!navigator.mediaDevices?.getUserMedia)return fail('当前页面无法直接取景，可用系统相机或相册。');
+      var current=attempt;
+      timeout=setTimeout(()=>fail('相机未响应，请确认已允许使用相机。'),20000);
+      try{
+        var next=await navigator.mediaDevices.getUserMedia({audio:false,video:{
+          facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}
+        }});
+        if(current!==attempt){next.getTracks().forEach(track=>track.stop());return;}
+        stream=next;clearTimeout(timeout);
+        var track=stream.getVideoTracks()[0];
+        track.onended=()=>{if(current===attempt)fail('相机已断开，请重新连接。');};
+        video.muted=true;video.playsInline=true;video.srcObject=stream;
+        var lastGood=performance.now(),lastTime=-1;
+        watch=setInterval(function(){
+          if(current!==attempt)return;
+          try{
+            var now=performance.now();
+            if(!track.muted && !video.paused && video.readyState>=2 && video.videoWidth && video.videoHeight &&
+              video.currentTime!==lastTime && hasImage(video)){
+              lastTime=video.currentTime;lastGood=now;
+              if(dialog.dataset.mode!=='live')display('live');
+            }else if(now-lastGood>4000)fail(noFrame);
+            else if(now-lastGood>800 && dialog.dataset.mode==='live')display('opening','正在恢复画面…');
+          }catch{fail(noFrame);}
+        },250);
+        await video.play();
+      }catch(e){
+        if(current!==attempt)return;
+        var message={NotAllowedError:'未获相机权限，请在浏览器中允许使用相机。',
+          NotFoundError:'未找到可用的摄像头。',NotReadableError:'相机暂不可用，请关闭其他占用相机的应用后重试。'};
+        fail(message[e.name] || '无法启动相机，请重试或从相册选择。');
+      }
+    }
+    camera={close,interrupt:function(){
+      if(['opening','live'].includes(dialog.dataset.mode))fail('相机已暂停，请重新打开。');
+    }};
+    $('closeCamera').onclick=close;
+    dialog.oncancel=function(e){e.preventDefault();close();};
+    $('pickAlbum').onclick=function(){close();album.click();};
+    $('nativeCamera').onclick=function(){close();native.click();};
+    $('retryCamera').onclick=$('retake').onclick=start;
+    flip.onclick=function(){facing=facing==='environment'?'user':'environment';start();};
+    shutter.onclick=function(){
+      if(shutter.disabled)return;
+      try{
+        if(!stream?.active || stream.getVideoTracks()[0]?.muted || video.readyState<2 || video.paused || !video.videoWidth || !video.videoHeight)return fail(noFrame);
+        drawPhoto(video,photo,video.videoWidth,video.videoHeight);
+        if(!hasImage(photo))return fail(noFrame);
+        stop();display('review');
+      }catch{fail(noFrame);}
+    };
+    $('usePhoto').onclick=function(){
+      if(dialog.dataset.mode!=='review')return;
+      var data;
+      try{data=photo.toDataURL('image/jpeg',0.82);}catch{}
+      if(!data?.startsWith('data:image/jpeg;base64,'))return fail('照片处理失败，请重拍。');
+      close();uploadImage(hit,data);
+    };
+    // 工作台切换角色只隐藏 iframe，不一定触发页面的 visibilitychange。
+    var frame=window.frameElement;
+    if(frame){
+      frameObserver=new MutationObserver(()=>{if(frame.hidden && dialog.open)close();});
+      frameObserver.observe(frame,{attributes:true,attributeFilter:['hidden']});
+    }
+    dialog.showModal();start();
+  }
+
+  /* ---------- 上传 ---------- */
+  function drawPhoto(source,canvas,width,height){
+    var scale=Math.min(1,1800/Math.max(width,height));
+    canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+    canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+  }
+  function shrink(file){
+    /* 手机上原图 4~8MB，直接传又慢又占地方。
+       长边压到 1800，JPEG 0.82，肉眼看不出差别，体积降到十分之一。 */
+    return new Promise(function(resolve, reject){
+      var r = new FileReader();
+      r.onerror = function(){ reject(new Error("读不了这张图")); };
+      r.onload = function(){
+        var img = new Image();
+        img.onerror = function(){ reject(new Error("图片打不开")); };
+        img.onload = function(){
+          try {
+            var cv=document.createElement('canvas');
+            drawPhoto(img,cv,img.naturalWidth,img.naturalHeight);
+            resolve(cv.toDataURL('image/jpeg',0.82));
+          } catch(e){reject(new Error('图片处理失败'));}
+        };
+        img.src = r.result;
+      };
+      r.readAsDataURL(file);
+    });
+  }
+
+  function upload(hit, file){
+    busy(true, "压缩中…");
+    shrink(file).then(data=>uploadImage(hit,data)).catch(function(e){
+      busy(false);toast(e.message || '图片处理失败',true);
+    });
+  }
+  function uploadImage(hit,dataUrl){
+    busy(true, "上传中…");
+    return fetch("api/photo", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ image:dataUrl,name:hit.sl.field }),
+    }).then(function(r){ return r.json(); }).then(function(j){
+      if (!j || !j.ok) throw new Error((j && j.error) || "上传失败");
+      return link(hit, j.file);
+    }).catch(function(e){
+      busy(false);
+      toast(e.message || "上传失败", true);
+    });
+  }
+
+  function link(hit, file){
+    return fetch("api/photo-link", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        sid: hit.sm.id,
+        stage: hit.sl.stage,
+        field: hit.sl.field,
+        file: file, previous: hit.sl.file,
+      }),
+    }).then(function(r){ return r.json(); })
+      .then(function(j){
+        if (!j || !j.ok) throw new Error((j && j.error) || "保存失败");
+        // 关联回执已确认文件名；下一张可立即拍，不等待清单或后台读数。
+        if (OPEN && (OPEN.receipts || []).concat(OPEN.samples).includes(hit.sm)) {
+          hit.sl.file=file;hit.sl.url=file?'api/photo/'+encodeURIComponent(file):'';
+          hit.sl.countRead=j.countRead;
+          if(file)hit.sl.due=true;
+          var rows=(OPEN.receipts || []).concat(OPEN.samples);
+          hit.sm.missing=hit.sm.slots.filter(sl=>sl.due && !sl.file).length;
+          OPEN.missing=rows.reduce((n,sm)=>n+sm.missing,0);
+          renderOrder(OPEN,true);
+        }
+        busy(false);
+        toast(file ? '已上传' : '已删除');
+        refresh(true);
+      })
+      .catch(function(e){
+        busy(false);toast(e.message || '保存失败',true);return refresh();
+      });
+  }
+
+  var requestNo=0,refreshing=false;
+  function refresh(quiet){
+    if(camera)return;
+    if(editForm && (quiet===true || !leaveCheck()))return;
+    quiet=quiet===true;
+    if(quiet && (refreshing || picking || $('busy') || document.hidden || window.frameElement?.hidden))return;
+    var request=++requestNo;
+    refreshing=true;
+    if(home && !quiet){$('photoRefresh').disabled=true;picking=false;}
+    return fetch('api/photo-needs',{cache:'no-store',signal:window.AbortSignal?.timeout?.(15000)}).then(function(r){
+      if(!r.ok)throw Error();return r.json();
+    }).then(function(j){
+      if(request!==requestNo)return;
+      if(!j?.ok || !Array.isArray(j.orders))throw Error();
+      if(quiet && (picking || $('busy') || document.hidden || j.rev===DATA?.rev))return;
+      var old=DATA;
+      DATA=j;
+      var id=home?history.state?.photoOrder:OPEN?.id;
+      var order=id && DATA.orders.find(function(o){return o.id===id;});
+      if(order && syncReadStatus(order))return;
+      if(quiet && !order && !OPEN && JSON.stringify(j.orders)===JSON.stringify(old?.orders))return;
+      if(order)renderOrder(order,OPEN?.id===id);else renderList();
+    }).catch(function(){
+      if(request!==requestNo || quiet)return;
+      if(DATA){toast('订单更新失败，请重试',true);return;}
+      renderList();
+    }).finally(function(){
+      if(request!==requestNo)return;
+      refreshing=false;
+      if(home)$('photoRefresh').disabled=false;
+    });
+  }
+
+  /* 搜索：边打边筛。输入框在 #view 外面，drawList 只换列表，
+     所以敲字不会失焦、光标也不会跳。 */
+  $("q").oninput = function(){
+    Q = this.value || "";
+    if (OPEN) return;      /* 订单页没有列表可筛，别去动 #view */
+    drawList();
+  };
+
+  /* 筛选：全部 / 缺图 / 已齐。三个都是相对当前搜索词再收一层。 */
+  Array.prototype.forEach.call(document.querySelectorAll("#seg button"), function(b){
+    b.onclick = function(){
+      F = b.getAttribute("data-f") || "all";
+      if (!OPEN) drawList();
+    };
+  });
+
+  /* 列表态的返回回工作台；订单态的返回回列表。两个出口不一样，
+     所以按当前是否打开了订单分流，不能一律 renderList。 */
+  function backToList(){
+    renderList();window.scrollTo(0,listY);
+    var row=Array.from(document.querySelectorAll('[data-open]')).find(function(b){return b.dataset.open===lastId;});
+    if(row)row.focus({preventScroll:true});
+  }
+  if(home){
+    history.scrollRestoration='manual';
+    window.addEventListener('popstate',function(e){
+      if(camera)camera.close();
+      if(!leaveCheck()){history.pushState({photoOrder:OPEN.id},'');return;}
+      picking=false;
+      var order=DATA?.orders.find(function(o){return o.id===e.state?.photoOrder;});
+      if(order){renderOrder(order);window.scrollTo(0,0);}else backToList();
+    });
+  }
+  $("back").onclick = function(){
+    if(!leaveCheck())return;
+    if(home){if(OPEN)history.back();return;}
+    if(OPEN)backToList();else location.href = "./";
+  };
+
+  /* 手机从相册返回时不一定触发 resize，但切回页面时刷新一次最稳 */
+  function resume(){if(!document.hidden && !$('busy') && !picking && !editForm)refresh();}
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden)camera?.interrupt();else resume();
+  });
+  window.addEventListener('pagehide',function(){camera?.close();});
+  var ticks=0;
+  setInterval(function(){
+    var pending=OPEN && CUR_STAGE==='dissoc' && OPEN.samples.some(sm=>sm.slots.some(sl=>sl.countRead?.status==='pending'));
+    if(DATA && (++ticks%8===0 || pending))refresh(true);
+  },750);
+  window.addEventListener('message',function(e){
+    if(e.source===parent && e.origin===location.origin && e.data?.type==='yunzhun-resume')resume();
+  });
+  refresh();
+})();
+</script>
+</body>
+</html>

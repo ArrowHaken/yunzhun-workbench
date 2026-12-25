@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>邮件档案 · 云准</title>
+<style>
+:root{--ink:#192b27;--muted:#576b65;--line:#dce5e0;--green:#166348;--pale:#ecf5f0;--amber:#8c5112}
+*{box-sizing:border-box;min-width:0;letter-spacing:0}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:#fff;font:14px/1.55 system-ui,'PingFang SC','Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums}
+button,input,select,a{font:inherit;color:inherit}button,a,select{cursor:pointer}button{background:none;border:0;padding:0}a{text-decoration:none}
+button:disabled{opacity:.45;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #278063;outline-offset:1px}
+svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
+h1,h2,h3,p,dl,dd{margin:0}h1{font-size:21px}h2{font-size:17px;line-height:1.4}h3{font-size:14px}small,.muted{font-size:13px;color:var(--muted)}
+.bar,.action,.square,.query,.file,.raw{display:flex;align-items:center;gap:8px}.bar{flex-wrap:wrap}.between{justify-content:space-between}
+.action,.square,select,.query,input[type=date],.mapping input{border:1px solid #cad7d0;background:#fff;border-radius:5px;height:36px;padding:0 10px}
+.action,.square{justify-content:center;font-weight:550;white-space:nowrap;flex:none}.square{width:36px;padding:0;color:var(--muted)}
+.action:hover:not(:disabled),.square:hover:not(:disabled){background:#f3f8f5;color:var(--green)}
+.primary{background:var(--green);color:white;border-color:var(--green)}.primary:hover:not(:disabled){background:#104d38;color:white}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr);height:100dvh;overflow:hidden}
+.workspace.active{grid-template-columns:minmax(0,1fr) minmax(385px,36%)}
+main,aside{overflow:auto;min-height:0;scrollbar-gutter:stable}
+main{padding:0 24px 20px}header{padding:20px 0 12px;gap:12px}.heading{gap:14px}
+#status{font-size:12px;color:var(--muted)}.problem,#notice.error{color:#a53c24}#notice:not(:empty){padding:6px 0;font-size:13px;overflow-wrap:anywhere}#notice:not(.error){color:var(--green)}
+.controls{border-bottom:1px solid var(--line);column-gap:22px}.controls button{font-weight:550;padding:9px 0 11px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
+.controls button[aria-pressed=true]{border-color:var(--green);color:var(--green)}.controls b{margin-left:6px;font-weight:500;font-size:13px}
+#pending:not(:empty):not([data-zero]){color:var(--amber)}
+.filters{padding:15px 0;gap:10px}.query{flex:1 1 245px;color:var(--muted)}.query input{flex:1;outline:none;border:0;color:var(--ink);padding:0;background:none;height:100%}
+.query:focus-within{border-color:var(--green);box-shadow:0 0 0 2px #1c79531a}select,input[type=date]{font-size:13px;max-width:100%}select{padding-right:6px}#vendor{max-width:180px}
+.dates{gap:6px;flex-wrap:nowrap;color:var(--muted)}.dates input{color:var(--ink);width:137px}.clear{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--green);min-height:34px}
+table{width:100%;border-spacing:0;table-layout:fixed;text-align:left;overflow-wrap:anywhere}th{padding:10px 12px;background:#f4f7f5;color:var(--muted);font-size:13px;font-weight:500;position:sticky;top:0;z-index:1}
+th:first-child{border-radius:5px 0 0 5px}th:last-child{border-radius:0 5px 5px 0}td{padding:14px 12px;border-bottom:1px solid #e6ece9}
+main th:nth-child(1){width:29%}main th:nth-child(2){width:19%}main th:nth-child(4){width:140px}main th:nth-child(5){width:121px}main th:nth-child(6){width:96px}
+tbody tr{cursor:pointer}tbody tr:hover{background:#f6faf8}tbody tr[aria-current=true]{background:var(--pale);box-shadow:inset 3px 0 var(--green)}
+td small,.subject,.single{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;max-width:100%}td small{margin-top:3px;font-size:12px}.subject{font-size:14px;font-weight:600;text-align:left;color:var(--ink)}
+.subject:hover,.goto:hover,.file:hover,.raw:hover{text-decoration:underline;color:var(--green)}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:550;color:var(--green);white-space:nowrap}
+.badge:before{content:'';width:6px;height:6px;border-radius:50%;background:#3e9472}.pending{color:var(--amber)}.pending:before{background:#cd852f}
+.empty{text-align:center;color:var(--muted);padding:55px 0}.empty svg{display:block;margin:0 auto 12px;width:26px;height:26px}
+footer{padding-top:14px;color:var(--muted);font-size:13px}#next svg,#nextRef svg{transform:rotate(180deg)}
+aside{border-left:1px solid var(--line);overflow-wrap:anywhere;background:#fff;padding:0 22px 28px}
+aside>header{position:sticky;top:0;background:white;z-index:2;border-bottom:1px solid var(--line);padding:12px 0}
+#close{border:none}#detail>section{padding:16px 0;border-bottom:1px solid var(--line)}#detail>section:last-child{border-bottom:0}
+.intro h2{flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.intro .muted{margin-top:6px;row-gap:2px;column-gap:12px}.intro .vendor{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{display:grid;grid-template-columns:62px 1fr;gap:6px 10px;font-size:13px}dt{color:var(--muted)}
+.ref-nav{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto 36px 36px;align-items:center;margin-bottom:12px}
+.ref-nav .query{grid-column:1/-1}.ref-nav select{width:100%;text-overflow:ellipsis}.ref-nav small{white-space:nowrap}
+.columns,.values{display:grid;grid-template-columns:40% 1fr;font-size:13px}.columns{margin-top:9px;color:var(--muted);background:#f4f7f5;font-size:12px}
+.columns>*,.values>*{padding:6px 7px;border-bottom:1px solid #edf1ef}.values dd{font-weight:550}.values dd,.values dt{white-space:pre-wrap}
+.with-units dd,.with-units .original{display:grid;grid-template-columns:minmax(0,1fr) 32%;gap:6px}.values dd span:only-child{grid-column:1/-1}.values small{font-weight:400}
+.ref{color:var(--green);font-size:14px}.file,.raw,.goto{color:var(--green);font-size:13px;font-weight:550;text-align:left}
+.raw{display:inline-flex;margin-top:13px}.file{margin-top:10px}.file:has(img){display:block;cursor:zoom-in}
+.file img{display:block;width:100%;max-height:260px;object-fit:contain;border:1px solid var(--line);border-radius:4px;margin-bottom:5px}
+.show-grid{display:inline-flex;align-items:center;color:var(--green);font-weight:550;gap:6px}.show-grid:hover{text-decoration:underline}
+#openGrid{margin-left:auto;color:var(--green);font-size:13px;height:33px}
+#reportGrid{width:min(1420px,96%);max-width:none;max-height:94dvh;padding:0;border:0;border-radius:7px;color:var(--ink);box-shadow:0 14px 50px #0c291d33}
+#reportGrid[open]{display:flex;flex-direction:column}#reportGrid::backdrop{background:#152d284d}
+#reportGrid header{padding:15px 18px;flex-wrap:nowrap;gap:12px}#gridTitle{flex:1;overflow-wrap:anywhere}
+#gridMeta{display:block;font-weight:400;font-size:13px;margin-top:3px;color:var(--muted)}#gridFilter{flex:0 1 300px}
+#gridScroll{overflow:auto;overscroll-behavior:contain;scroll-padding-top:60px}#reportGrid table{table-layout:auto;width:max-content;min-width:100%;font-size:13px;overflow-wrap:normal}
+#reportGrid th{white-space:nowrap;border-radius:0;font-weight:550;border-bottom:1px solid var(--line)}#reportGrid th small{display:block;font-weight:400;font-size:12px}
+#reportGrid td{padding:10px 12px;max-width:270px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;min-width:78px}
+#reportGrid tr:not(:hover):not([aria-current=true]){background:white}
+#reportGrid :is(td,th):first-child{position:sticky;left:0;box-shadow:1px 0 var(--line);max-width:170px;min-width:112px}
+#reportGrid th:first-child{z-index:2}#reportGrid td:first-child{background:inherit;z-index:1}
+#reportGrid td button{color:var(--green);font-weight:600;text-align:left;overflow-wrap:anywhere}#reportGrid td button:hover{text-decoration:underline}
+#reportGrid .file{display:inline-block;margin:0}#reportGrid .file img{width:70px;height:43px;margin:0}#reportGrid .file span{display:none}
+summary{cursor:pointer;color:var(--muted);font-size:13px}details p{white-space:pre-wrap;font-size:13px;margin-top:8px}
+.warning{margin:0 0 10px;color:var(--amber);font-size:13px}.mapping label{display:block;font-size:13px;color:var(--muted);margin:9px 0}.mapping input{width:100%;margin:4px 0 0;color:var(--ink)}
+.mapping .problem{margin:8px 0;font-size:13px}.mapping .action{margin-top:12px}
+@media (min-width:1051px) and (max-width:1499px){.active :is(th,td):nth-child(2),.active :is(th,td):nth-child(4){display:none}.active th:first-child{width:39%}.active .query{flex-basis:100%}}
+@media(max-width:1050px){.workspace.active{display:block}.active main{display:none}aside{height:100%;border:none;max-width:740px;margin:auto}.query{flex-basis:100%}main th:nth-child(4){width:112px}main th:nth-child(5){width:108px}main{padding-inline:16px}}
+@media(max-width:850px){main :is(th,td):nth-child(4){display:none}main th:nth-child(1){width:33%}}
+@media(max-width:700px){
+ main,aside{padding-inline:13px;scrollbar-gutter:auto}header{padding:14px 0 6px}.heading{display:block}.heading h1{font-size:18px}.heading #status{display:block}.controls{gap:19px}
+ .filters{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;padding:12px 0}.query,.dates{grid-column:1/-1}.dates input{flex:1;width:0;padding-inline:6px}#vendor{max-width:none}.query input,.mapping input{font-size:16px}
+ .controls button{font-size:13px}.controls b{margin-left:4px}.clear{min-height:22px}.action{font-size:13px;padding-inline:9px}
+ main thead{display:none}main :is(table,tbody){display:block}main tbody tr{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:12px 7px;border-top:1px solid var(--line)}
+ main td{padding:0;border:0;font-size:13px;align-self:center}main td:first-child{grid-row:1;grid-column:1}main td:nth-child(6){grid-row:1;grid-column:2;text-align:right}
+ main td:nth-child(2){grid-row:2;grid-column:1;color:var(--muted)}main td:nth-child(5){grid-row:2;grid-column:2;color:var(--muted);font-size:12px;text-align:right}
+ main td:nth-child(3){grid-row:3;grid-column:1/-1}main td:nth-child(3)>*{display:inline;margin-right:8px;white-space:normal}main td:nth-child(2) small{display:none}
+ #reportGrid{width:100%;max-height:100dvh;border-radius:0}#reportGrid header{flex-wrap:wrap;gap:8px;padding:12px}#gridFilter{flex:1 1 100%;order:1}#gridTitle{font-size:15px}#gridMeta{font-size:12px}
+ #reportGrid :is(td,th):first-child{min-width:100px;max-width:120px}
+ #detail>section{padding:14px 0}
+}
+</style>
+</head>
+<body>
+<div class="workspace" id="workspace">
+  <main id="main">
+    <header class="bar between">
+      <div class="bar heading"><h1>邮件档案</h1><span id="status" role="status"></span></div>
+      <div class="bar">
+        <button type="button" class="square" id="refresh" title="刷新档案" aria-label="刷新档案"><svg><use href="order-icons.svg#RefreshCw"/></svg></button>
+        <input type="file" accept=".eml,message/rfc822" id="upload" multiple hidden>
+        <button type="button" id="import" class="action primary" hidden><svg><use href="order-icons.svg#ArchiveRestore"/></svg><span id="importLabel">导入邮件</span></button>
+      </div>
+    </header>
+    <div class="bar controls" id="controls" role="group" aria-label="关联状态">
+      <button type="button" data-status="all" aria-pressed="true">全部<b id="all"></b></button>
+      <button type="button" data-status="pending" aria-pressed="false">未关联<b id="pending"></b></button>
+      <button type="button" data-status="linked" aria-pressed="false">已关联<b id="linked"></b></button>
+    </div>
+    <form class="bar filters" id="filters">
+      <label class="query"><svg><use href="order-icons.svg#Search"/></svg><input id="query" type="search" autocomplete="off" maxlength="250" aria-label="搜索邮件档案" placeholder="搜文库、订单、主题、数据或附件"></label>
+      <select id="vendor" aria-label="外送公司"><option value="">全部公司</option></select>
+      <select id="source" aria-label="来源"><option value="">全部来源</option><option value="mail">邮件回件</option><option value="pdf">报告导入</option><option value="html">网页报告</option><option value="manual">手工登记</option></select>
+      <div class="bar dates"><input type="date" id="from" aria-label="档案起始日期"><span>至</span><input type="date" id="to" aria-label="档案截止日期"></div>
+      <button class="clear" type="button" id="clear" hidden><svg><use href="order-icons.svg#X"/></svg>清空筛选</button>
+    </form>
+    <p id="notice" role="status"></p>
+    <table aria-label="外送库检回件"><thead><tr><th>邮件主题 / 报告号</th><th>外送公司</th><th>文库编号 / 订单</th><th>数据与附件</th><th>日期</th><th>状态</th></tr></thead><tbody id="rows"></tbody></table>
+    <div class="empty" id="empty"><svg><use href="order-icons.svg#Archive"/></svg><span>正在读取档案</span></div>
+    <footer class="bar between" hidden><span id="total"></span><div class="bar" id="pages">
+      <button id="prev" class="square" title="上一页" aria-label="上一页"><svg><use href="order-icons.svg#ArrowLeft"/></svg></button>
+      <span id="page"></span><button id="next" class="square" title="下一页" aria-label="下一页"><svg><use href="order-icons.svg#ArrowLeft"/></svg></button>
+    </div></footer>
+  </main>
+  <aside id="panel" hidden aria-label="回件详情">
+    <header class="bar between"><strong>回件详情</strong><button id="openGrid" class="action" type="button" aria-haspopup="dialog" hidden><svg><use href="order-icons.svg#Table2"/></svg>查看明细表</button><button class="square" id="close" type="button" title="返回列表" aria-label="返回列表"><svg><use href="order-icons.svg#X"/></svg></button></header>
+    <div id="detail"></div>
+  </aside>
+</div>
+<dialog id="reportGrid" aria-labelledby="gridTitle">
+  <header class="bar"><h2 id="gridTitle">报告明细表<span id="gridMeta"></span></h2>
+    <label class="query" id="gridFilter"><svg><use href="order-icons.svg#Search"/></svg><input id="gridSearch" type="search" maxlength="250" autocomplete="off" placeholder="搜编号或原值" aria-label="搜索明细表"></label>
+    <small role="status" id="gridCount"></small>
+    <button id="gridClose" class="square" type="button" title="关闭明细表" aria-label="关闭明细表" autofocus><svg><use href="order-icons.svg#X"/></svg></button>
+  </header>
+  <div id="gridScroll"><table aria-label="报告原始数据"><thead><tr id="gridHead"></tr></thead><tbody id="gridRows"></tbody></table>
+    <p id="gridEmpty" class="empty" hidden>没有匹配的文库</p>
+  </div>
+</dialog>
+<script type="module" src="mail-archive.js"></script>
+</body>
+</html>

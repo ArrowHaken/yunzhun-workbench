@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>云准 · Index 台账</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0}
+:root{
+  --ink:#18241f;--ink2:#35443d;--muted:#5b6c63;--faint:#65756c;
+  --line:#dce5df;--line2:#edf2ef;--paper:#f4f7f5;--surface:#FFFFFF;
+  --v:#1F4E79;--v-soft:#EEF3F9;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --keymin:124px;--keymax:170px;
+}
+body{
+  font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  background:var(--paper);color:var(--ink);font-size:14px;line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1280px;margin:0 auto;padding:0 24px}
+
+header.top{background:var(--surface);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;height:60px}
+.brand{display:flex;align-items:center;gap:11px}
+.views{display:flex;align-items:stretch;flex:none;margin-right:auto;border:1px solid var(--line);border-radius:6px;padding:2px;background:var(--paper)}
+.views button{appearance:none;border:0;border-radius:4px;padding:0 12px;height:29px;font:inherit;font-size:13px;color:var(--ink2);background:none;cursor:pointer;white-space:nowrap}
+.views button[aria-selected=false]:hover{color:var(--v)}
+.views [aria-selected=true]{background:var(--v);color:white;font-weight:600}
+.views #oaOrders{margin-left:3px;border-left:1px solid var(--line)}
+.views button:disabled{cursor:default;color:var(--muted);opacity:.65}
+#catalogueNotice{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+.views button:focus-visible,#sentDay:focus-visible{outline:2px solid var(--v);outline-offset:2px}
+#sentCount{font-variant-numeric:tabular-nums;margin-left:5px}
+#sentDay{height:33px;background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:0 8px;font:inherit;font-size:13px;color:var(--ink2)}
+.mark{font-size:10.5px;letter-spacing:.18em;color:var(--muted);border:1px solid var(--line);padding:2px 6px;border-radius:3px;line-height:1.55;flex:none}
+h1{font-size:16px;font-weight:600;margin:0;letter-spacing:.01em;white-space:nowrap}
+.meta{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;line-height:1.5;flex:none}
+
+nav.tabs{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+nav.tabs .wrap{display:flex;overflow-x:auto;scrollbar-width:none}
+nav.tabs .wrap::-webkit-scrollbar{display:none}
+.tab{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:12px 16px 10px;font:inherit;font-size:14px;color:var(--ink2);cursor:pointer;display:flex;align-items:center;gap:7px;white-space:nowrap;transition:color .15s,border-color .15s}
+.tab:hover{color:var(--ink)}
+.tab .dot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.28;flex:none}
+.tab .cnt{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tab[aria-selected="true"]{color:var(--v);border-bottom-color:var(--v);font-weight:600}
+.tab[aria-selected="true"] .dot{opacity:1;background:var(--v)}
+.tab:focus-visible{outline:2px solid var(--v);outline-offset:-3px}
+
+aside.bar{background:var(--surface);border-bottom:1px solid var(--line)}
+aside.bar .wrap{display:flex;align-items:center;gap:9px;padding:11px 24px;flex-wrap:wrap}
+.search{position:relative;flex:0 1 290px;min-width:170px}
+.search input{width:100%;height:33px;padding:0 11px 0 30px;border:1px solid var(--line);border-radius:5px;font:inherit;font-size:13.5px;background:var(--paper);color:var(--ink)}
+.search input:focus{outline:none;border-color:var(--v);background:#fff;box-shadow:0 0 0 3px var(--v-soft)}
+.search input::placeholder{color:#666d73}
+.search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:13px;height:13px;color:var(--muted);pointer-events:none}
+.btn{appearance:none;font:inherit;font-size:13px;height:33px;padding:0 11px;border-radius:5px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:border-color .15s,color .15s,background .15s}
+.btn:hover{border-color:#CDCBC5;color:var(--ink)}
+.btn:focus-visible{outline:2px solid var(--v);outline-offset:2px}
+.btn.primary{background:var(--v);border-color:var(--v);color:#fff}
+.btn.primary:hover{filter:brightness(1.09);color:#fff}
+.toggle{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink2);cursor:pointer;user-select:none;padding:0 2px;white-space:nowrap}
+.toggle input{appearance:none;width:31px;height:18px;border-radius:9px;background:#DCDBD4;position:relative;cursor:pointer;transition:background .15s;flex:none;margin:0}
+.toggle input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+.toggle input:checked{background:var(--v)}
+.toggle input:checked::after{transform:translateX(13px)}
+.toggle input:focus-visible{outline:2px solid var(--v);outline-offset:2px}
+.sep{width:1px;height:19px;background:var(--line)}
+.spacer{flex:1}
+.hint{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+main{padding:16px 0 100px}
+.caption{font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.7}
+.caption b{font-weight:600;color:var(--ink2)}
+
+.tbl-wrap{background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:auto;max-height:calc(100vh - 268px)}
+table{border-collapse:separate;border-spacing:0;font-size:12.5px;width:max-content;min-width:100%}
+table.empty{width:100%}
+table.empty thead{display:none}
+table.empty td{padding:34px 12px;font-size:13px;white-space:normal;overflow-wrap:anywhere;color:var(--ink2)}
+table.empty button{margin-inline-start:10px}
+thead th{position:sticky;top:0;z-index:3;background:var(--paper);text-align:center;font-weight:600;font-size:12px;color:var(--ink2);padding:9px 11px;white-space:nowrap;border-bottom:1px solid var(--line);height:44px;vertical-align:middle;line-height:1.35}
+thead th.req{background:var(--v-soft);color:var(--v)}
+thead th.req::after{content:"";position:absolute;left:50%;bottom:6px;transform:translateX(-50%);width:15px;height:2px;background:var(--v);border-radius:1px}
+
+th.c-key,td.c-key{position:sticky;left:0;z-index:4;background:var(--surface);min-width:var(--keymin);max-width:var(--keymax);overflow:hidden;white-space:nowrap;box-shadow:1px 0 0 var(--line),7px 0 9px -7px rgba(20,25,30,.16)}
+thead th.c-key{z-index:6;background:var(--paper)}
+
+tbody td{padding:0 11px;height:34px;border-bottom:1px solid var(--line2);white-space:nowrap;vertical-align:middle;text-align:center;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+tbody td.req{background:var(--v-soft)}
+tbody tr:hover td{background:#f5f9f7}
+tbody tr:hover td.req{background:var(--v-soft)}
+tbody tr.sel td{background:var(--v-soft)}
+tbody tr:last-child td{border-bottom:0}
+td.mono{font-family:var(--mono);font-size:12px;letter-spacing:0;font-variant-ligatures:none}
+#tbl :is(button,input,select){text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums}
+
+.keycell{display:flex;align-items:center;justify-content:center;gap:8px;padding:0}
+.keycell input{appearance:none;width:14px;height:14px;border:1px solid #C7C6BF;border-radius:3px;background:#fff;cursor:pointer;flex:none;margin:0;position:relative}
+.keycell input:checked{background:var(--v);border-color:var(--v)}
+.keycell input:checked::after{content:"";position:absolute;left:3px;top:3.5px;width:7px;height:4px;border-left:1.7px solid #fff;border-bottom:1.7px solid #fff;transform:rotate(-45deg)}
+.keycell input:focus-visible{outline:2px solid var(--v);outline-offset:2px}
+.keytxt{font-family:var(--mono);font-size:11.5px;font-weight:600;white-space:normal;overflow-wrap:anywhere;min-width:0}
+
+.gap{color:var(--faint);font-size:11.5px}
+.need{color:#9A8A62;font-size:11.5px}
+.meas{color:#A8A49B;font-size:11.5px;border-bottom:1px dashed #CFCBC1}
+
+.actions{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);transform:translateY(115%);transition:transform .2s ease;z-index:30}
+.actions.on{transform:none}
+.actions .wrap{display:flex;align-items:center;gap:9px;padding:11px 24px;flex-wrap:wrap}
+.actions .n{font-size:13px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.copy-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.copy-tools label{display:inline-flex;align-items:center;gap:5px;color:var(--ink2);font-size:13px;white-space:nowrap}
+.copy-tools input{accent-color:var(--v);margin:0}
+.copy-tools .btn:disabled{cursor:default;opacity:.65}
+.copy-tools .btn:not(:disabled):hover{border-color:var(--v)}
+.copy-tools .btn.primary:disabled{filter:none}
+#clearLinked{color:var(--v);border-color:var(--v)}
+#syncStatus.problem{color:#954514;white-space:normal}
+.oa .search{flex-basis:325px}
+.oa td{height:48px;font-variant-numeric:tabular-nums}
+.oa .oa-order,.oa td.c-key,.oa td.vendor{white-space:normal;overflow-wrap:anywhere}
+.oa .oa-compact{display:none}
+.oa .run-name{display:block;font-size:12px;color:var(--ink2);font-weight:400}
+.oa .received{min-width:105px;white-space:normal;overflow-wrap:anywhere}
+.oa .oa-report{min-width:140px}
+.oa .oa-report span{display:inline-block;min-width:42px;color:var(--muted);margin-right:6px}
+.oa .oa-report button{color:var(--v);border-color:var(--v);height:29px}
+.oa .oa-report button:hover{background:var(--v-soft)}
+.oa .oa-report button:disabled{opacity:.6;cursor:wait}
+.oa .dispatch:disabled{color:var(--muted);background:var(--paper);cursor:default}
+.oa .dispatch.unit-conflict{color:#954514;background:#fff6e9;border-color:#e6cfad}
+.oa .dispatch{height:29px;color:var(--v);border-color:var(--line)}
+.oa details{padding-block:8px}
+.oa summary{cursor:pointer;color:var(--v)}
+.oa details div{margin-top:4px;color:var(--ink2);white-space:normal;overflow-wrap:anywhere}
+#dispatchDialog{border:1px solid var(--line);border-radius:8px;padding:18px;width:min(360px,calc(100% - 28px));color:var(--ink)}
+#dispatchDialog::backdrop{background:rgba(20,32,28,.34)}
+#dispatchDialog h2{font-size:16px;line-height:1.4;margin:0}
+#dispatchInfo{font-size:13px;overflow-wrap:anywhere;color:var(--ink2);margin:6px 0 14px}
+#dispatchDialog label{display:block;font-size:13px;margin-top:10px}
+#dispatchDialog input{width:100%;height:36px;border:1px solid var(--line);border-radius:5px;padding:0 9px;font:inherit;font-size:16px;color:var(--ink)}
+#dispatchDialog input:focus-visible{outline:2px solid var(--v)}
+#dispatchError{color:#954514;font-size:13px;overflow-wrap:anywhere;margin-top:8px}
+#dispatchDialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+#dispatchDialog button:disabled{opacity:.6;cursor:default}
+main.wrap{padding-top:12px;padding-bottom:116px}
+.actions:not(.on){visibility:hidden}
+.tab .cnt,.hint,.mark{color:#5c6268}
+
+.toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,10px);background:#22262A;color:#fff;font-size:13px;padding:8px 15px;border-radius:5px;opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:40;max-width:80vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+details.notes{margin-top:24px;border-top:1px solid var(--line);padding-top:15px}
+details.notes summary{font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+details.notes summary::-webkit-details-marker{display:none}
+details.notes summary::before{content:"＋";font-weight:400;color:var(--muted)}
+details.notes[open] summary::before{content:"−"}
+details.notes .body{margin-top:11px;font-size:12.8px;color:var(--ink2);line-height:1.85;max-width:74ch}
+details.notes h3{font-size:12.5px;font-weight:600;color:var(--ink);margin:15px 0 3px}
+details.notes p{margin:0}
+footer.foot{font-size:11.5px;color:var(--faint);padding:6px 0 34px;line-height:1.7}
+
+/* ── 送测台账：G 数 / 状态 / 拆分标记（#20~#25） ── */
+td.g{font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.g b{font-weight:600;color:var(--ink)}
+.g-orig{color:var(--faint);margin-left:2px}
+.g-nil{color:var(--faint)}
+td.st{white-space:nowrap;overflow:visible}
+.chip{display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:9px;font-size:11px;font-weight:600;line-height:1;white-space:nowrap;border:1px solid transparent;vertical-align:1px}
+.chip.wait{background:#FBF3E2;color:#8A6A1E;border-color:#EFE0BE}
+.chip.cancel{background:#F2F1ED;color:#83888F;border-color:#E1E0DA;text-decoration:line-through}
+.remainder{font:11px system-ui;color:#836315;margin-right:5px}
+.sent-time{font-variant-numeric:tabular-nums;color:var(--ink2)}
+.sent-time.unknown{color:#686e74}
+tr.c-cancel td{opacity:.5}
+tr.c-cancel td.st{opacity:1}
+.batchrow{display:none;padding:0 24px 11px}
+.batchrow.on{display:block}
+.batchbox{display:inline-flex;align-items:center;gap:7px;background:var(--v-soft);border:1px solid var(--v);border-radius:5px;padding:5px 10px;flex-wrap:wrap}
+.batchbox .toggle{font-size:12px}
+code{font-family:var(--mono);font-size:11.5px;background:var(--line2);padding:1px 4px;border-radius:3px}
+.batchbox span{font-size:12px;color:var(--ink2);white-space:nowrap}
+.batchbox input{width:78px;height:25px;border:1px solid var(--line);border-radius:4px;padding:0 7px;font-family:var(--mono);font-size:12.5px;background:#fff;color:var(--ink)}
+.batchbox input:focus{outline:none;border-color:var(--v);box-shadow:0 0 0 2px rgba(31,78,121,.14)}
+
+@media (max-width:1020px){
+  header.top .wrap{height:auto;padding-block:10px;flex-wrap:wrap;gap:8px 14px}
+  .views{margin-right:0}
+}
+@media (max-width:860px){
+  .wrap{padding:0 14px}
+  .copy-tools{flex-basis:100%;gap:6px}
+  .copy-tools .btn{padding:0 8px;justify-content:center}
+  nav.tabs .wrap{padding:0 6px;justify-content:space-around}
+  .tab{padding:10px 5px;gap:4px;font-size:13px}
+  .tab .dot{display:none}
+  .brand .mark{display:none}
+  .copy-tools label{margin-left:auto}
+  .meta{text-align:left}
+  aside.bar .wrap{padding:10px 14px}
+  .search{flex:1 1 100%}
+  main{padding:14px 0 96px}
+  .tbl-wrap{max-height:max(230px,calc(100dvh - 320px))}
+  :root{--keymin:110px;--keymax:150px}
+  .actions .wrap{padding:10px 14px}
+  .hint{display:none}
+  #count{display:block;white-space:nowrap;margin-left:auto}
+  aside.bar .wrap{gap:8px}
+  aside.bar .sep,aside.bar .spacer{display:none}
+  #q{font-size:16px}
+  main.wrap{padding-bottom:230px}
+  .actions .wrap{gap:6px}
+  .actions .btn{padding:0 7px}
+  .actions .sep,.actions .spacer{display:none}
+  .actions .n{flex:1 1 100%}
+  .actions #selG{display:block;white-space:normal}
+  .batchrow{padding:0 14px 8px}
+  .batchbox span{white-space:normal}
+  #syncStatus{display:block;flex:1 1 122px;white-space:normal;overflow-wrap:anywhere}
+  table{font-size:12px}
+  tbody td{padding:0 9px}
+  thead th{padding:8px 9px}
+}
+@media (max-width:480px){
+  .views{flex:1 1 100%}
+  .views button{flex:1 1 auto;padding-inline:5px}
+  #catalogueNotice{position:absolute;right:14px;top:6px}
+  .oa .oa-order{display:none}
+  .oa .oa-compact{display:block;font:11px var(--mono);color:var(--muted);margin-top:4px}
+  .oa .tbl-wrap{--keymin:112px;--keymax:112px}
+  .oa td.c-key{padding:6px}
+  .oa .oa-report{min-width:84px;padding:4px}
+  .oa .oa-report span{display:block;margin:0}
+  .oa .oa-report button,.oa .dispatch{padding-inline:7px}
+  .copy-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .copy-tools .btn{padding:0 3px;font-size:12px}
+  header.top{position:relative}
+  .copy-tools label{position:absolute;right:14px;top:12px}
+  .copy-tools.overview{display:flex;position:absolute;right:14px;top:6px}
+  .copy-tools.overview .btn{padding-inline:10px}
+  #tabs.all-vendors{flex-wrap:wrap}
+  #tabs.all-vendors .tab{padding-inline:2px}
+  .sent-time{min-width:102px;max-width:102px;white-space:normal;line-height:1.4;padding-block:4px}
+  .tab{font-size:12px;padding-inline:3px}
+  .tab .cnt{font-size:11px}
+  .actions .wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .actions .btn{justify-content:center}
+  #selG{text-align:right}
+}
+@media print{
+  nav.tabs,aside.bar,.actions,.copy-tools,.views,details.notes summary{display:none}
+  .tbl-wrap{max-height:none;overflow:visible;border:0}
+  th.c-key,td.c-key{position:static;box-shadow:none}
+  tbody td{height:auto;padding:4px 8px}
+  body{background:#fff}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <span class="mark">云准</span>
+      <h1>Index 台账</h1>
+    </div>
+    <div class="views" role="tablist" aria-label="台账视图">
+      <button type="button" role="tab" data-view="wait" aria-selected="true">待送测</button>
+      <button type="button" role="tab" data-view="sent" aria-selected="false">送测流水<span id="sentCount" aria-hidden="true" hidden></span></button>
+      <button type="button" role="tab" data-view="cancel" aria-selected="false">已取消</button>
+      <button type="button" role="tab" data-view="oa" id="oaOrders" aria-selected="false">OA 订单</button>
+    </div>
+    <div id="catalogueNotice" hidden>原目录未加载<button type="button" class="btn" id="retryCatalogue">重试目录</button></div>
+    <div class="copy-tools" role="group" aria-label="送测单复制">
+      <label><input type="checkbox" id="withHead">含表头</label>
+      <button class="btn primary" id="copyForm" disabled>复制送测单</button>
+      <button class="btn" id="copyReq" disabled>复制必填列</button>
+      <button class="btn" id="copyPlain" disabled>只复制编号</button>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="送测平台"><div class="wrap" id="tabs"></div></nav>
+
+<aside class="bar">
+  <div class="wrap">
+    <div class="search">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14" stroke-linecap="round"/></svg>
+      <input id="q" type="search" placeholder="文库编号、系列、Index 或订单号" autocomplete="off" aria-label="搜索文库编号、系列、Index、类型或订单号">
+    </div>
+    <button type="button" id="clearLinked" class="btn" hidden>查看全部台账</button>
+    <select id="sentDay" aria-label="送测日期（北京时间）" hidden><option value="">全部日期</option></select>
+    <label class="toggle"><input type="checkbox" id="onlyGap"><span>仅看缺必填项</span></label>
+    <span class="sep"></span>
+    <button class="btn" id="selAll">全选当前</button>
+    <button class="btn" id="clearSel">清空选择</button>
+    <span class="spacer"></span>
+    <span class="hint" id="count" aria-live="polite"></span>
+    <span class="hint" role="status" id="syncStatus">正在读取共享状态</span>
+    <button type="button" class="btn" id="refreshState">刷新状态</button>
+  </div>
+</aside>
+
+<main class="wrap">
+  <div class="tbl-wrap">
+    <table id="tbl">
+      <thead id="thead"></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+</main>
+
+<div class="actions" id="actions">
+  <div class="wrap">
+    <span class="n" id="selN" aria-live="polite">已选 0 个文库</span>
+    <span class="hint" id="selG"></span>
+    <button class="btn" id="copyAll" title="包含文库编号、需送测 G、送测状态和全部平台列">复制台账</button>
+    <span class="spacer"></span>
+    <button class="btn" id="markSent">标记已送测</button>
+    <button class="btn" id="batchSplit">分批送测</button>
+    <button class="btn" id="markCancel">标为已取消</button>
+  </div>
+  <div class="batchrow" id="batchRow">
+    <div class="batchbox">
+      <span>本批先送</span>
+      <input type="number" id="batchG" min="0" step="0.1" inputmode="decimal" aria-label="本批送测 G 数">
+      <span>G <span id="batchHint"></span></span>
+      <button class="btn primary" id="batchOk">确认拆分</button>
+      <button class="btn" id="batchNo">取消</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="dispatchDialog" aria-labelledby="dispatchTitle" aria-describedby="dispatchInfo">
+  <form id="dispatchForm" novalidate>
+    <h2 id="dispatchTitle">记送测</h2>
+    <p id="dispatchInfo"></p>
+    <label>送测公司<input name="vendor" id="dispatchVendor" maxlength="160" required autocomplete="off"></label>
+    <label>本批送测量（<span id="dispatchUnit"></span>）<input name="amount" id="dispatchAmount" required inputmode="decimal" autocomplete="off"></label>
+    <div role="alert" id="dispatchError"></div>
+    <footer><button type="button" class="btn" id="dispatchCancel">取消</button>
+      <button type="submit" class="btn primary" id="dispatchSubmit">确认送测</button></footer>
+  </form>
+</dialog>
+
+<script>
+const VENDORS = [{"id":"nuohe","label":"诺禾","key":"诺禾","acc":"1F4E79","soft":"EEF3F9","tone":"深蓝","ink":"FFFFFF","cols":[{"h":"建库类型","f":"libtype","req":1},{"h":"库检类型","f":"checktype","blank":1},{"h":"上机要求","f":"samplereq","blank":1},{"h":"机器类型","f":"machine","blank":1},{"h":"数据交付形式","f":"deliver","blank":1},{"h":"文库名称","f":"lib","req":1,"k":1,"m":1},{"h":"子文库名称","f":"sub"},{"h":"P7 端 index（正向）","f":"i7","req":1,"m":1},{"h":"P5 端 index（正向）","f":"i5","req":1,"m":1},{"h":"P5 反向互补（避让用）","f":"i5rc_col","req":1,"m":1},{"h":"插入片段大小","f":"insert","blank":1},{"h":"测序数据量","f":"data","req":1,"blank":1},{"h":"数据量单位","f":"unit","blank":1},{"h":"文库状态","f":"libstatus","blank":1},{"h":"浓度 ng/µl","f":"","blank":1},{"h":"体积 µl","f":"","blank":1},{"h":"2100 值","f":"","blank":1},{"h":"qPCR nM","f":"","blank":1},{"h":"物种大类","f":"","blank":1}]},{"id":"ruipu","label":"瑞普基因","key":"瑞普基因","acc":"9A4A2F","soft":"FAF0EC","tone":"赭红","ink":"FFFFFF","cols":[{"h":"混合文库名称","f":"lib","req":1,"k":1,"m":1},{"h":"子文库名称","f":"sub"},{"h":"测序要求","f":"samplereq","req":1},{"h":"I7 INDEX","f":"i7","req":1,"m":1},{"h":"NovaSeq 版本","f":"","req":1},{"h":"I5 INDEX","f":"i5rc_col","req":1,"m":1},{"h":"文库类型","f":"libtype","req":1},{"h":"数据量 G","f":"data","req":1},{"h":"特殊需求备注","f":"note","blank":1}]},{"id":"huada","label":"海普洛斯 · 华大","key":"海普洛斯","acc":"2C6042","soft":"EDF4EF","tone":"墨绿","ink":"FFFFFF","cols":[{"h":"原样本名称","f":"oa_sname"},{"h":"混文库名称","f":"lib","req":1,"k":1,"m":1},{"h":"子文库名称","f":"sub","req":1},{"h":"试剂盒版本","f":"kit","req":1},{"h":"文库类型","f":"libtype","req":1},{"h":"文库结构","f":"structure"},{"h":"磷酸化","f":"phosph"},{"h":"环化","f":"cyclo"},{"h":"序列号","f":"serial","req":1,"m":1},{"h":"index-i7","f":"i7","req":1,"m":1},{"h":"index-i5","f":"i5","m":1},{"h":"子文库数据量 G","f":""},{"h":"子文库数据量 M","f":""},{"h":"混库总数据量 G","f":""},{"h":"混库总数据量 M","f":"data","req":1},{"h":"产品类型","f":"product"},{"h":"测序策略","f":"strategy"},{"h":"备注","f":"note","blank":1}]}];
+const DATA = [{"vendor":"诺禾","lib":"H900001","sub":"H900001","data":"100","unit":"G","serial":"QA-900001"},{"vendor":"诺禾","lib":"H900002","sub":"H900002","data":"100","unit":"G","serial":"QA-900002"},{"vendor":"诺禾","lib":"H900003","sub":"H900003","data":"100","unit":"G","serial":"QA-900003"},{"vendor":"诺禾","lib":"H900004","sub":"H900004","data":"100","unit":"G","serial":"QA-900004"},{"vendor":"诺禾","lib":"H900005","sub":"H900005","data":"100","unit":"G","serial":"QA-900005"},{"vendor":"诺禾","lib":"H900006","sub":"H900006","data":"100","unit":"G","serial":"QA-900006"},{"vendor":"诺禾","lib":"H900007","sub":"H900007","data":"100","unit":"G","serial":"QA-900007"},{"vendor":"诺禾","lib":"H900008","sub":"H900008","data":"100","unit":"G","serial":"QA-900008"},{"vendor":"诺禾","lib":"H900009","sub":"H900009","data":"100","unit":"G","serial":"QA-900009"},{"vendor":"诺禾","lib":"H900010","sub":"H900010","data":"100","unit":"G","serial":"QA-900010"},{"vendor":"诺禾","lib":"H900011","sub":"H900011","data":"100","unit":"G","serial":"QA-900011"},{"vendor":"诺禾","lib":"H900012","sub":"H900012","data":"100","unit":"G","serial":"QA-900012"},{"vendor":"诺禾","lib":"H900013","sub":"H900013","data":"100","unit":"G","serial":"QA-900013"},{"vendor":"诺禾","lib":"H900014","sub":"H900014","data":"100","unit":"G","serial":"QA-900014"},{"vendor":"诺禾","lib":"H900015","sub":"H900015","data":"100","unit":"G","serial":"QA-900015"},{"vendor":"诺禾","lib":"H900016","sub":"H900016","data":"100","unit":"G","serial":"QA-900016"},{"vendor":"诺禾","lib":"H900017","sub":"H900017","data":"100","unit":"G","serial":"QA-900017"},{"vendor":"诺禾","lib":"H900018","sub":"H900018","data":"100","unit":"G","serial":"QA-900018"},{"vendor":"诺禾","lib":"H900019","sub":"H900019","data":"100","unit":"G","serial":"QA-900019"},{"vendor":"诺禾","lib":"H900020","sub":"H900020","data":"100","unit":"G","serial":"QA-900020"},{"vendor":"诺禾","lib":"H900021","sub":"H900021","data":"100","unit":"G","serial":"QA-900021"},{"vendor":"诺禾","lib":"H900022","sub":"H900022","data":"100","unit":"G","serial":"QA-900022"},{"vendor":"诺禾","lib":"H900023","sub":"H900023","data":"100","unit":"G","serial":"QA-900023"},{"vendor":"诺禾","lib":"H900024","sub":"H900024","data":"100","unit":"G","serial":"QA-900024"},{"vendor":"诺禾","lib":"H900025","sub":"H900025","data":"100","unit":"G","serial":"QA-900025"},{"vendor":"诺禾","lib":"H900026","sub":"H900026","data":"100","unit":"G","serial":"QA-900026"},{"vendor":"诺禾","lib":"H900027","sub":"H900027","data":"100","unit":"G","serial":"QA-900027"},{"vendor":"诺禾","lib":"H900028","sub":"H900028","data":"100","unit":"G","serial":"QA-900028"},{"vendor":"诺禾","lib":"H900029","sub":"H900029","data":"100","unit":"G","serial":"QA-900029"},{"vendor":"诺禾","lib":"H900030","sub":"H900030","data":"100","unit":"G","serial":"QA-900030"},{"vendor":"诺禾","lib":"H900031","sub":"H900031","data":"100","unit":"G","serial":"QA-900031"},{"vendor":"诺禾","lib":"H900032","sub":"H900032","data":"100","unit":"G","serial":"QA-900032"},{"vendor":"诺禾","lib":"H900033","sub":"H900033","data":"100","unit":"G","serial":"QA-900033"},{"vendor":"诺禾","lib":"H900034","sub":"H900034","data":"100","unit":"G","serial":"QA-900034"},{"vendor":"诺禾","lib":"H900035","sub":"H900035","data":"100","unit":"G","serial":"QA-900035"},{"vendor":"诺禾","lib":"H900036","sub":"H900036","data":"100","unit":"G","serial":"QA-900036"},{"vendor":"诺禾","lib":"H900037","sub":"H900037","data":"100","unit":"G","serial":"QA-900037"},{"vendor":"诺禾","lib":"H900038","sub":"H900038","data":"100","unit":"G","serial":"QA-900038"},{"vendor":"诺禾","lib":"H900039","sub":"H900039","data":"100","unit":"G","serial":"QA-900039"},{"vendor":"诺禾","lib":"H900040","sub":"H900040","data":"100","unit":"G","serial":"QA-900040"},{"vendor":"诺禾","lib":"H900041","sub":"H900041","data":"100","unit":"G","serial":"QA-900041"},{"vendor":"诺禾","lib":"H900042","sub":"H900042","data":"100","unit":"G","serial":"QA-900042"},{"vendor":"诺禾","lib":"H900043","sub":"H900043","data":"100","unit":"G","serial":"QA-900043"},{"vendor":"诺禾","lib":"H900044","sub":"H900044","data":"100","unit":"G","serial":"QA-900044"},{"vendor":"诺禾","lib":"H900045","sub":"H900045","data":"100","unit":"G","serial":"QA-900045"},{"vendor":"诺禾","lib":"H900046","sub":"H900046","data":"100","unit":"G","serial":"QA-900046"},{"vendor":"诺禾","lib":"H900047","sub":"H900047","data":"100","unit":"G","serial":"QA-900047"},{"vendor":"诺禾","lib":"H900048","sub":"H900048","data":"100","unit":"G","serial":"QA-900048"},{"vendor":"诺禾","lib":"H900049","sub":"H900049","data":"100","unit":"G","serial":"QA-900049"},{"vendor":"诺禾","lib":"H900050","sub":"H900050","data":"100","unit":"G","serial":"QA-900050"},{"vendor":"诺禾","lib":"H900051","sub":"H900051","data":"100","unit":"G","serial":"QA-900051"},{"vendor":"诺禾","lib":"H900052","sub":"H900052","data":"100","unit":"G","serial":"QA-900052"},{"vendor":"诺禾","lib":"H900053","sub":"H900053","data":"100","unit":"G","serial":"QA-900053"},{"vendor":"诺禾","lib":"H900054","sub":"H900054","data":"100","unit":"G","serial":"QA-900054"},{"vendor":"诺禾","lib":"H900055","sub":"H900055","data":"100","unit":"G","serial":"QA-900055"},{"vendor":"诺禾","lib":"H900056","sub":"H900056","data":"100","unit":"G","serial":"QA-900056"},{"vendor":"诺禾","lib":"H900057","sub":"H900057","data":"100","unit":"G","serial":"QA-900057"},{"vendor":"诺禾","lib":"H900058","sub":"H900058","data":"100","unit":"G","serial":"QA-900058"},{"vendor":"诺禾","lib":"H900059","sub":"H900059","data":"100","unit":"G","serial":"QA-900059"},{"vendor":"诺禾","lib":"H900060","sub":"H900060","data":"100","unit":"G","serial":"QA-900060"},{"vendor":"诺禾","lib":"H900061","sub":"H900061","data":"100","unit":"G","serial":"QA-900061"},{"vendor":"诺禾","lib":"H900062","sub":"H900062","data":"100","unit":"G","serial":"QA-900062"},{"vendor":"诺禾","lib":"H900063","sub":"H900063","data":"100","unit":"G","serial":"QA-900063"},{"vendor":"诺禾","lib":"H900064","sub":"H900064","data":"100","unit":"G","serial":"QA-900064"},{"vendor":"诺禾","lib":"H900065","sub":"H900065","data":"100","unit":"G","serial":"QA-900065"},{"vendor":"诺禾","lib":"H900066","sub":"H900066","data":"100","unit":"G","serial":"QA-900066"},{"vendor":"诺禾","lib":"H900067","sub":"H900067","data":"100","unit":"G","serial":"QA-900067"},{"vendor":"诺禾","lib":"H900068","sub":"H900068","data":"100","unit":"G","serial":"QA-900068"},{"vendor":"诺禾","lib":"H900069","sub":"H900069","data":"100","unit":"G","serial":"QA-900069"},{"vendor":"诺禾","lib":"H900070","sub":"H900070","data":"100","unit":"G","serial":"QA-900070"},{"vendor":"诺禾","lib":"H900071","sub":"H900071","data":"100","unit":"G","serial":"QA-900071"},{"vendor":"诺禾","lib":"H900072","sub":"H900072","data":"100","unit":"G","serial":"QA-900072"},{"vendor":"诺禾","lib":"H900073","sub":"H900073","data":"100","unit":"G","serial":"QA-900073"},{"vendor":"诺禾","lib":"H900074","sub":"H900074","data":"100","unit":"G","serial":"QA-900074"},{"vendor":"诺禾","lib":"H900075","sub":"H900075","data":"100","unit":"G","serial":"QA-900075"},{"vendor":"诺禾","lib":"H900076","sub":"H900076","data":"100","unit":"G","serial":"QA-900076"},{"vendor":"诺禾","lib":"H900077","sub":"H900077","data":"100","unit":"G","serial":"QA-900077"},{"vendor":"诺禾","lib":"H900078","sub":"H900078","data":"100","unit":"G","serial":"QA-900078"},{"vendor":"诺禾","lib":"H900079","sub":"H900079","data":"100","unit":"G","serial":"QA-900079"},{"vendor":"诺禾","lib":"H900080","sub":"H900080","data":"100","unit":"G","serial":"QA-900080"},{"vendor":"诺禾","lib":"H900081","sub":"H900081","data":"100","unit":"G","serial":"QA-900081"},{"vendor":"诺禾","lib":"H900082","sub":"H900082","data":"100","unit":"G","serial":"QA-900082"},{"vendor":"诺禾","lib":"H900083","sub":"H900083","data":"100","unit":"G","serial":"QA-900083"},{"vendor":"诺禾","lib":"H900084","sub":"H900084","data":"100","unit":"G","serial":"QA-900084"},{"vendor":"诺禾","lib":"H900085","sub":"H900085","data":"100","unit":"G","serial":"QA-900085"},{"vendor":"诺禾","lib":"H900086","sub":"H900086","data":"100","unit":"G","serial":"QA-900086"},{"vendor":"诺禾","lib":"H900087","sub":"H900087","data":"100","unit":"G","serial":"QA-900087"},{"vendor":"诺禾","lib":"H900088","sub":"H900088","data":"100","unit":"G","serial":"QA-900088"},{"vendor":"诺禾","lib":"H900089","sub":"H900089","data":"100","unit":"G","serial":"QA-900089"},{"vendor":"诺禾","lib":"H900090","sub":"H900090","data":"100","unit":"G","serial":"QA-900090"},{"vendor":"瑞普基因","lib":"H900101","sub":"H900101","data":"100","unit":"G","serial":"QA-900101"},{"vendor":"瑞普基因","lib":"H900102","sub":"H900102","data":"100","unit":"G","serial":"QA-900102"},{"vendor":"瑞普基因","lib":"H900103","sub":"H900103","data":"100","unit":"G","serial":"QA-900103"},{"vendor":"瑞普基因","lib":"H900104","sub":"H900104","data":"100","unit":"G","serial":"QA-900104"},{"vendor":"瑞普基因","lib":"H900105","sub":"H900105","data":"100","unit":"G","serial":"QA-900105"},{"vendor":"瑞普基因","lib":"H900106","sub":"H900106","data":"100","unit":"G","serial":"QA-900106"},{"vendor":"瑞普基因","lib":"H900107","sub":"H900107","data":"100","unit":"G","serial":"QA-900107"},{"vendor":"瑞普基因","lib":"H900108","sub":"H900108","data":"100","unit":"G","serial":"QA-900108"},{"vendor":"瑞普基因","lib":"H900109","sub":"H900109","data":"100","unit":"G","serial":"QA-900109"},{"vendor":"瑞普基因","lib":"H900110","sub":"H900110","data":"100","unit":"G","serial":"QA-900110"},{"vendor":"瑞普基因","lib":"H900111","sub":"H900111","data":"100","unit":"G","serial":"QA-900111"},{"vendor":"瑞普基因","lib":"H900112","sub":"H900112","data":"100","unit":"G","serial":"QA-900112"},{"vendor":"瑞普基因","lib":"H900113","sub":"H900113","data":"100","unit":"G","serial":"QA-900113"},{"vendor":"瑞普基因","lib":"H900114","sub":"H900114","data":"100","unit":"G","serial":"QA-900114"},{"vendor":"瑞普基因","lib":"H900115","sub":"H900115","data":"100","unit":"G","serial":"QA-900115"},{"vendor":"瑞普基因","lib":"H900116","sub":"H900116","data":"100","unit":"G","serial":"QA-900116"},{"vendor":"瑞普基因","lib":"H900117","sub":"H900117","data":"100","unit":"G","serial":"QA-900117"},{"vendor":"瑞普基因","lib":"H900118","sub":"H900118","data":"100","unit":"G","serial":"QA-900118"},{"vendor":"瑞普基因","lib":"H900119","sub":"H900119","data":"100","unit":"G","serial":"QA-900119"},{"vendor":"瑞普基因","lib":"H900120","sub":"H900120","data":"100","unit":"G","serial":"QA-900120"},{"vendor":"瑞普基因","lib":"H900121","sub":"H900121","data":"100","unit":"G","serial":"QA-900121"},{"vendor":"瑞普基因","lib":"H900122","sub":"H900122","data":"100","unit":"G","serial":"QA-900122"},{"vendor":"海普洛斯","lib":"H900201","sub":"H900201","data":"100","unit":"G","serial":"QA-900201"},{"vendor":"海普洛斯","lib":"H900202","sub":"H900202","data":"100","unit":"G","serial":"QA-900202"},{"vendor":"海普洛斯","lib":"H900203","sub":"H900203","data":"100","unit":"G","serial":"QA-900203"},{"vendor":"海普洛斯","lib":"H900204","sub":"H900204","data":"100","unit":"G","serial":"QA-900204"},{"vendor":"海普洛斯","lib":"H900205","sub":"H900205","data":"100","unit":"G","serial":"QA-900205"},{"vendor":"海普洛斯","lib":"H900206","sub":"H900206","data":"100","unit":"G","serial":"QA-900206"},{"vendor":"海普洛斯","lib":"H900207","sub":"H900207","data":"100","unit":"G","serial":"QA-900207"},{"vendor":"海普洛斯","lib":"H900208","sub":"H900208","data":"100","unit":"G","serial":"QA-900208"},{"vendor":"海普洛斯","lib":"H900209","sub":"H900209","data":"100","unit":"G","serial":"QA-900209"},{"vendor":"海普洛斯","lib":"H900210","sub":"H900210","data":"100","unit":"G","serial":"QA-900210"},{"vendor":"海普洛斯","lib":"H900211","sub":"H900211","data":"100","unit":"G","serial":"QA-900211"},{"vendor":"海普洛斯","lib":"H900212","sub":"H900212","data":"100","unit":"G","serial":"QA-900212"},{"vendor":"海普洛斯","lib":"H900213","sub":"H900213","data":"100","unit":"G","serial":"QA-900213"},{"vendor":"海普洛斯","lib":"H900214","sub":"H900214","data":"100","unit":"G","serial":"QA-900214"}];
+const $ = s => document.querySelector(s);
+// The deployed page gets its catalogue from the host. A missing injection must
+// not prevent the independent OA view or the retry control from starting.
+const platforms = typeof VENDORS !== 'undefined' && Array.isArray(VENDORS) &&
+  VENDORS.every(v=>v?.id && v.key && v.label && Array.isArray(v.cols) && v.cols.every(c=>c && typeof c==='object')) ? VENDORS : [];
+const catalogue = typeof DATA !== 'undefined' && Array.isArray(DATA) ? DATA : [];
+const hasCatalogue = platforms.length>0 && catalogue.length>0 &&
+  catalogue.every(r=>r?.lib && platforms.some(v=>v.key===r.vendor));
+const searchPlaceholder=$('#q').placeholder,searchLabel=$('#q').getAttribute('aria-label');
+// ─────────────────────────────────────────────────────────────
+// 送测台账状态层（#20~#25）
+// DATA 为原有内置样例。共享状态与旧版浏览器记录隔离，不自动迁移本机内容。
+//   ST.status[id]  行状态：wait 待送测 / sent 已送测 / cancel 已取消
+//   ST.g[id]       该批实际登记的 G 数
+//   ST.total[id]   拆分前的 G 数
+//   ST.extra[]     剩余批次及父行 id，平台信息沿用原行
+// ─────────────────────────────────────────────────────────────
+let ST = { status: {}, g: {}, total: {}, extra: [] }, sentAt = {};
+let rowsCache = {};
+
+let shared = null, busy = false, loaded = false, requestVersion = 0;
+let ledgerStatus={message:'正在读取共享状态'},oaStatus={message:'正在读取 OA 订单'};
+function paintStatus(){
+  const {message,failed}=view==='oa'?oaStatus:ledgerStatus;
+  $('#syncStatus').textContent=message;
+  $('#syncStatus').classList.toggle('problem',!!failed);
+  $('#refreshState').textContent=failed?'重试':'刷新状态';
+  $('#refreshState').disabled=view!=='oa' && busy;
+}
+function syncMessage(message,failed=false){
+  ledgerStatus={message,failed};
+  paintStatus();
+  updateWriteButtons();
+}
+function showVersion(){
+  const label=shared.dataset==='local-catalogue'?'本机版本':'共享版本';
+  syncMessage(label+' '+shared.revision+(shared.canWrite?'':' · 只读'));
+}
+function updateWriteButtons(){
+  for(const button of document.querySelectorAll('#markCancel,#markSent,#batchSplit,#batchOk')){
+    button.disabled=busy || view!=='wait' || !shared?.canWrite;
+  }
+}
+function replaceState(data,times){
+  const {status,g,total,extra}=data;
+  ST={status,g,total,extra:extra.map(({id,vendor,parent,g0})=>({id,vendor,parent,g0}))};
+  sentAt=times || {};loaded=true;
+  bust();
+  if(view!=='oa'){clearPicks();renderTabs();render();}
+}
+function writable(){
+  if(view!=='wait')return false;
+  if(busy || !shared?.canWrite){ toast(busy?'正在保存，请稍候':'未取得共享写入权限');return false; }
+  return true;
+}
+async function requestJSON(url,body){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),10000);
+  try{
+    const response=await fetch(url,{cache:'no-store',mode:'same-origin',signal:controller.signal,
+      ...(body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});
+    if(!response.ok)throw Object.assign(Error(),{status:response.status});
+    const result=await response.json();
+    if(result?.ok!==true)throw Error();
+    return result;
+  }finally{clearTimeout(timer);}
+}
+async function refreshState(force=false){
+  if(!hasCatalogue || busy || (!force && (sel.size || document.hidden || $('#batchRow').classList.contains('on'))))return;
+  const version=++requestVersion;
+  if(force && !loaded){syncMessage('正在读取共享状态');render();}
+  try{
+    const j=await requestJSON('./api/register-state');
+    if(version!==requestVersion || busy || (!force && sel.size)) return;
+    const map=o=>o && typeof o==='object' && !Array.isArray(o);
+    if(!Number.isSafeInteger(j.revision) || j.revision<0 || typeof j.dataset!=='string' || !j.dataset.trim() ||
+      !['status','g','total'].every(key=>map(j.data?.[key])) || !Array.isArray(j.data.extra) ||
+      !j.data.extra.every(e=>e?.id && e.vendor && e.parent) || (j.sentAt!=null && !map(j.sentAt)))throw Error();
+    const changed=!shared || j.dataset!==shared.dataset || j.revision!==shared.revision || force;
+    shared={revision:j.revision,dataset:j.dataset,canWrite:j.canWrite===true};
+    if(changed)replaceState(j.data,j.sentAt);
+    showVersion();
+  }catch{
+    if(version!==requestVersion || busy) return;
+    shared=null;syncMessage(loaded?'共享台账未连接 · 上次读取结果只读':'共享状态读取失败，请重试',true);
+    if(view!=='oa' && !loaded)render();
+  }
+}
+async function saveST(next){
+  busy=true; ++requestVersion;
+  syncMessage('正在保存');
+  try{
+    const res=await fetch('./api/register-state',{method:'PUT',headers:{'content-type':'application/json'},
+      body:JSON.stringify({dataset:shared.dataset,revision:shared.revision,data:next})});
+    if(!res.ok) throw Error(res.status===409?'同事已更新，本次未提交':'未收到保存回执');
+    const j=await res.json();
+    if(!j.ok || j.dataset!==shared.dataset || j.revision!==shared.revision+1) throw Error('保存结果待核');
+    shared.revision=j.revision;replaceState(next,j.sentAt);
+    showVersion();return true;
+  }catch(e){
+    shared=null;clearPicks();render();syncMessage(e.message+'，请刷新状态',true);return false;
+  }finally{busy=false;paintStatus();updateWriteButtons();}
+}
+
+// 单位折算：数据源 unit 有 'G raw data' / 'G' / 'M' 三种写法，统一折成 G。
+// ⚠️ 华大表「混库总数据量 M」按 1 G = 1000 M 折算，是口径假设，UI 上保留原始单位一起标注。
+const gFactor = u => { const s = String(u || '').toUpperCase(); if(s.indexOf('G') >= 0) return 1; if(s.indexOf('M') >= 0) return 0.001; return 1; };
+const round3 = n => Math.round(n * 1000) / 1000;
+const fmtG = n => n == null || !isFinite(n) ? '—' : String(round3(n));
+function gOfRow(r){
+  const n = parseFloat(r && r.data);
+  if(!isFinite(n) || n <= 0) return null;
+  return round3(n * gFactor(r.unit));
+}
+const rid = (key, lib) => key + '|' + lib;
+const ST_LABEL = { wait: '待送测', sent: '已送测', cancel: '已取消' };
+const stLabel = s => ST_LABEL[s] || ST_LABEL.wait;
+const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',
+  hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const dayOf=r=>r._time ? r._time.slice(0,10) : 'unknown';
+const batchLabel=r=>r._batch>1 || r._total!=null ? '第 '+r._batch+' 批' : '整条';
+const platformName=r=>platforms.find(v=>v.key===r.vendor)?.label || r.vendor;
+
+function makeRec(r, id, g0, more){
+  const ov = ST.g[id];
+  const timestamp=Date.parse(sentAt[id]);
+  return Object.assign({}, r, {
+    _id: id,
+    _batch:1,
+    _time:Number.isFinite(timestamp)?clock.format(timestamp):'',
+    _g: ov != null ? ov : g0,
+    _g0: g0,
+    _st: ST.status[id] || 'wait',
+    _total: ST.total[id] != null ? ST.total[id] : null
+  }, more || {});
+}
+
+// 行 = 原始样例行 + 拆分出的兄弟行（兄弟行紧跟在父行后面）
+function buildRows(key,source=catalogue){
+  const out = [];
+  const kids = new Map(), seen = new Set(), batches=new Map();
+  for(const e of ST.extra){
+    if(e.vendor !== key) continue;
+    if(!kids.has(e.parent)) kids.set(e.parent, []);
+    kids.get(e.parent).push(e);
+  }
+  source.forEach(r => {
+    if(r.vendor !== key) return;
+    const id = rid(key, r.lib);
+    out.push(makeRec(r, id, gOfRow(r)));
+    batches.set(id,1);
+    // 共享状态只存父子编号。每一层批次都从同一条原记录还原平台列。
+    const pending = [...(kids.get(id) || [])].reverse();
+    while(pending.length){
+      const e = pending.pop();
+      if(seen.has(e.id)) continue;
+      seen.add(e.id);
+      const batch=batches.get(e.parent)+1;
+      batches.set(e.id,batch);
+      out.push(makeRec(r, e.id, e.g0 ?? gOfRow(r), { _batch:batch, _parent: e.parent }));
+      const children = kids.get(e.id);
+      if(children) for(let i=children.length-1;i>=0;i--) pending.push(children[i]);
+    }
+  });
+  // 父行已不存在（样例换了批次）的孤儿记录：照样显示，不静默丢数据
+  ST.extra.forEach(e => {
+    if(source!==catalogue || e.vendor !== key || seen.has(e.id)) return;
+    out.push(makeRec({vendor:key,lib:'（未知）'}, e.id, e.g0, { _parent: e.parent }));
+  });
+  return out;
+}
+const rowsOf = key => linkedOrder?.examples ? buildRows(key,linkedOrder.examples) :
+  rowsCache[key] || (rowsCache[key] = buildRows(key));
+const bust = () => { rowsCache = {}; };
+
+// 「数据量」列显示当前 G 数折算回原单位的值，保证拆分后原行数字跟着变小（#23 同步数量）
+function cellVal(r, c){
+  if(c.f === 'data' && !c.t && !c.tm && r._g != null) return String(round3(r._g / gFactor(r.unit)));
+  return val(r, c);
+}
+
+let cur = platforms[0]?.id ?? null, q = '', onlyGap = false;
+let view='wait',historyVendor=null;
+const overview={acc:'1F4E79',soft:'EEF3F9',...platforms[0],id:null,key:null,label:'全部平台',cols:[]};
+const sel = new Set();
+let linkedOrder = null;
+function clearPicks(){sel.clear();closeBatch();}
+function belongsTo(r,order){
+  const number=String(r.orderNo || r.no || '').trim();
+  return number===order.no && (!order.refs.size || order.refs.has(String(r.ref || r.lib || '').trim()));
+}
+
+const curV = () => platforms.find(v => v.id === (view==='sent'?historyVendor:cur)) || overview;
+const blank = v => v === '' || v === null || v === undefined;
+const val = (r, c) => (!c.f || c.t || c.tm || c.blank) ? '' : (blank(r[c.f]) ? '' : String(r[c.f]));
+
+function paint(){
+  const v = curV();
+  document.documentElement.style.setProperty('--v', '#' + v.acc);
+  document.documentElement.style.setProperty('--v-soft', '#' + v.soft);
+}
+
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('on'), 1900);
+}
+
+async function copy(text, msg){
+  let ok = false;
+  try{
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  }catch(e){
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    try{ ok = document.execCommand('copy'); }catch(_){}
+    ta.remove();
+  }
+  toast(ok ? msg : '剪贴板被浏览器拦了，请手动拖选复制');
+}
+
+function viewRows(v,mode=view){
+  if(!loaded)return [];
+  const rows=v===overview ? platforms.flatMap(v=>rowsOf(v.key)) : rowsOf(v.key);
+  return rows.filter(r=>r._st===mode);
+}
+function inScope(r){
+  if(linkedOrder && !belongsTo(r,linkedOrder))return false;
+  return view!=='sent' || !$('#sentDay').value || dayOf(r)===$('#sentDay').value;
+}
+function renderTabs(){
+  const history=view==='sent',oa=view==='oa',v=curV();
+  for(const b of document.querySelectorAll('.views button'))b.setAttribute('aria-selected',String(b.dataset.view===view));
+  document.body.classList.toggle('oa',oa);
+  for(const el of document.querySelectorAll('nav.tabs,.copy-tools,aside.bar .sep,#selAll,#clearSel,#actions'))el.hidden=oa;
+  $('#q').placeholder=oa?'文库编号或订单号':searchPlaceholder;
+  $('#q').setAttribute('aria-label',oa?'搜索文库编号或订单号':searchLabel);
+  $('#onlyGap').closest('label').hidden=history || oa;
+  $('#sentDay').hidden=!history;
+  paintStatus();updateWriteButtons();
+  if(oa)return;
+  const sent=viewRows(overview,'sent').filter(r=>!linkedOrder || belongsTo(r,linkedOrder));
+  $('#sentCount').hidden=!sent.length;
+  $('#sentCount').textContent=sent.length;
+  const days=$('#sentDay');
+  if(history){
+    const prev=days.value,dates=new Set(sent.map(dayOf));
+    days.replaceChildren(new Option('全部日期',''));
+    const unknown=dates.delete('unknown');
+    for(const day of [...dates].sort().reverse())days.add(new Option(day,day));
+    if(unknown)days.add(new Option('日期未记录','unknown'));
+    if([...days.options].some(o=>o.value===prev))days.value=prev;
+  }
+  $('.copy-tools').classList.toggle('overview',v===overview);
+  for(const el of document.querySelectorAll('.copy-tools label,#copyForm,#copyReq'))el.hidden=v===overview;
+  for(const el of document.querySelectorAll('#markSent,#markCancel,#batchSplit'))el.hidden=view!=='wait';
+  $('#copyAll').textContent=history?'复制流水':'复制台账';
+  $('#copyAll').title=history?'包含送测时间、平台、文库编号、批次和本批数量':'包含文库编号、需送测 G、送测状态和全部平台列';
+  const nav = $('#tabs');
+  nav.innerHTML = '';
+  nav.classList.toggle('all-vendors',history);
+  const vendors=history && platforms.length>1 ? [overview,...platforms] : platforms;
+  vendors.forEach(v => {
+    const b = document.createElement('button');
+    b.className = 'tab';
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(v===curV()));
+    const dot=document.createElement('span'),count=document.createElement('span');
+    dot.className='dot';count.className='cnt';
+    count.textContent=loaded?viewRows(v).filter(inScope).length:'—';
+    b.append(dot,v.label,count);
+    b.onclick = () => {
+      if(curV()===v)return;
+      clearPicks();
+      if(history)historyVendor=v.id;else cur=v.id;
+      renderTabs();render();
+      $('.tbl-wrap').scrollTo(0,0);
+      $('#tabs [aria-selected=true]').focus({preventScroll:true});
+    };
+    nav.appendChild(b);
+  });
+}
+
+function visible(){
+  const v = curV();
+  const up = q.toUpperCase();
+  const rows=viewRows(v).filter(r => {
+    if(!inScope(r))return false;
+    if(!linkedOrder && up){
+      const hay = [r.lib, r.sub, r.libtype, r.i7, r.i5, r.i5rc_col, r.serial, r.kit, r.product, r.structure, r.machine].join(' ').toUpperCase();
+      if(!hay.includes(up) && ![r.no,r.orderNo,r.owner].some(x=>String(x || '').toUpperCase().includes(up))) return false;
+    }
+    if(onlyGap && !v.cols.some(c => c.req && blank(val(r, c)))) return false;
+    return true;
+  });
+  if(view==='sent')rows.sort((a,b)=>(sentAt[b._id] || '').localeCompare(sentAt[a._id] || ''));
+  return rows;
+}
+
+const internalHeaders=()=>view==='sent' ? ['文库编号','本批 G','送测时间（北京）','送测平台','批次'] : ['文库编号','需送测 G','送测状态'];
+const receiptFields=r=>[r._time || '日期未记录',platformName(r),batchLabel(r)];
+
+function emptyRow(message,canClear){
+  const td=$('#tbody').insertRow().insertCell();
+  td.colSpan=$('#thead th')?$('#thead tr').cells.length:1;
+  td.textContent=message;
+  if(canClear){
+    const clear=document.createElement('button');
+    clear.type='button';clear.className='btn';clear.textContent='清除筛选';
+    clear.onclick=()=>{ $('#clearLinked').click();$('#q').focus(); };
+    td.append(clear);
+  }
+}
+
+// OA owns these summaries. Never add them to the vendor catalogue or its PUT payload.
+const archiveURL='./api/library-archive';
+let oaRows=null,oaRequest=0,oaRevision=null;
+async function refreshArchive(){
+  if(view!=='oa' || $('#dispatchDialog').open)return;
+  const request=++oaRequest;
+  oaRevision=null;
+  oaStatus={message:oaRows?'正在刷新 OA 订单':'正在读取 OA 订单'};
+  paintStatus();
+  render();
+  try{
+    const result=await requestJSON(archiveURL);
+    if(view!=='oa' || request!==oaRequest)return;
+    if(!Object.hasOwn(result,'rows'))return legacyArchive();
+    const {rows,canWrite,revision}=result;
+    const seen=new Set();
+    const amount=v=>v==null || Number.isFinite(v);
+    if(!Array.isArray(rows) || !rows.every(r=>{
+      if(typeof r?.ref!=='string' || !r.ref.trim() || typeof r.orderNo!=='string' || !r.orderNo.trim() ||
+        (r.vendor!=null && typeof r.vendor!=='string') || ![r.total,r.sent,r.remaining].every(amount) ||
+        (r.reportCount!=null && (!Number.isSafeInteger(r.reportCount) || r.reportCount<0)) ||
+        !Array.isArray(r.batches) || !r.batches.every(b=>b && amount(b.amount)))return false;
+      if(seen.has(r.ref))return false;
+      seen.add(r.ref);return true;
+    }))throw Error();
+    oaRows=rows;
+    if(canWrite===true && Number.isSafeInteger(revision) && revision>=0)oaRevision=revision;
+    oaStatus={message:'共 '+new Set(rows.map(r=>r.orderNo)).size+' 笔订单'+(oaRevision==null?' · 只读':'')};
+  }catch(error){
+    if(view!=='oa' || request!==oaRequest)return;
+    if(error.status===404 && hasCatalogue && linkedOrder)return legacyArchive();
+    oaRows=null;oaStatus={message:'OA 订单读取失败，请重试',failed:true};
+  }
+  paintStatus();render();
+}
+
+async function openReport(button,{ref,orderNo}){
+  button.disabled=true;
+  try{
+    const {openArchive}=await import('./api/library-archive.js');
+    if(button.isConnected && view==='oa')await openArchive({ref,orderNo,onChange:refreshArchive});
+  }catch{toast('报告未能打开，请重试');}
+  finally{button.disabled=false;}
+}
+
+// Earlier OA rows and batches each default to G, never to a later order's unit.
+const dispatchUnit=record=>record.unit || 'G';
+function dispatchConflict(row){
+  const unit=dispatchUnit(row);
+  return row.unitConflict || !['G','M'].includes(unit) || row.batches.some(b=>dispatchUnit(b)!==unit);
+}
+function dispatchBlock(row,conflict=dispatchConflict(row)){
+  if(conflict)return '待核对';
+  if(row.loadExcluded)return '未选上机';
+  if(row.locked)return '已锁定';
+  if(oaRevision==null || row.locked!==false)return '只读';
+  if(!(row.total>0))return '未填总量';
+  if(row.remaining==null || row.remaining<0 || row.remaining>row.total)return '待核对';
+  return row.remaining===0?'已送完':'';
+}
+
+function openDispatch(row){
+  if(dispatchBlock(row) || !oaRows?.includes(row))return;
+  const dialog=$('#dispatchDialog'),form=$('#dispatchForm'),submit=$('#dispatchSubmit'),cancel=$('#dispatchCancel');
+  const error=$('#dispatchError'),revision=oaRevision,{orderNo,ref,remaining}=row;
+  const unit=dispatchUnit(row);
+  $('#dispatchUnit').textContent=unit;
+  $('#dispatchInfo').textContent=ref+' · '+orderNo+' · 剩余 '+remaining+' '+unit;
+  form.elements.vendor.value=row.vendor?.trim() || '';
+  form.elements.amount.value=remaining;
+  error.textContent='';submit.disabled=false;cancel.textContent='取消';
+  cancel.onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(cancel.disabled)e.preventDefault();};
+  dialog.onclose=()=>{if(oaRevision==null)refreshArchive();};
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(submit.disabled || !dialog.open || revision!==oaRevision || dispatchBlock(row))return;
+    const vendor=form.elements.vendor.value.trim(),raw=form.elements.amount.value.trim(),amount=Number(raw);
+    if(!vendor){error.textContent='请填写送测公司';form.elements.vendor.focus();return;}
+    if(!/^\d{1,9}(?:\.\d{1,3})?$/.test(raw) || amount<=0 || amount>remaining){
+      error.textContent='送测量须大于 0 且不超过 '+remaining+' '+unit+'，最多三位小数';
+      form.elements.amount.focus();return;
+    }
+    submit.disabled=cancel.disabled=true;form.inert=true;error.textContent='正在登记送测';
+    try{
+      const receipt=await requestJSON(archiveURL,{action:'dispatch',revision,orderNo,ref,vendor,amount,unit});
+      if(receipt.revision!==revision+1)throw Error();
+      oaRevision=null;oaRows=null;
+      dialog.close();toast('已记送测 '+amount+' '+unit);
+    }catch(e){
+      // A lost receipt can mean the write succeeded. Never resubmit the same snapshot.
+      oaRevision=null;
+      error.textContent=e.status===409?'档案已更新，本次未提交，请刷新核对':
+        e.status===403?'没有登记权限，请刷新核对':e.status===400?'登记未通过，请刷新核对编号和剩余量':
+        '未收到有效回执，请刷新核对送测批次，避免重复登记';
+      cancel.textContent='关闭并刷新';
+    }finally{form.inert=false;cancel.disabled=false;}
+  };
+  dialog.showModal();
+  if(form.elements.vendor.value)form.elements.amount.select();
+}
+
+function renderArchive(){
+  const query=q.toUpperCase();
+  const list=(oaRows || []).filter(r=>linkedOrder ?
+    r.orderNo===linkedOrder.no && (!linkedOrder.refs.size || linkedOrder.refs.has(r.ref)) :
+    !query || r.ref.toUpperCase().includes(query) || r.orderNo.toUpperCase().includes(query) ||
+      String(r.runName || '').toUpperCase().includes(query) || r.batches.some(b=>String(b.id || '').toUpperCase().includes(query)));
+  $('#count').textContent=oaRows?(linkedOrder?'订单筛选 · ':'')+'显示 '+list.length+' / '+oaRows.length:'';
+  $('#tbl').classList.toggle('empty',!list.length);
+  const header=$('#thead'),body=$('#tbody');
+  header.replaceChildren();body.replaceChildren();
+  if(!list.length){
+    emptyRow(!oaRows?oaStatus.message:linkedOrder?'本单暂无关联台账记录':q?'没有匹配「'+q+'」的记录':'暂无 OA 订单',!!oaRows && !!q);
+    return;
+  }
+  const hr=header.insertRow();
+  const receipts=oaRows.some(r=>Object.hasOwn(r,'receivedG') || Object.hasOwn(r,'receivedM'));
+  const labels=['文库编号','订单号','库检报告','送测登记','送测公司','总量','已送','剩余','送测批次（北京）'];
+  if(receipts)labels.push('分次收到');
+  for(const label of labels){
+    const th=document.createElement('th');th.scope='col';th.textContent=label;hr.append(th);
+  }
+  hr.cells[0].className='c-key';hr.cells[1].className='oa-order';
+  const compact=document.createElement('span');compact.className='oa-compact';compact.textContent='订单号';hr.cells[0].append(compact);
+  for(const r of list){
+    const tr=body.insertRow();tr.dataset.ref=r.ref;tr.dataset.orderNo=r.orderNo;
+    const key=tr.insertCell();key.className='c-key';
+    const ref=document.createElement('span');ref.className='keytxt';ref.textContent=r.ref;
+    const no=document.createElement('span');no.className='oa-compact';no.textContent=r.orderNo;key.append(ref,no);
+    if(r.runName && !r.loadExcluded){
+      const run=document.createElement('span');run.className='run-name';run.textContent=r.runName;key.append(run);
+    }
+    const order=tr.insertCell();order.className='oa-order mono';order.textContent=r.orderNo;
+    const report=tr.insertCell();report.className='oa-report';
+    const count=document.createElement('span');count.textContent=r.reportCount==null?'—':r.reportCount+' 份';
+    const button=document.createElement('button');button.type='button';button.className='btn';
+    button.textContent=r.reportCount>0?'查看报告':r.locked || oaRevision==null?'查看档案':'登记报告';
+    button.onclick=()=>openReport(button,r);report.append(count,button);
+    const dispatch=document.createElement('button'),conflict=dispatchConflict(r),block=dispatchBlock(r,conflict);
+    dispatch.type='button';dispatch.className='btn dispatch';dispatch.disabled=!!block;
+    if(conflict){dispatch.classList.add('unit-conflict');dispatch.title='送测单位不一致，请核对下单量和历史批次';}
+    dispatch.textContent=block || '记送测';dispatch.onclick=()=>openDispatch(r);tr.insertCell().append(dispatch);
+    const vendor=tr.insertCell();vendor.className='vendor';vendor.textContent=r.vendor?.trim() || '—';
+    for(const amount of [r.total,conflict?null:r.sent,conflict?null:r.remaining]){
+      tr.insertCell().textContent=amount==null?'—':amount+' '+dispatchUnit(r);
+    }
+    const batches=tr.insertCell();
+    if(receipts){
+      const received=tr.insertCell();received.className='received';
+      for(const unit of ['G','M']){
+        const trace=String(r['received'+unit] ?? '').trim();
+        if(!trace)continue;
+        const line=document.createElement('div');line.textContent=trace+' '+unit;received.append(line);
+      }
+      if(!received.childElementCount)received.textContent='—';
+    }
+    if(!r.batches.length){batches.textContent='—';continue;}
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent=r.batches.length+' 批';details.append(summary);
+    for(const batch of r.batches){
+      const {id,at,amount,vendor}=batch;
+      const line=document.createElement('div'),time=new Date(at ?? NaN).getTime();
+      const date=Number.isFinite(time)?clock.format(time):'日期未记录';
+      line.textContent=date+' · '+(amount==null?'—':amount+' '+dispatchUnit(batch))+(vendor?' · '+vendor:'');
+      if(id){line.dataset.batchId=id;line.title='外送编号：'+id;}
+      details.append(line);
+    }
+    batches.append(details);
+  }
+}
+
+function render(){
+  const v = curV();
+  paint();
+  $('#clearLinked').hidden=!linkedOrder;
+  if(view==='oa')return renderArchive();
+
+  const thead = $('#thead');
+  thead.innerHTML = '';
+  const hr = document.createElement('tr');
+  internalHeaders().forEach((label,i)=>{
+    const th=document.createElement('th');
+    if(!i)th.className='c-key';
+    th.scope='col';th.textContent=label;hr.appendChild(th);
+  });
+  v.cols.forEach(c => {
+    const th = document.createElement('th');
+    th.setAttribute('scope', 'col');
+    th.textContent = c.h;
+    if(c.req) th.className = 'req';
+    hr.appendChild(th);
+  });
+  thead.appendChild(hr);
+
+  const tbody = $('#tbody');
+  tbody.innerHTML = '';
+  const list = visible();
+  $('#tbl').classList.toggle('empty',!list.length);
+  const ids = new Set(list.map(r=>r._id));
+  for(const id of sel)if(!ids.has(id))sel.delete(id);
+
+  list.forEach(r => {
+    const id = r._id;
+    const tr = document.createElement('tr');
+    const cls = [];
+    if(sel.has(id)) cls.push('sel');
+    if(r._st === 'cancel') cls.push('c-cancel');
+    if(cls.length) tr.className = cls.join(' ');
+
+    const tk = document.createElement('td');
+    tk.className = 'c-key';
+    const box = document.createElement('div');
+    box.className = 'keycell';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = sel.has(id);
+    cb.setAttribute('aria-label', '选择 ' + r.lib + (view==='sent'?' '+batchLabel(r):''));
+    cb.onchange = () => {
+      if(cb.checked) sel.add(id); else sel.delete(id);
+      tr.classList.toggle('sel', cb.checked);
+      syncBar();
+    };
+    const sp = document.createElement('span');
+    sp.className = 'keytxt';
+    sp.textContent = r.lib;
+    sp.title = r.lib;
+    box.appendChild(cb);
+    box.appendChild(sp);
+    tk.appendChild(box);
+    tr.appendChild(tk);
+
+    // #20 需送测 G：数据源没有 G 数时留空（显示 —），不参与合计，不报错
+    const tdG = document.createElement('td');
+    tdG.className = 'g';
+    if(r._g == null){
+      const nil = document.createElement('span');
+      nil.className = 'g-nil';
+      nil.textContent = '—';
+      nil.title = '原表该行没有可用的数据量字段';
+      tdG.appendChild(nil);
+    }else{
+      if(r._parent && view==='wait'){
+        const label=document.createElement('span');
+        label.className='remainder';label.textContent='剩余';tdG.appendChild(label);
+      }
+      const b = document.createElement('b');
+      b.textContent = fmtG(r._g);
+      tdG.appendChild(b);
+      const u = document.createElement('span');
+      u.className = 'g-orig';
+      u.textContent = ' G';
+      tdG.appendChild(u);
+      const rawUnit = String(r.unit || '');
+      if(rawUnit && gFactor(rawUnit) !== 1){
+        tdG.title = '原表 ' + val(r, { f: 'data' }) + ' ' + rawUnit + '，按 1G=1000M 折算';
+      }else if(r._total != null){
+        tdG.title = '原始需求 ' + fmtG(r._total) + ' G，本行是其中一段';
+      }
+    }
+    tr.appendChild(tdG);
+
+    if(view==='sent'){
+      receiptFields(r).forEach((value,i)=>{
+        const td=tr.insertCell();td.textContent=value;
+        if(!i)td.className=r._time?'sent-time':'sent-time unknown';
+      });
+    }else{
+      const tdSt = tr.insertCell();
+      tdSt.className = 'st';
+      const chip = document.createElement('span');
+      chip.className = 'chip ' + r._st;
+      chip.textContent = stLabel(r._st);
+      tdSt.appendChild(chip);
+    }
+
+    v.cols.forEach(c => {
+      const td = document.createElement('td');
+      const x = cellVal(r, c);
+      td.className = (c.m ? 'mono ' : '') + (c.req ? 'req' : '');
+      if(x === ''){
+        if(!c.blank){
+          const s = document.createElement('span');
+          s.className = 'gap';
+          s.textContent = '—';
+          td.appendChild(s);
+        }
+      }else{
+        td.textContent = x;
+        if(x.length > 24) td.title = x;
+      }
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+
+  if(!list.length){
+    const related = loaded && linkedOrder && platforms.some(v=>rowsOf(v.key).some(r=>belongsTo(r,linkedOrder)));
+    const empty=view==='sent'?'暂无送测流水':view==='cancel'?'暂无已取消记录':'暂无待送测记录';
+    emptyRow(!loaded ? ledgerStatus.message : linkedOrder && !related ? '本单暂无关联台账记录' :
+      onlyGap ? '当前筛选下没有缺项记录' : linkedOrder ? '本单'+empty : q ? '没有匹配「' + q + '」的记录' : empty,
+      loaded && (q || onlyGap || $('#sentDay').value));
+  }
+
+  $('#count').textContent = loaded?(linkedOrder?.examples?'订单筛选 · ':'')+'显示 ' + list.length + ' / ' + viewRows(v).length:'';
+  syncBar();
+}
+
+function syncBar(){
+  for(const b of document.querySelectorAll('.copy-tools button'))b.disabled=!sel.size;
+  const v=curV();
+  $('#copyForm').title=v.label+' · 按送测单原顺序复制 '+v.cols.length+' 列';
+  $('#copyReq').title=v.label+' · '+v.cols.filter(c=>c.req).length+' 个必填列';
+  $('#selN').textContent = '已选 ' + sel.size + (view==='sent'?' 笔流水':' 个文库');
+  const ps = picked();
+  // 「本批送测 G 数」合计：已取消的行不计入（#25）
+  let sum = 0, nil = 0, canc = 0;
+  ps.forEach(r => {
+    if(r._st === 'cancel'){ canc++; return; }
+    if(r._g == null){ nil++; return; }
+    sum += r._g;
+  });
+  const bits = ['合计 ' + fmtG(sum) + ' G'];
+  if(canc) bits.push('已取消 ' + canc + ' 条不计入');
+  if(nil) bits.push(nil + ' 条无 G 数');
+  $('#selG').textContent = ps.length ? bits.join('，') : '';
+  $('#actions').classList.toggle('on', sel.size > 0);
+  if(!sel.size) closeBatch();
+}
+
+function picked(){
+  return visible().filter(r => sel.has(r._id));
+}
+
+function tsv(mode){
+  const v = curV();
+  const internal=mode==='ledger';
+  const cols=mode==='required' ? v.cols.filter(c=>c.req) : v.cols;
+  // Keep blank template columns in their original positions. Only the internal
+  // export gets a status prefix; platform forms already have their own IDs.
+  const rows=picked().map(r=>{
+    const values=cols.map(c=>cellVal(r,c));
+    if(!internal)return values;
+    const detail=view==='sent'?receiptFields(r):[stLabel(r._st)];
+    return [r.lib,r._g==null?'':fmtG(r._g),...detail,...values];
+  });
+  if(internal || $('#withHead').checked){
+    const head=cols.map(c=>c.h);
+    rows.unshift(internal?[...internalHeaders(),...head]:head);
+  }
+  return rows.map(row=>row.map(v=>String(v).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
+}
+
+// ── 状态动作（#21/#25）─────────────────────────────────────
+async function setStatus(st, msg){
+  const rows=picked().filter(r=>r._st==='wait');
+  if(!rows.length || !writable()) return;
+  const next=structuredClone(ST);
+  rows.forEach(r => {
+    next.status[r._id]=st;
+    if(st==='sent' && r._g!=null)next.g[r._id]=r._g;
+  });
+  if(!await saveST(next)) return;
+  toast(msg.replace('{n}', rows.length));
+}
+
+// ── 分批送测（#22/#23/#24）────────────────────────────────
+// 选中 n 行 → 输入本批先送多少 G → 每行拆成「本批 XG（已送测）」+「剩余 YG（待送测）」两条。
+// 拆出的兄弟行用同一个 ST 结构存储，因此复制 / 标记 / 再拆分都复用上面的同一套代码。
+function openBatch(){
+  if(!writable())return;
+  const ps = picked().filter(r => r._st==='wait');
+  if(!ps.length){ toast('未选择待送测记录'); return; }
+  const total = ps.reduce((a, r) => a + (r._g || 0), 0);
+  const one = ps.length === 1 ? ps[0] : null;
+  $('#batchHint').textContent = one
+    ? '（该行待送 ' + fmtG(one._g) + ' G，留空=整条送完）'
+    : '（' + ps.length + ' 行合计 ' + fmtG(total) + ' G，填每行统一本批 G 数）';
+  $('#batchRow').classList.add('on');
+  $('#batchG').value = '';
+  $('#batchG').focus();
+}
+function closeBatch(){ $('#batchRow').classList.remove('on'); $('#batchG').value = ''; }
+
+async function doBatch(){
+  if(!writable()) return;
+  const ps = picked().filter(r => r._st==='wait');
+  if(!ps.length){ toast('没有可拆分的行'); closeBatch(); return; }
+  const raw = $('#batchG').value.trim();
+  const want = raw === '' ? null : parseFloat(raw);
+  const next=structuredClone(ST);
+  let n = 0, bad = [];
+  ps.forEach(r => {
+    const g0 = r._total != null ? r._total : (r._g != null ? r._g : null);
+    const g = r._g != null ? r._g : g0;
+    if(g == null){ bad.push(r.lib + '（无 G 数）'); return; }
+    let first = want == null ? g : want;
+    if(!isFinite(first) || first <= 0){ bad.push(r.lib + '（G 数非法）'); return; }
+    if(first > g) first = g;
+    const rest = round3(g - first);
+    // 全送：不拆，直接标记已送测
+    if(rest <= 0){
+      next.status[r._id] = 'sent';
+      next.g[r._id] = g;
+      n++; return;
+    }
+    next.total[r._id] = g0 ?? g;
+    next.g[r._id] = round3(first);
+    next.status[r._id] = 'sent';
+    // Only the remaining quantity and parent ID travel, never the source row.
+    let k = 2, sid = r._id + '#' + k;
+    while(next.extra.some(e => e.id === sid)){ k++; sid = r._id + '#' + k; }
+    next.extra.push({ id: sid, vendor: r.vendor, parent: r._id, g0: rest });
+    n++;
+  });
+  if(n && !await saveST(next)) return;
+  if(n && bad.length) toast('已登记 ' + n + ' 行；跳过 ' + bad.length + ' 行：' + bad.slice(0, 2).join('、'));
+  else if(n) toast('已记入送测流水，共 ' + n + ' 条');
+  else toast('没拆成：' + (bad.slice(0, 2).join('、') || '请输入有效 G 数'));
+}
+
+function resetView(mode){
+  clearPicks();view=mode;
+  ++oaRequest;oaRows=null;oaRevision=null;
+  historyVendor=platforms.length===1?platforms[0].id:null;
+  $('#sentDay').value='';$('#onlyGap').checked=onlyGap=false;
+}
+function showView(mode){
+  resetView(mode);
+  if(!linkedOrder)$('#q').value=q='';
+  renderTabs();
+  if(view==='oa')refreshArchive();else render();
+  $('.tbl-wrap').scrollTo(0,0);
+}
+function legacyArchive(){
+  oaRows=null;oaRevision=null;
+  oaStatus={message:'当前服务未提供 OA 订单，请重试',failed:true};
+  if(!hasCatalogue){paintStatus();render();return;}
+  if(linkedOrder){
+    // Only legacy hosts supply this temporary order mapping. It is never a source for OA rows.
+    if(typeof previewOrders!=='undefined' && Array.isArray(previewOrders) &&
+      previewOrders.some(r=>belongsTo(r,linkedOrder)))linkedOrder.examples=previewOrders;
+    const matches=v=>rowsOf(v.key).filter(r=>belongsTo(r,linkedOrder));
+    const match=platforms.find(v=>matches(v).some(r=>r._st==='wait')) || platforms.find(v=>matches(v).length);
+    if(match)cur=match.id;
+  }else toast('当前服务未提供 OA 订单，已返回原台账');
+  showView('wait');
+}
+for(const b of document.querySelectorAll('.views button'))b.onclick=()=>{
+  if(view===b.dataset.view)return;
+  if(view==='oa')linkedOrder=null;
+  showView(b.dataset.view);
+};
+$('.views').onkeydown=e=>{
+  const tabs=[...document.querySelectorAll('.views button:enabled')],i=tabs.indexOf(e.target);
+  const next={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:tabs.length-1}[e.key];
+  if(i<0 || !Number.isInteger(next))return;
+  e.preventDefault();const tab=tabs[(next+tabs.length)%tabs.length];tab.click();tab.focus();
+};
+$('#sentDay').onchange=()=>{clearPicks();renderTabs();render();$('.tbl-wrap').scrollTo(0,0);};
+$('#q').addEventListener('input', e => { linkedOrder=null; closeBatch(); q = e.target.value.trim(); renderTabs(); render(); $('.tbl-wrap').scrollTo(0,0); });
+$('#clearLinked').onclick=()=>{
+  clearPicks();$('#onlyGap').checked=onlyGap=false;$('#sentDay').value='';$('#q').value='';
+  $('#q').dispatchEvent(new Event('input'));
+};
+$('#onlyGap').addEventListener('change', e => { closeBatch(); onlyGap = e.target.checked; render(); });
+$('#selAll').onclick = () => {
+  const add = visible();
+  clearPicks();
+  add.forEach(r => sel.add(r._id));
+  render();
+  toast('已选中当前 ' + add.length + ' 行');
+};
+$('#clearSel').onclick = () => { sel.clear(); closeBatch(); render(); };
+$('#copyForm').onclick = () => copy(tsv('form'), '已复制'+curV().label+'送测单 · '+sel.size+' 行');
+$('#copyAll').onclick = () => copy(tsv('ledger'), (view==='sent'?'已复制流水':'已复制台账')+' · '+sel.size+' 行');
+$('#copyReq').onclick = () => copy(tsv('required'), '已复制'+curV().label+'必填列 · '+sel.size+' 行');
+$('#copyPlain').onclick = () => copy(picked().map(r => r.lib).join('\n'), '已复制编号清单');
+
+// 状态动作全部走 setStatus，复制走 tsv —— 拆出的批次和原记录是同一条路径（#24）
+$('#markSent').onclick = () => setStatus('sent', '已记入送测流水，共 {n} 条');
+$('#markCancel').onclick = () => setStatus('cancel', '已取消 {n} 条');
+$('#batchSplit').onclick = openBatch;
+$('#batchOk').onclick = doBatch;
+$('#batchNo').onclick = closeBatch;
+$('#batchG').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); doBatch(); } });
+
+document.addEventListener('keydown', e => {
+  if(e.defaultPrevented || document.querySelector('dialog[open]'))return;
+  if(e.key === '/' && document.activeElement !== $('#q')){ e.preventDefault(); $('#q').focus(); }
+  if(e.key === 'Escape' && document.activeElement !== $('#q')){ $('#q').value = ''; $('#q').dispatchEvent(new Event('input')); }
+});
+
+$('#retryCatalogue').onclick=()=>location.reload();
+$('#refreshState').onclick=()=>view==='oa'?refreshArchive():refreshState(true);
+function resume(){
+  if(document.hidden || document.querySelector('dialog[open]'))return;
+  if(view==='oa')refreshArchive();else refreshState();
+}
+document.addEventListener('visibilitychange',resume);
+setInterval(()=>{if(view!=='oa')refreshState();},30000);
+window.addEventListener('message',event=>{
+  if(parent===window || event.source!==parent || event.origin!==location.origin)return;
+  const msg=event.data;
+  if(msg?.type==='yunzhun-resume')return resume();
+  if(msg?.type!=='yunzhun-focus-order' || typeof msg.no!=='string' || !msg.no.trim() ||
+    !Array.isArray(msg.refs) || !msg.refs.every(ref=>typeof ref==='string' && ref.trim()))return;
+  linkedOrder={no:msg.no.trim(),refs:new Set(msg.refs.map(ref=>ref.trim()))};
+  $('#q').value=q=linkedOrder.no;
+  showView('oa');
+  window.scrollTo(0,0);
+});
+
+$('#catalogueNotice').hidden=hasCatalogue;
+if(hasCatalogue){
+  renderTabs();refreshState(true);
+}else{
+  for(const b of document.querySelectorAll('.views button:not(#oaOrders)'))b.disabled=true;
+  showView('oa');
+}
+</script>
+</body>
+</html>

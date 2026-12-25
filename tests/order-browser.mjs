@@ -1,0 +1,197 @@
+// Write only to a fresh loopback store. Follow the actual links copied by sales.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {once} from 'node:events';
+import {demo} from './preview.mjs';
+
+const {chromium}=createRequire(import.meta.url)('playwright');
+const browser=await chromium.launch(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'});
+async function check(width){
+  const server=demo({monthly:true,original:true}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const context=await browser.newContext({viewport:{width,height:850},locale:'zh-CN',timezoneId:'Asia/Shanghai'});
+  context.setDefaultTimeout(4500);
+  await context.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+  await context.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>{window.copied=t;}}}));
+  const errors=[];
+  context.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
+  const page=await context.newPage(),$=s=>page.locator(s);
+  const read=async(path,headers={})=>(await fetch(origin+path,{headers})).json();
+  const seller2={'x-demo-seller':'2'};
+  const shot=async name=>{
+    assert.ok(await $('html').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/sales-'+name+'-'+width+'.png',animations:'disabled'});
+  };
+  try{
+    await page.goto(origin+'/sales/');
+    await $('#ordList .ord').first().waitFor();
+    if(await $('#whoName').innerText()!=='许嘉宁'){await $('#who').click();await $('[data-n="许嘉宁"]').click();}
+    const six='#ord-lab-PO-1223-03';
+    await $(six+' summary').click();
+    assert.deepEqual(await $(six+' li').allTextContents(),['SL-23','SL-24','SL-25','SL-26','SL-27','SL-28']);
+    await shot('six');
+    await $('[data-sect=new]').click();
+    await $('#list .item').filter({hasText:'海棠医学中心'}).first().waitFor();
+    assert.equal(await $('#list .item').count(),6);
+    await $('#who').click();await $('[data-n="周明远"]').click();
+    const lin=$('#list .item').filter({hasText:'林书妍'});
+    await lin.filter({hasText:'南澜研究院'}).waitFor();
+    assert.equal(await lin.count(),1);assert.equal(await $('#list .item').count(),6);
+    assert.doesNotMatch(await $('#list').innerText(),/示例|模拟|测试|演示|老师/);
+    await lin.click();
+    const service='10X 5端 v3（GEMX）+TCR';
+    await $('#kit').selectOption(service);await $('#price1').fill('7138.25');
+    await $('#btnCopy:enabled').waitFor();
+    const text=await $('#say').inputValue();
+    assert.match(text,/林书妍，您好！我是云准的周明远。.*单位和联系人.*每份样本的名称/s);
+    const {messages}=await read('/sales/api/notification-templates',seller2);
+    assert.equal(text,messages.invite.replaceAll('{客户}','林书妍').replaceAll('{销售}','周明远').replaceAll('{服务}',service));
+    assert.doesNotMatch(text,/老师老师|待生成|7138|undefined/);
+    await shot('send');
+    await $('#btnCopy').click();await page.waitForFunction(()=>window.copied);
+    const copied=await page.evaluate(()=>window.copied),url=new URL(copied.split('\n').at(-1));
+    assert.ok(copied.startsWith(text+'\n\n'));assert.doesNotMatch(copied,/7138|price/i);
+    assert.equal(url.origin,origin);assert.equal(url.searchParams.get('kit'),service);
+    await $('#btnCopy').click();await $('#btnCopy:not(:disabled)').waitFor();
+    assert.equal(await page.evaluate(()=>window.copied),copied);
+    const pending=async()=> (await read('/sales/api/invites',seller2)).invites.map(i=>[i.id,i.status,i.serviceName]);
+    const sent=[[url.searchParams.get('invite'),'saved',service]],filled=[[url.searchParams.get('invite'),'filled',service]];
+    assert.deepEqual(await pending(),sent);
+    const portal=await context.newPage(),p=s=>portal.locator(s);
+    const lab=await context.newPage();await lab.goto(origin+'/console/#/lab-oa');
+    const f=lab.frameLocator('#stage iframe:not([hidden])'),l=s=>f.locator(s);
+    await l('#orderQuery').waitFor();await lab.locator('#tab-sales').click();
+    for(const invite of ['', 'not-an-invitation']){
+      const invalid=new URL(url);invalid.searchParams.set('invite',invite);
+      await portal.goto(invalid.href);await p('#lstSort').waitFor();
+      assert.equal(await p('#cuNew,#fCount').count(),0);
+    }
+    await portal.goto(url.href);await p('#fCount').waitFor();
+    assert.match(await p('#pager').innerText(),/南澜研究院/);
+    assert.equal(await p('input[data-k=kit]').inputValue(),service);
+    await p('[data-qfor=send] button').first().click();
+    await p('[data-k=type] button').first().click();await p('[data-k=species] button').first().click();
+    await p('#fCount').fill('3');
+    await p('input[data-k=phone]').fill('00000000000');
+    await p('input[data-k=remark]').fill('示例备注 <复核>');
+    const names=['NL-081','NL-082','NL-083'];
+    for(const i of [0,2])await p('[data-name-in="'+i+'"]').fill(names[i]);
+    await p('#bAct').click();await p('[data-name-in="1"]:focus').waitFor();
+    assert.equal((await read('/staff/api/intakes')).intakes.length,0);
+    await p('[data-name-in="1"]').fill(names[1]);await p('#bAct').click();await p('#cfOk').waitFor();
+    assert.deepEqual(await pending(),filled);
+    assert.deepEqual(await p('.cfsam-i .t').allTextContents(),names);
+    const receipt=await p('#pager').innerText();
+    assert.match(receipt,/送样信息确认单.*不构成合同，不产生费用，无需签章/s);
+    for(const text of ['南澜研究院','林书妍','00000000000','示例备注 <复核>','组学',service,'样本数量'])assert.ok(receipt.includes(text),text);
+    assert.doesNotMatch(receipt,/7138|单价|合计|签名码|签署|￥/);
+    assert.equal(await p('#pager canvas, #pager [data-act=sign]').count(),0);
+    assert.ok(await p('.cfbox').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    assert.equal((await read('/lab/api/state')).state.ORDERS.length,23);
+    await p('#cfEdit').click();await p('#fCount').waitFor();assert.deepEqual(await pending(),sent);
+    await p('#bAct').click();await p('#cfOk').waitFor();assert.deepEqual(await pending(),filled);
+    await p('#cfOk').click();await p('.done-no b').waitFor();
+    assert.deepEqual(await pending(),[]);
+    const no=await p('.done-no b').innerText();
+    assert.match(no,/^PO-\d{8}-\d{2,}$/);
+    const order=(await read('/sales/api/orders',seller2)).orders.find(o=>o.no===no);
+    assert.equal(order.data.salesname,'周明远');assert.equal(order.data.custorg,'南澜研究院');
+    assert.equal(order.data.custname,'林书妍');
+    assert.equal(order.sampleCount,3);assert.deepEqual(order.samples.map(s=>s.name),names);
+    assert.ok(!(await read('/sales/api/orders')).orders.some(o=>o.no===no));
+    assert.equal(order.lifecycleLabel,'待收样');assert.ok(order.labOrderId);
+    assert.notEqual(order.labOrderId,order.id);assert.equal(order.requiresLoad,true);assert.equal(order.canIssueProject,false);
+    await lab.locator('#tab-lab-oa').click();
+    const incoming=l('[data-open="'+order.labOrderId+'"]');
+    await incoming.waitFor();assert.equal(await incoming.getAttribute('data-status'),'recv');
+    assert.equal(await incoming.locator('.oc-open').innerText(),no);
+    assert.equal(await incoming.locator('[data-related=start]').count(),0);
+    await l('#orderQuery').fill(names[2]);assert.equal(await l('.ocord-row').count(),1);
+    await incoming.locator('.oc-open').click();await l('.top-prog').waitFor();
+    await l('#railBack').click();await l('#railPhotos').click();await l('#q').fill(no);
+    await l('#view .ord').filter({hasText:'缺收样图'}).click();assert.equal(await l('.sblk').count(),3);
+    for(const name of names)assert.ok((await l('#view').innerText()).includes(name));
+    await portal.goto(url.href);await p('[data-open="'+order.id+'"]').waitFor();
+    assert.equal(await p('#cuNew,#fCount').count(),0);
+    assert.equal(await p('[data-open="'+order.id+'"]').count(),1);
+    assert.equal(await p('[data-open="lab-PO-1222-03"]').count(),0);
+    await p('[data-open="lab-PO-1222-04"]').click();await p('#pager').filter({hasText:'NL-07-3'}).waitFor();
+    await $('[data-sect=orders]').click();await $('#ord-'+order.id+' summary').click();
+    assert.deepEqual(await $('#ord-'+order.id+' li').allTextContents(),names);
+    await $('#ord-lab-PO-1222-04 [data-act=report]').click();await $('#rpCopy').click();
+    const message=await page.evaluate(()=>window.copied);
+    assert.match(message,/林书妍，您好！我是云准的周明远。.*3 份样本.*PO-20261222-04/s);
+    assert.equal(await $('.report-preview tbody tr').count(),3);await shot('three');
+    const report=await context.newPage();await report.goto(message.split('\n').at(-1));
+    await report.locator('.qc-one-n').last().waitFor();
+    assert.deepEqual(await report.locator('.qc-one-n').allTextContents(),['NL-07-1','NL-07-2','NL-07-3']);
+    assert.ok(!(await read('/sales/api/orders',seller2)).orders.find(o=>o.no==='PO-20261222-04').reportSentAt);
+    const oldReport=new URL(message.split('\n').at(-1));oldReport.searchParams.set('no','PO-1222-04');
+    await report.goto(oldReport.href);await report.locator('.qc-one-n').first().waitFor();
+
+    await $('#rpX').click();await $('[data-sect=new]').click();await $('[data-mode=fill]').click();
+    for(const id of ['typePick','speciesPick','seqPick'])await $('#'+id+' button').last().click();
+    await $('#send').fill('2027-01-01');await $('#cnt').fill('3');
+    const delegated=['NL-091','NL-092','NL-093'],inputs=$('#names input');
+    for(const i of [0,2])await inputs.nth(i).fill(delegated[i]);
+    await $('#btnSubmit').click();await $('#names input[data-i="1"]:focus').waitFor();
+    assert.equal((await read('/staff/api/intakes')).intakes.length,0);
+    await inputs.nth(1).fill(delegated[1]);await $('#btnSubmit').click();await $('#doneNo').waitFor();
+    // 销售代填只生成登记单，沿核对链接由客户确认后才有正式订单号。
+    assert.equal((await read('/lab/api/state')).state.ORDERS.length,24);
+    await $('#copyIntake').click();
+    const confirmUrl=new URL(await page.evaluate(()=>window.copied));
+    assert.equal(confirmUrl.origin,origin);
+    assert.equal(confirmUrl.searchParams.get('intakeId'),await $('#done').getAttribute('data-intake-id'));
+    await portal.goto(confirmUrl.href);await p('#cfOk').waitFor();
+    assert.deepEqual(await p('.cfsam-i .t').allTextContents(),delegated);
+    await p('#cfOk').click();await p('.done-no b').waitFor();
+    const delegatedNo=await p('.done-no b').innerText();
+    const bySales=(await read('/sales/api/orders',seller2)).orders.find(o=>o.no===delegatedNo);
+    assert.equal(bySales.customerId,order.customerId);assert.equal(bySales.salesId,order.salesId);
+    assert.equal(bySales.sampleCount,3);assert.deepEqual(bySales.samples.map(s=>s.name),delegated);
+    assert.ok(!(await read('/sales/api/orders')).orders.some(o=>o.no===delegatedNo));
+    assert.equal(delegatedNo,'PO-20270101-01');
+    const after=(await read('/lab/api/state')).state;
+    assert.equal(after.ORDERS.length,25);assert.equal(new Set(after.ORDERS.map(o=>o.no)).size,25);
+    assert.deepEqual(after.SAMPLES.filter(s=>s.oid===bySales.labOrderId).map(s=>s.name),delegated);
+    const staffOrder=async id=>(await read('/staff/api/orders')).orders.find(o=>o.id===id);
+    assert.equal(after.ORDERS.find(o=>o.id===order.labOrderId).actualStartedAt,'');
+    assert.ok(!(await staffOrder(order.id)).actualStartedAt);
+    // At this instant the device is still on Dec 22, while Beijing is on Dec 23.
+    const remote=await browser.newPage({viewport:{width,height:850},locale:'zh-CN',timezoneId:'America/Los_Angeles',serviceWorkers:'block'});
+    try{
+      remote.setDefaultTimeout(5000);remote.on('pageerror',e=>errors.push(e.message));
+      await remote.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+      await remote.clock.setFixedTime(new Date('2026-12-22T16:30:00Z'));
+      await remote.goto(origin+'/lab/');
+      const newRow=remote.locator('[data-open="'+order.labOrderId+'"]');
+      await newRow.locator('.oc-open').click();await remote.locator('.top-prog [data-si="1"]').click();
+      assert.equal(await remote.locator('#in_recv_arrive .pv').innerText(),'2026-12-23');
+      await remote.locator('[data-donestage]').click();
+      const posted=remote.waitForResponse(r=>r.url()===origin+'/lab/api/state' && r.request().method()==='POST' &&
+        r.request().postDataJSON().state?.SAMPLES.some(s=>s.oid===order.labOrderId && s.st.recv?.state==='已提交'));
+      await remote.locator('#shOk').click();
+      const result=await (await posted).json();assert.ok(result.ok,result.error);
+      const receipt=result.state.ORDERS.find(o=>o.id===order.labOrderId);
+      assert.equal(receipt.actualStartedAt,'2026-12-23');assert.equal(receipt.recordHistory.length,1);
+      assert.equal(result.state.SAMPLES.find(s=>s.oid===order.labOrderId).st.recv.at,'2026-12-23 00:30');
+      assert.equal((await staffOrder(order.id)).actualStartedAt,receipt.actualStartedAt);
+      assert.ok(!(await staffOrder(bySales.id)).actualStartedAt);
+      await remote.reload();assert.match(await newRow.locator('.oc-record').innerText(),/2026-12-23/);
+      console.log('PASS',width,'新单收样按北京时间回传，照片页和另一张待收样订单不计入');
+    }finally{await remote.close();}
+
+    const staff=await context.newPage();await staff.goto(origin+'/staff/#orders');
+    const query=staff.locator('#fQ'),row=staff.locator('.otb tr[data-order]:only-child');
+    await query.fill('SL-28');await row.waitFor();
+    assert.equal(await row.getAttribute('data-order'),'lab-PO-1223-03');await row.locator('button').click();
+    await staff.locator('.detail-samples .smp tbody tr').first().waitFor();
+    assert.deepEqual(await staff.locator('.detail-samples td.mono').allTextContents(),['SL-23','SL-24','SL-25','SL-26','SL-27','SL-28']);
+    await staff.locator('#bBack').click();await row.waitFor();assert.equal(await query.inputValue(),'SL-28');
+    assert.deepEqual(errors,[]);
+    console.log('PASS',width,'销售邀约、撤回重填、有效链接一次成单、实验端切回、三份收样图、跨年代填、历史报告、六样本订单');
+  }finally{await context.close();server.closeAllConnections();server.close();}
+}
+try{for(const width of [1366,375])await check(width);}finally{await browser.close();}

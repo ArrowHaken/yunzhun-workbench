@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>云准 · 实验员</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#202b29;background:#f4f6f5;font:14px/1.55 system-ui,"PingFang SC",sans-serif;--line:#dce3e0;--ink:#0f5f57}
+body,h1,p{margin:0}
+header,.tools,.filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:14px 20px;justify-content:space-between;background:white;border-bottom:1px solid var(--line)}
+h1{font-size:16px;font-weight:600}
+header span,output{font-size:13px;color:#55635f}
+main{padding:16px 20px}
+.tools{margin-bottom:14px}
+.filters{gap:2px;padding:2px;border:1px solid var(--line);border-radius:6px;background:white}
+button,input{font:inherit;min-height:34px;color:inherit;border:1px solid var(--line);border-radius:5px;background:white;padding:5px 12px}
+button{cursor:pointer}
+.filters button{border:0;border-radius:4px;font-size:13px}
+button:hover{background:#e7f1ee}
+button[aria-pressed=true]{background:var(--ink);color:white}
+input{min-width:0;width:266px;max-width:100%;font-size:13px;min-height:39px;caret-color:var(--ink)}
+input::placeholder{color:#606f69}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+output{margin-left:auto;font-variant-numeric:tabular-nums}
+.scroll{overflow:auto;background:white;border:1px solid var(--line);border-radius:6px}
+table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:13px 16px;border-bottom:1px solid #e7ece9;text-align:center;vertical-align:middle}
+th{font-size:13px;font-weight:500;color:#465852;background:#f8faf9}
+th:first-child,td:first-child{position:sticky;left:0;border-right:1px solid var(--line)}
+td:first-child{background:white;color:var(--ink);font-weight:600}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:#edf6f3}
+td[data-status]{color:#186255}
+td[data-status="待核对"]{color:#905208}
+td[data-status="已归档"]{color:#59636e}
+.links{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center;white-space:normal;font-size:13px}
+.links button{font-size:13px;padding:4px 9px;min-height:32px;color:var(--ink)}
+.links small,.start{font-size:13px;color:#50635f}
+.links small{margin-right:6px}
+.orders td:last-child{white-space:normal;min-width:150px}
+#feedback{color:var(--ink);margin:0 0 12px;overflow-wrap:anywhere}
+#feedback:empty{display:none}
+.sheet th{background:#edf4fa;border-color:#dce5eb;color:#304f69}
+.sheet td{padding-block:10px}
+.sheet td+td,.sheet th+th{border-right:1px solid #e3eaf0}
+#notice{padding:24px 12px;text-align:center;color:#55635f}
+#notice button{margin-left:10px;color:var(--ink)}
+@media(max-width:950px){
+  header{padding:12px;gap:4px}main{padding:12px}.tools{gap:10px;margin-bottom:10px}
+  .filters button{padding:5px 10px;min-height:36px}
+  input{order:1;width:100%;font-size:16px}th,td{padding:12px 10px;font-size:13px}
+  .orders thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .orders tbody,.orders td{display:block}.orders tr{display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;padding:12px;border-bottom:1px solid var(--line)}
+  .orders tr:last-child{border:0}.orders td{padding:0;border:0;position:static}.orders td:nth-child(n+3){color:#55635f}
+  .orders td:first-child{grid-column:span 2;color:var(--ink);font-size:14px;background:transparent}
+  .orders td:last-child{grid-column:1/-1;min-width:0;white-space:normal}
+  .orders td.start{grid-column:1/-1}.orders td.start:before{content:'实际开工日：'}
+  .links{gap:6px}.links button{min-height:36px}
+}
+@media(max-width:480px){
+  .sheet th,.sheet td{padding:9px 5px;text-align:center;font-size:12px}
+  .sheet th:last-child,.sheet td:last-child{display:none}
+  .sheet td:nth-child(4)::after{content:attr(data-date);display:block;color:#55635f;font-size:11px}
+}
+@media(max-width:350px){
+  main{padding-inline:6px}
+  .sheet th,.sheet td{padding-inline:3px}
+}
+</style>
+</head>
+<body>
+<header><h1 id="name"></h1><span>只读</span></header>
+<main>
+  <div class="tools">
+    <div class="filters" role="group" id="filters"></div>
+    <input type="search" id="query" aria-label="搜索订单号、编号或经办人" placeholder="搜索订单号、编号或经办人" autocomplete="off">
+    <output id="count" for="query"></output>
+  </div>
+  <p role="status" id="feedback"></p>
+  <div class="scroll">
+    <table aria-labelledby="name"><thead><tr></tr></thead><tbody></tbody></table>
+    <p id="notice" role="status">正在读取记录</p>
+  </div>
+</main>
+<script type="module">
+import {jumpToOrder,openRecord} from './order-panel.js';
+const sheet=location.pathname==='/gridsheet/';
+const $=s=>document.querySelector(s);
+const title=sheet?'云端共享表格':'实验工作台';
+document.title='云准 · '+title;
+$('#name').textContent=title;
+$('table').className=sheet?'sheet':'orders';
+const headers=sheet?['唯一编号','登记状态','订单号','经办人','更新日期']:['订单号','登记状态','文库编号','经办人','更新日期','实际开工日','关联记录与操作'];
+for(const h of headers){
+  const th=document.createElement('th');th.textContent=h;th.scope='col';$('thead tr').append(th);
+}
+const names=sheet?['扩增与建库','测序与加测']:['全部','待核对','已登记','已归档'];
+const filters=$('#filters'),query=$('#query'),notice=$('#notice');
+filters.setAttribute('aria-label',sheet?'工作表':'登记状态');
+let selected=0,rows,linked='',state;
+const feedback=$('#feedback');
+function accept(data,message=''){
+  if(!data.ok || !Array.isArray(data.orders) || !Number.isSafeInteger(data.rev) || data.rev<(state?.rev || 0))throw Error();
+  state=data;
+  $('header span').textContent=data.canWrite?'版本 '+data.rev:'只读';
+  feedback.textContent=message;render();
+  return data;
+}
+async function latest(){
+  const r=await fetch('./api/order-record',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+  if(!r.ok)throw Error();
+  return accept(await r.json());
+}
+function actions(tr,order,no){
+  const start=tr.insertCell(),cell=tr.insertCell(),links=document.createElement('div');
+  start.className='start';links.className='links';cell.append(links);
+  function button(host,text,onclick){
+    const el=document.createElement('button');el.type='button';el.textContent=text;el.onclick=onclick;host.append(el);
+  }
+  if(parent!==window){
+    const refs=rows.filter(r=>r.no===no).map(r=>r.ref);
+    button(links,'云表',()=>jumpToOrder('gridsheet',no,refs));
+    button(links,'台账',()=>jumpToOrder('index-ledger',no,refs));
+  }
+  const edit=action=>{
+    feedback.textContent='';
+    openRecord({order,revision:state.rev,action,notice:order.notice,accept,latest});
+  };
+  start.textContent=order?.actualStartedAt || '待入库';
+  if(!state?.canWrite || !order)return;
+  button(links,order.arch?'查看归档':'归档',()=>edit(order.arch?'undo':'archive'));
+  if(order.notice && !order.arch){
+    const version='第 '+order.notice.revision+' 版';
+    if(order.notice.read){const read=document.createElement('small');read.textContent=version+'通知已读';links.append(read);}
+    else button(links,'计划通知 · '+version,()=>edit('read'));
+  }
+}
+for(const [i,label] of names.entries()){
+  const button=document.createElement('button');button.type='button';button.textContent=label;
+  button.onclick=()=>{selected=i;render()};filters.append(button);
+}
+function render(){
+  Array.from(filters.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(selected===i)));
+  if(!rows)return;
+  const q=query.value.trim().toLowerCase(),body=$('tbody');
+  body.replaceChildren();
+  for(const {ref,no,owner,date,first,second} of rows){
+    const order=state?.orders.find(o=>o.no===no);
+    const status=sheet?[first,second][selected]:order?.arch?'已归档':[first,second].includes('待核对')?'待核对':'已登记';
+    if(!sheet && selected && names[selected]!==status)continue;
+    if(linked?linked!==no:![ref,no,owner].some(s=>s.toLowerCase().includes(q)))continue;
+    const tr=body.insertRow();
+    for(const value of [sheet?ref:no,status,sheet?no:ref,owner,date])tr.insertCell().textContent=value;
+    if(sheet)tr.cells[3].dataset.date=date;
+    else actions(tr,order,no);
+    tr.cells[1].dataset.status=status;
+  }
+  $('#count').textContent=`${body.rows.length} 条记录`;
+  notice.hidden=body.rows.length>0;
+  if(!notice.hidden){
+    notice.textContent='没有匹配的记录';
+    const clear=document.createElement('button');clear.textContent='清除筛选';
+    clear.onclick=()=>{query.value=linked='';if(!sheet)selected=0;render();query.focus()};notice.append(clear);
+  }
+}
+async function load(){
+  notice.textContent='正在读取记录';
+  try{
+    const response=await fetch('./api/records');
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(!Array.isArray(data.rows))throw Error();
+    if(!sheet)await latest();
+    rows=data.rows;render();
+  }catch{
+    notice.textContent='记录未加载';
+    const retry=document.createElement('button');retry.textContent='重试';retry.onclick=load;notice.append(retry);
+  }
+}
+window.addEventListener('message',e=>{
+  if(parent===window || e.source!==parent || e.origin!==location.origin)return;
+  if(e.data?.type==='yunzhun-focus-order' && e.data.no){
+    linked=query.value=e.data.no;
+    if(!sheet)selected=0;
+    render();
+  }
+  if(!sheet && e.data?.type==='yunzhun-resume' && state && !$('dialog.yz-record')){
+    latest().catch(()=>{feedback.textContent='刷新失败，当前为上次读取的记录。'});
+  }
+});
+query.oninput=()=>{linked='';render();};
+render();load();
+</script>
+</body>
+</html>

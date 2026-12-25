@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>云准 · 外送表</title>
+<style>
+:root{
+  --paper:#f5f8f6;
+  --ink:#18241f;
+  --ink-2:#35443d;
+  --muted:#5b6c63;
+  --line:#dce5df;
+  --line-2:#edf2ef;
+  --accent:#1d5b45;
+  --accent-soft:#eaf3ee;
+  --g-base:#8a8272;
+  --g-out:#0f5f57;
+  --g-qc:#8a6a2f;
+  --g-seq:#3f5d8a;
+  --g-note:#8a7f8f;
+  --dirty:#b4622a;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  font-size:13px;line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  display:flex;flex-direction:column;overflow:hidden;
+}
+
+/* ---------- 顶栏 ---------- */
+.top{flex:none;border-bottom:1px solid var(--line);background:var(--paper)}
+.top-row{display:flex;align-items:center;gap:12px;padding:7px 14px 0;min-width:0}
+h1{margin:0;font-size:14px;font-weight:600;white-space:nowrap;flex:none}
+h1 .sep{color:#cdc6b9;font-weight:400;margin:0 3px}
+.spacer{flex:1 1 auto}
+
+.save-state{
+  font-size:12px;color:var(--muted);white-space:nowrap;flex:none;
+  display:flex;align-items:center;gap:5px;
+}
+.save-state .dot{
+  width:6px;height:6px;border-radius:50%;background:#b9b3a6;flex:none;
+}
+.save-state[data-s="dirty"] .dot{background:var(--dirty)}
+.save-state[data-s="saving"] .dot{background:var(--dirty);animation:blink 1s ease-in-out infinite}
+.save-state[data-s="saved"] .dot{background:var(--accent)}
+@keyframes blink{50%{opacity:.25}}
+
+.btn{
+  font:inherit;font-size:12.5px;
+  padding:4px 11px;border:1px solid var(--line);border-radius:6px;
+  background:#fff;color:var(--ink-2);cursor:pointer;white-space:nowrap;flex:none;
+  transition:background .12s,border-color .12s,color .12s;
+}
+.btn:hover{background:var(--line-2);border-color:#d4cdc0;color:var(--ink)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:#0c4d47;border-color:#0c4d47;color:#fff}
+.btn:disabled{opacity:.58;cursor:default}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.ghost:hover{background:var(--line-2)}
+
+/* 产品页签 */
+.products{
+  display:flex;align-items:center;gap:1px;
+  padding:5px 10px 6px;
+  overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:none;
+}
+.products::-webkit-scrollbar{display:none}
+.products button{
+  font:inherit;font-size:12.5px;
+  padding:4px 10px;border:0;border-radius:6px;
+  background:transparent;color:var(--muted);cursor:pointer;
+  white-space:nowrap;flex:none;
+  transition:background .12s,color .12s;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.products button:hover{background:var(--line-2);color:var(--ink)}
+.products button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.products button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.products .cnt{
+  font-size:11px;font-variant-numeric:tabular-nums;
+  color:var(--muted);background:#fff;border:1px solid var(--line);
+  border-radius:9px;padding:0 5px;line-height:15px;min-width:18px;text-align:center;
+}
+.products button[aria-selected="true"] .cnt{color:var(--accent);border-color:#cfe0dc}
+.order-filter{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:6px 14px 2px;color:var(--ink-2);font-size:12px}
+.order-filter[hidden]{display:none}
+.order-filter input{min-width:0;width:208px;max-width:58%;border:1px solid var(--line);border-radius:5px;padding:5px 8px;color:var(--ink);font:inherit}
+#orderTotal{color:var(--muted)}
+.batch-cell{padding:3px 8px;overflow-wrap:anywhere}
+.record-id{padding:3px 8px;font:12px/1.35 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all}
+.open-order{color:var(--accent);padding:3px 6px}
+.open-order:disabled{color:var(--muted);cursor:default}
+
+/* ---------- 表格区 ---------- */
+.grid-wrap{
+  position:relative;flex:1 1 auto;min-height:0;overflow:auto;
+  background:#fff;border-top:1px solid var(--line);
+  scrollbar-width:thin;
+}
+table{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:100%}
+thead th{
+  position:sticky;top:0;z-index:3;
+  background:#f1f6f3;
+  border-bottom:1px solid var(--line);
+  border-top:2px solid transparent;
+  padding:0 6px;height:38px;
+  text-align:center;vertical-align:middle;font-weight:600;font-size:12px;color:var(--ink-2);
+  white-space:normal;overflow-wrap:anywhere;line-height:1.4;padding-block:6px;
+}
+thead th .g{
+  display:block;font-weight:400;font-size:10px;line-height:1.2;
+  color:var(--muted);letter-spacing:0;margin-top:1px;
+}
+thead th.grp-base{border-top-color:var(--g-base)}
+thead th.grp-out{border-top-color:var(--g-out)}
+thead th.grp-qc{border-top-color:var(--g-qc)}
+thead th.grp-seq{border-top-color:var(--g-seq)}
+thead th.grp-note{border-top-color:var(--g-note)}
+
+th.stick,td.stick{position:sticky;z-index:2;background:#fff}
+thead th.stick{z-index:4;background:#f1f6f3}
+td.stick{background:#fff}
+th.stick-1,td.stick-1{left:0;width:38px}
+th.stick-2,td.stick-2{left:38px;box-shadow:1px 0 0 var(--line)}
+
+tbody tr:hover td,tbody tr:hover td.stick{background:#f5f9f7}
+tbody tr[data-sel="1"] td{background:#f3f8f6}
+tbody tr[data-sel="1"] td.stick{background:#eff6f3}
+
+tbody td{
+  border-bottom:1px solid var(--line-2);
+  padding:0;height:32px;
+  font-size:12.5px;vertical-align:middle;text-align:center;
+}
+td .rownum{
+  display:block;text-align:center;color:var(--muted);
+  font-size:11px;font-variant-numeric:tabular-nums;
+}
+
+/* 单元格输入：看起来是表格，点进去才像输入框 */
+.cell{
+  width:100%;height:32px;
+  border:0;background:transparent;
+  padding:0 7px;margin:0;text-align:center;
+  font:inherit;font-size:12.5px;color:var(--ink);
+  border-radius:0;
+}
+.cell::placeholder{color:#65756c}
+.cell:hover{background:#eef5f1}
+.cell:focus{
+  outline:2px solid var(--accent);outline-offset:-2px;
+  background:#fff;position:relative;z-index:1;
+}
+.cell.num{font-variant-numeric:tabular-nums}
+.cell.date{font-variant-numeric:tabular-nums}
+.cell.date::-webkit-datetime-edit{text-align:center}
+
+/* 删除列 */
+th.del,td.del{width:32px}
+td.del .delbtn{
+  width:100%;height:32px;border:0;background:transparent;cursor:pointer;
+  color:#65756c;font-size:16px;line-height:1;padding:0;
+}
+td.del .delbtn:hover{color:#b3452a;background:#fdf1ee}
+td.del .delbtn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+/* 空表 */
+.empty{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:8px;text-align:center;padding:32px;
+  color:var(--muted);
+}
+.empty h2{font-size:14px;font-weight:600;margin:0;color:var(--ink-2)}
+.empty p{font-size:12.5px;margin:0;max-width:340px;line-height:1.7}
+
+/* 底栏 */
+.foot{
+  flex:none;display:flex;align-items:center;gap:14px;
+  padding:5px 14px;border-top:1px solid var(--line);
+  background:var(--paper);font-size:12px;color:var(--muted);
+}
+.foot b{font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.foot .hint{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+@media (max-width:700px){
+  .top-row{padding:6px 10px 0;gap:8px;flex-wrap:wrap}
+  .save-state{order:2;flex-basis:100%;white-space:normal;overflow-wrap:anywhere}
+  h1{font-size:13px}
+  h1 .sep,h1 .full{display:none}
+  .products{padding:4px 6px 5px}
+  .products button{padding:4px 8px;font-size:12px}
+  .foot{padding:5px 10px;gap:10px;flex-wrap:wrap}
+  .foot .hint{display:none}
+}
+:is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media(max-width:700px){.cell,td.del .delbtn{height:42px}.cell:focus{font-size:16px}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-row">
+    <h1>云准<span class="sep">·</span><span class="full">外送表</span></h1>
+    <span class="save-state" id="saveState" role="status" data-s="idle"><i class="dot"></i><span id="saveText">未开始</span></span>
+    <span class="spacer"></span>
+    <button class="btn" id="btnCsv" type="button" disabled>导出 CSV</button>
+    <button class="btn primary" id="btnAdd" type="button" disabled>加一行</button>
+  </div>
+  <div class="order-filter" id="orderFilter" hidden>
+    <label for="orderQuery">订单号</label>
+    <input id="orderQuery" type="search" maxlength="160" placeholder="完整订单号" autocomplete="off">
+    <button class="btn ghost" id="allOrders" type="button">全部订单</button>
+    <span id="orderTotal" role="status"></span>
+    <button id="retryBatches" class="btn" type="button" hidden>重试读取送测批次</button>
+  </div>
+  <nav class="products" id="products" role="tablist" aria-label="外包产品"></nav>
+</header>
+
+<div class="grid-wrap" id="wrap"></div>
+
+<div class="foot">
+  <span id="stat">—</span>
+  <span class="hint" id="hint"></span>
+  <button class="btn ghost" id="btnDraft" type="button" hidden>导出全部草稿</button>
+  <button class="btn ghost" id="btnSave" type="button" disabled>立即保存</button>
+</div>
+
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const wrap = $('#wrap');
+const LS = 'yunzhun.outsource.v1';
+
+let FIELDS = null;
+let PRODUCTS = [];
+let FIELD = new Map();
+let DATA = {};
+let cur = null;          // 当前产品 key
+let dirty = false;
+let editVersion = 0, saving = false, conflict = false, revision = null;
+let canWrite = false, readSerial = 0;
+let saveTimer = null;
+let lastSaved = null;
+let orderNo = '';
+const batchProduct={k:'__dispatches',n:'送测批次',cols:['no','refs','partner','sent','amount','status']};
+const batchCols=[['no','订单号',168],['refs','文库编号',150],['partner','外送方',125],['sent','送出时间（北京）',165],
+  ['amount','送出量',100],['status','状态',85]].map(([k,n,w])=>({k,n,w,g:'out'}));
+let batches=[],batchRead=0,batchStatus='';
+const orderKey=p=>p===batchProduct?'no':['orderNo','no'].find(k=>p.cols.includes(k) && FIELD.has(k));
+const orderOf=(p,row)=>String(row[orderKey(p)] ?? '').trim();
+const columnsFor=p=>p===batchProduct?batchCols:p.cols.map(k=>FIELD.get(k)).filter(Boolean);
+function rowsFor(p){
+  const rows=p===batchProduct?batches:DATA[p.k];
+  return orderNo?rows.filter(row=>orderOf(p,row)===orderNo):rows;
+}
+const validNo=no=>typeof no==='string' && no.trim() && no.length<=160 && !/[\x00-\x1f]/.test(no);
+
+function filterOrder(no){
+  orderNo=no.trim();
+  $('#orderQuery').value=no;
+  if(!PRODUCTS.length || !cur)return;
+  if(orderNo){
+    const match=PRODUCTS.find(p=>rowsFor(p).length) || PRODUCTS.find(orderKey);
+    if(match)cur=match.k;
+  }
+  paintProducts();paintTable();
+  wrap.scrollTo(0,0);
+}
+$('#orderQuery').oninput=e=>filterOrder(e.target.value);
+$('#allOrders').onclick=()=>filterOrder('');
+
+// Dispatches belong to the archive. Never include them in DATA, saves or drafts.
+async function readBatches(){
+  if(!PRODUCTS.includes(batchProduct))return;
+  const serial=++batchRead;
+  batchStatus='正在读取送测批次';$('#retryBatches').hidden=true;
+  if(cur===batchProduct.k)paintTable();
+  try{
+    const res=await fetch('./api/library-archive',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    const data=await res.json();
+    if(serial!==batchRead)return;
+    if(data.enabled===false){
+      PRODUCTS=PRODUCTS.filter(p=>p!==batchProduct);
+      if(cur===batchProduct.k)cur=PRODUCTS[0].k;
+      filterOrder(orderNo);return;
+    }
+    if(!res.ok || !data.ok || !Array.isArray(data.rows))throw Error();
+    const seen=new Set(),next=[];
+    const clock=new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:'Asia/Shanghai'});
+    for(const row of data.rows){
+      if(!validNo(row.orderNo) || !row.ref || !Array.isArray(row.batches))throw Error();
+      for(const b of row.batches){
+        if(!b.id || seen.has(b.id))throw Error();
+        seen.add(b.id);
+        const at=Date.parse(b.at);
+        next.push({id:b.id,no:row.orderNo,refs:row.ref,partner:b.vendor,sent:Number.isFinite(at)?clock.format(at):'',
+          amount:b.amount+' '+(b.unit || 'G'),status:'已送出'});
+      }
+    }
+    batches=next;batchStatus='';
+  }catch{
+    if(serial!==batchRead)return;
+    batches=[];batchStatus='送测批次读取失败';$('#retryBatches').hidden=false;
+  }
+  if(orderNo && cur!==batchProduct.k && !rowsFor(PRODUCTS.find(p=>p.k===cur)).length && rowsFor(batchProduct).length)cur=batchProduct.k;
+  paintProducts();
+  if(cur===batchProduct.k)paintTable();
+}
+$('#retryBatches').onclick=readBatches;
+
+/* ---------- 状态条 ---------- */
+function setState(s, text) {
+  $('#saveState').dataset.s = s;
+  $('#saveText').textContent = text;
+}
+function markDirty() {
+  if(!canWrite) return;
+  editVersion++;
+  dirty = true;
+  if (conflict) return;
+  setState('dirty', '有改动未保存');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 1200);
+}
+
+async function save() {
+  clearTimeout(saveTimer);
+  if (!canWrite || !dirty || saving || conflict) return;
+  saving = true;
+  const sentVersion = editVersion;
+  setState('saving', '保存中');
+  try {
+    const r = await fetch('./api/records', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: DATA, revision })
+    });
+    if (r.status === 409 || r.status === 412) {
+      conflict = true;
+      $('#btnSave').disabled=true;
+      $('#btnDraft').hidden=false;
+      setState('dirty', '其他人已更新，未覆盖。请先导出本页改动再核对');
+      return;
+    }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const saved = await r.json();
+    if (saved.ok!==true || saved.revision!==revision+1) throw new Error('未收到正确的保存版本');
+    revision = saved.revision;
+    if (sentVersion !== editVersion) {
+      setState('dirty','有新的改动未保存');
+      return;
+    }
+    dirty = false;
+    $('#btnDraft').hidden=true;
+    lastSaved = new Date();
+    setState('saved', '已保存 ' + hhmm(lastSaved));
+  } catch (e) {
+    $('#btnDraft').hidden=false;
+    setState('dirty', '保存失败：' + e.message);
+  } finally {
+    saving = false;
+    if (dirty && !conflict && sentVersion!==editVersion) {
+      clearTimeout(saveTimer); saveTimer=setTimeout(save,100);
+    }
+  }
+}
+const hhmm = (d) => String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+
+/* ---------- 取数 ---------- */
+async function boot(resume=false) {
+  if(dirty || saving || conflict){if(resume)readBatches();return;}
+  const seq=++readSerial, edits=editVersion;
+  try {
+    const [f, r] = await Promise.all(['fields','records'].map(async name=>{
+        const response=await fetch('./api/'+name,{cache:'no-store'});
+        if(!response.ok) throw new Error('HTTP '+response.status);
+        return response.json();
+    }));
+    if(seq!==readSerial || dirty || saving || edits!==editVersion) return;
+    if(!Array.isArray(f.products) || !f.products.length || !Array.isArray(f.fields))throw new Error('缺少字段定义');
+    if (!r.data || typeof r.data!=='object' || Array.isArray(r.data) || r.ok===false) throw new Error('未取得有效记录');
+    for (const p of f.products) {
+      if (!Array.isArray(r.data[p.k]) || !Array.isArray(p.cols)) throw new Error('记录格式错误');
+    }
+    const writable=Number.isSafeInteger(r.revision) && r.revision>=0 && r.canWrite===true;
+    if(resume && revision===r.revision && writable===canWrite && PRODUCTS?.length){readBatches();return;}
+    FIELDS = f;
+    PRODUCTS = f.products;
+    batchRead++;batches=[];batchStatus='';$('#retryBatches').hidden=true;
+    FIELD = new Map(f.fields.map(x => [x.k, x]));
+    if((f.archive ?? PRODUCTS.some(orderKey)) && !PRODUCTS.some(p=>p.k===batchProduct.k))PRODUCTS=[...PRODUCTS,batchProduct];
+    revision = r.revision ?? null;
+    DATA = r.data;
+    canWrite=writable;
+    $('#btnAdd').disabled=$('#btnSave').disabled=!canWrite;
+    $('#btnCsv').disabled=false;
+    setState('saved',canWrite?'已载入 · 版本 '+revision:'只读 · 未取得共享版本或写入权限');
+  } catch (e) {
+    if(seq!==readSerial || dirty || saving || edits!==editVersion) return;
+    canWrite=false; revision=null;batchRead++;PRODUCTS=[];cur=null;
+    setState('dirty', '未能载入记录');
+    wrap.textContent = '未载入记录：'+String(e.message || e);
+    $('#btnAdd').disabled=$('#btnSave').disabled=$('#btnCsv').disabled=true;
+    return;
+  }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(LS) || 'null'); } catch {}
+  cur = (saved && PRODUCTS.some(p => p.k === saved.p)) ? saved.p : PRODUCTS[0].k;
+  filterOrder(orderNo);
+  readBatches();
+}
+
+/* ---------- 产品页签 ---------- */
+function paintProducts() {
+  const nav = $('#products');
+  nav.innerHTML = '';
+  const supports=PRODUCTS.some(orderKey);
+  $('#orderFilter').hidden=!supports && !orderNo;
+  let total=0;
+  for (const p of PRODUCTS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(p.k === cur));
+    b.textContent=p.n;
+    const count=document.createElement('span'),n=rowsFor(p).length;
+    total+=n;count.className='cnt';count.textContent=n;b.appendChild(count);
+    b.addEventListener('click', () => {
+      if (p.k === cur) return;
+      cur = p.k;
+      try { localStorage.setItem(LS, JSON.stringify({ p: cur })); } catch {}
+      paintProducts();
+      paintTable();
+    });
+    nav.appendChild(b);
+  }
+  $('#orderTotal').textContent=supports?'共 '+total+' 次外送':'当前表未提供订单号';
+  const on = nav.querySelector('[aria-selected="true"]');
+  if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/* ---------- 表格 ---------- */
+function paintTable() {
+  const prod = PRODUCTS.find(p => p.k === cur);
+  const cols=columnsFor(prod),fromArchive=prod===batchProduct;
+  const rows = rowsFor(prod),association=orderKey(prod);
+  $('#btnAdd').disabled=fromArchive || !canWrite || !!(orderNo && !association);
+  $('#btnCsv').disabled=fromArchive && !!batchStatus;
+
+  wrap.innerHTML = '';
+  if (!rows.length) {
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.textContent = fromArchive && batchStatus ? batchStatus : orderNo ? (association?'该订单暂无此类外送记录':'该产品未提供订单号') : prod.n + ' 还没有记录';
+    wrap.appendChild(d);
+  }
+
+  const table = document.createElement('table');
+  const colgroup = document.createElement('colgroup');
+  let tableWidth=0;
+  const addCol = (w) => {
+    const c = document.createElement('col');
+    c.style.width = w + 'px';
+    tableWidth+=w;
+    colgroup.appendChild(c);
+  };
+  addCol(38);
+  if(association){addCol(166);addCol(76);}
+  for (const f of cols) addCol(Math.max(64, f.w || 100));
+  if(!fromArchive)addCol(32);
+  table.style.width=tableWidth+'px';
+
+  const thead = document.createElement('thead');
+  const htr = document.createElement('tr');
+  htr.appendChild(mkTh('序号', 'stick stick-1'));
+  if(association)htr.append(mkTh('外送编号','grp-base'),mkTh('关联 OA','grp-base'));
+  let prevGroup = null;
+  for (const f of cols) {
+    const th = document.createElement('th');
+    th.className = 'grp-' + f.g;
+    th.textContent = f.n + (f.u ? '（' + f.u + '）' : '');
+    if (f.g !== prevGroup) {
+      const g = FIELDS.groups?.find(x => x.k === f.g);
+      const s = document.createElement('span');
+      s.className = 'g';
+      s.textContent = g ? g.n : '';
+      th.appendChild(s);
+      prevGroup = f.g;
+    }
+    if (f.stick) th.classList.add('stick', 'stick-2');
+    th.title = f.n + (f.u ? '（' + f.u + '）' : '');
+    htr.appendChild(th);
+  }
+  if(!fromArchive)htr.appendChild(mkTh('', 'del'));
+  thead.appendChild(htr);
+
+  const tbody = document.createElement('tbody');
+  rows.forEach((row, i) => {
+    const tr = document.createElement('tr');
+    tr.dataset.id = row.id || '';
+
+    const tdN = document.createElement('td');
+    tdN.className = 'stick stick-1';
+    tdN.innerHTML = '<span class="rownum">' + (i + 1) + '</span>';
+    tr.appendChild(tdN);
+    if(association){
+      const id=tr.insertCell();id.className='record-id';id.textContent=row.id;
+      const open=document.createElement('button');
+      open.type='button';open.className='btn ghost open-order';open.textContent='原订单';
+      const update=()=>{
+        const no=orderOf(prod,row);
+        open.disabled=parent===window || !validNo(no);
+        open.title=!no?'未关联订单':parent===window?'请在工作台打开':no;
+      };
+      open.onclick=()=>{
+        const no=orderOf(prod,row);
+        if(!validNo(no) || parent===window)return;
+        parent.postMessage({type:'yunzhun-open-order',target:'lab-oa',no,refs:[]},location.origin);
+      };
+      tr.insertCell().appendChild(open);update();
+      tr.addEventListener('input',update);
+      tr.addEventListener('change',e=>{
+        if(e.target.dataset.f!==association)return;
+        update();
+        if(orderNo && orderOf(prod,row)!==orderNo){paintProducts();paintTable();}
+      });
+    }
+
+    for (const f of cols) {
+      if(fromArchive){
+        const td=tr.insertCell();td.className='batch-cell';td.textContent=row[f.k] ?? '—';
+      }else tr.appendChild(mkCell(row, f));
+    }
+    if(fromArchive){tbody.appendChild(tr);return;}
+
+    const tdD = document.createElement('td');
+    tdD.className = 'del';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'delbtn';
+    b.disabled=!canWrite;
+    b.textContent = '×';
+    b.title = '删掉这一行';
+    b.addEventListener('click', () => {
+      const j = DATA[cur].indexOf(row);
+      if (j < 0) return;
+      DATA[cur].splice(j, 1);
+      markDirty();
+      paintProducts();
+      paintTable();
+    });
+    tdD.appendChild(b);
+    tr.appendChild(tdD);
+
+    tbody.appendChild(tr);
+  });
+
+  table.appendChild(colgroup);
+  if (rows.length) table.appendChild(thead);
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+
+  $('#stat').innerHTML = '<b>' + rows.length + '</b> 行 · <b>' + cols.length + '</b> 列';
+  $('#hint').textContent = fromArchive?'Index 送测流水 · 只读':canWrite ? '' : '只读';
+}
+
+function mkTh(text, cls) {
+  const th = document.createElement('th');
+  th.className = cls || '';
+  th.textContent = text;
+  return th;
+}
+
+function mkCell(row, f) {
+  const td = document.createElement('td');
+  if (f.stick) td.classList.add('stick', 'stick-2');
+
+  const input = document.createElement('input');
+  input.readOnly=!canWrite;
+  input.className = 'cell' + (f.t === 'number' ? ' num' : '') + (f.t === 'date' ? ' date' : '');
+  input.value = row[f.k] == null ? '' : row[f.k];
+  input.dataset.f = f.k;
+  input.setAttribute('aria-label',f.n+(f.u?'（'+f.u+'）':''));
+  if (f.ex) input.placeholder = f.ex;
+
+  if (f.t === 'date') input.type = 'date';
+  else if (f.t === 'number') { input.type = 'text'; input.inputMode = 'decimal'; }
+  else input.type = 'text';
+
+  if (f.t === 'pick' && f.o) {
+    const listId = 'dl-' + f.k;
+    input.setAttribute('list', listId);
+    if (!document.getElementById(listId)) {
+      const dl = document.createElement('datalist');
+      dl.id = listId;
+      for (const o of f.o) {
+        const op = document.createElement('option');
+        op.value = o;
+        dl.appendChild(op);
+      }
+      document.body.appendChild(dl);
+    }
+  }
+
+  input.addEventListener('input', () => {
+    row[f.k] = input.value;
+    markDirty();
+  });
+  /* 日期控件选完不会触发 input 的某些场景，兜一下 */
+  input.addEventListener('change', () => {
+    if (row[f.k] !== input.value) {
+      row[f.k] = input.value;
+      markDirty();
+    }
+  });
+  td.appendChild(input);
+  return td;
+}
+
+/* ---------- 加行 ---------- */
+$('#btnAdd').addEventListener('click', () => {
+  if(!canWrite || cur===batchProduct.k)return;
+  const key=orderKey(PRODUCTS.find(p=>p.k===cur));
+  if(orderNo && !key)return;
+  const id = 'OS-' + Array.from(crypto.getRandomValues(new Uint8Array(10)),n=>n.toString(16).padStart(2,'0')).join('');
+  DATA[cur] = DATA[cur] || [];
+  DATA[cur].push(orderNo?{id,[key]:orderNo}:{id});
+  markDirty();
+  paintProducts();
+  paintTable();
+  /* 光标落到新行的第一个可编辑格 */
+  requestAnimationFrame(() => {
+    const trs = wrap.querySelectorAll('tbody tr');
+    const last = trs[trs.length - 1];
+    if (last) {
+      last.scrollIntoView({ block: 'nearest' });
+      const i = [...last.querySelectorAll('input.cell')].find(el=>!orderNo || el.dataset.f!==key) || last.querySelector('input.cell');
+      if (i) i.focus();
+    }
+  });
+});
+
+$('#btnSave').addEventListener('click', save);
+$('#btnDraft').addEventListener('click',()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({revision,data:DATA},null,2)],{type:'application/json'}));
+  a.download='云准外送表-未提交草稿-'+Date.now()+'.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+});
+window.addEventListener('beforeunload', (e) => {
+  if (dirty) { e.preventDefault(); e.returnValue=''; }
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden && dirty)save();});
+window.addEventListener('message',event=>{
+  if(event.origin!==location.origin || event.source!==parent || parent===window)return;
+  if(event.data?.type==='yunzhun-resume')boot(true);
+  if(event.data?.type==='yunzhun-focus-order' && validNo(event.data.no))filterOrder(event.data.no);
+});
+
+/* ---------- 导出 CSV ---------- */
+$('#btnCsv').addEventListener('click', () => {
+  const prod = PRODUCTS.find(p => p.k === cur);
+  const cols=columnsFor(prod);
+  const esc = (v) => {
+    let s = v == null ? '' : String(v);
+    if (/^\s*[=+@-]/.test(s) && !/^-?\d+(?:\.\d+)?$/.test(s)) s="'"+s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const lines = [['记录编号',...cols.map(f => esc(f.n + (f.u ? '（' + f.u + '）' : '')))].join(',')];
+  for (const row of rowsFor(prod)) {
+    lines.push([esc(row.id),...cols.map(f => esc(row[f.k]))].join(','));
+  }
+  /* 加 BOM，Excel 打开不乱码 */
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '云准外送表_' + prod.n + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+boot();
+</script>
+</body>
+</html>

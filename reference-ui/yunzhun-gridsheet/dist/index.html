@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head><script>window.__YZ_BASE__=(function(){return location.pathname.replace(/\/d\/[^/]+\/?.*$/,'').replace(/\/$/,'');})();</script>
+    <meta charset="UTF-8" />
+    <!-- 路径路由下要保证资源始终从站点根解析，否则 /d/:id 深链会找错 assets。 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#173f61" />
+    <title>输入优先的表格</title>
+    <link rel="icon" href="./assets/favicon-CgwVru30.svg" type="image/svg+xml" />
+
+    <script src="./yz-schema.js"></script>
+    <script src="./yz-index-nums.js"></script>
+    <!-- 测序与加测（第二张表）的字段规则。以前这两个文件写好了却没被引入，
+         结果那张表套用了主表 46 列的表头，字段和内容全对不上。 -->
+    <script src="./yz-seq-schema.js"></script>
+
+    <style>
+      /* 云准规则层：阶段分组带 + 字段下拉。只做叠加，不改原表格的排版骨架。 */
+      .yz-on{--col-head-h:54px}
+      .yz-on #gridShell{position:relative}
+      .yz-on .col-head{top:23px;height:31px;font-size:10px;letter-spacing:0;white-space:nowrap;overflow:hidden;padding:0 4px}
+      .yz-on .col-head[data-yz-label]{color:#48535f;font-weight:600}
+
+      /* 筛选栏：表格正上方一条，看得见、点得到。
+         以前塞在底栏最左边，夹在一堆状态文字里，实际注意不到。 */
+      /* 靠左的紧凑一条：不铺满整行，不额外占掉表格高度 */
+      .yz-flt{display:inline-flex;align-items:center;gap:6px;flex:none;
+        align-self:flex-start;max-width:100%;
+        padding:5px 8px;background:#f7faf8;border:1px solid #dce2e8;
+        border-radius:8px;box-shadow:0 1px 0 rgba(15,28,40,.03)}
+      .yz-flt::before{content:"筛选";font-size:11px;color:#5f6d66;
+        font-weight:600;margin-right:2px;letter-spacing:.02em}
+      /* 值按钮：选中某列后替代关键词框，点开是这列已有的值 */
+      .yz-flt-val{height:26px;padding:0 9px;font-size:12px;cursor:pointer;
+        border:1px solid var(--line);border-radius:5px;background:#fff;color:#46525c;
+        max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .yz-flt-val:hover{background:#f2f5f3;color:#1b222b}
+      .yz-flt-val.is-on{border-color:#8fb3a4;background:#eef6f1;color:#1d5b45;font-weight:600}
+      /* 值清单弹层 */
+      .yz-flt-pop{position:fixed;z-index:120;width:250px;max-height:340px;
+        display:flex;flex-direction:column;background:#fff;border:1px solid #dce2e8;
+        border-radius:9px;box-shadow:0 16px 40px -18px rgba(15,28,40,.42);overflow:hidden}
+      .yz-flt-pop[hidden]{display:none}
+      .yz-flt-pop-h{display:flex;align-items:center;gap:5px;padding:7px 8px;
+        border-bottom:1px solid var(--line2);background:#fafcfb}
+      .yz-flt-pop-q{flex:1;min-width:0;height:24px;font-size:11.5px;padding:0 7px;
+        border:1px solid var(--line);border-radius:5px;background:#fff;color:#1b222b}
+      .yz-flt-pop-q:focus{outline:none;border-color:#8fb3a4}
+      .yz-flt-pop-a{border:0;background:none;color:#1d5b45;font-size:11px;
+        cursor:pointer;padding:2px 5px;border-radius:4px;white-space:nowrap}
+      .yz-flt-pop-a:hover{background:#eef6f1}
+      .yz-flt-pop-b{overflow-y:auto;padding:4px;max-height:280px}
+      .yz-flt-opt{display:flex;align-items:center;gap:7px;padding:5px 7px;
+        border-radius:5px;font-size:12.5px;color:#1b222b;cursor:pointer}
+      .yz-flt-opt:hover{background:#f2f6f4}
+      .yz-flt-opt input{flex:none;width:14px;height:14px;accent-color:#1d5b45;cursor:pointer}
+      .yz-flt-opt .txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .yz-flt-opt .n{flex:none;font-size:10.5px;color:#8d9893;font-variant-numeric:tabular-nums}
+      .yz-flt-empty{padding:14px 8px;text-align:center;font-size:11.5px;color:#8d9893}
+      /* 条件牌：一列一枚，摆一排就说明「这几条要同时满足」 */
+      .yz-flt-chips{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+      .yz-flt-chip{display:inline-flex;align-items:center;gap:5px;height:26px;
+        padding:0 4px 0 8px;border:1px solid #8fb3a4;border-radius:5px;
+        background:#eef6f1;font-size:12px;cursor:pointer;max-width:260px}
+      .yz-flt-chip:hover{background:#e4f1e9}
+      .yz-flt-chip b{color:#1d5b45;font-weight:600;flex:none}
+      .yz-flt-chip i{color:#3f5a4f;font-style:normal;overflow:hidden;
+        text-overflow:ellipsis;white-space:nowrap;max-width:120px}
+      .yz-flt-chip .x{flex:none;border:0;background:none;color:#7c8b84;
+        font-size:13px;line-height:1;cursor:pointer;padding:2px 3px;border-radius:3px}
+      .yz-flt-chip .x:hover{background:#cfe3d8;color:#1d5b45}
+      .yz-flt-col{height:26px;max-width:150px;font-size:12px;border:1px solid var(--line);
+        border-radius:5px;background:#fff;color:#46525c;padding:0 4px}
+      .yz-flt-q{height:26px;width:190px;font-size:12.5px;border:1px solid var(--line);
+        border-radius:5px;background:#fff;color:#1b222b;padding:0 7px}
+      .yz-flt-q:focus{outline:none;border-color:#8fb3a4;box-shadow:0 0 0 2px rgba(29,91,69,.1)}
+      .yz-flt-cnt{font-size:10.5px;color:#5f6d66;white-space:nowrap;font-variant-numeric:tabular-nums}
+      .yz-flt-cnt.is-none{color:#b42318}
+      .yz-flt-clr{height:26px;font-size:12px;border:1px solid var(--line);border-radius:5px;
+        background:#fff;color:#5f6d66;padding:0 7px;cursor:pointer}
+      .yz-flt-clr:hover{background:#f2f5f3;color:#1b222b}
+      @media (max-width:760px){ .yz-flt-q{width:110px} .yz-flt-col{max-width:96px}
+        .yz-flt-val{max-width:130px} .yz-flt-pop{width:210px} }
+      /* 「只看这 N 行」按钮 */
+      .yz-flt-res-btn{height:26px;padding:0 10px;font-size:12px;cursor:pointer;
+        border:1px solid #1d5b45;border-radius:5px;background:#1d5b45;color:#fff;font-weight:600;
+        white-space:nowrap}
+      .yz-flt-res-btn:hover{background:#17492f;border-color:#17492f}
+      /* 筛选结果小表：浮在表格上方，只读 */
+      /* 结果窗口：敞开来占大半个屏幕，四周留白，不要挤成一条 */
+      .yz-flt-mask{position:fixed;inset:0;z-index:129;background:rgba(15,28,40,.22)}
+      .yz-flt-mask[hidden]{display:none}
+      /* 高度跟着内容走：两行数据就两行高，不要撑满留一大片空白 */
+      .yz-flt-res{position:fixed;z-index:130;left:50%;top:50%;transform:translate(-50%,-50%);
+        width:min(1480px, calc(100vw - 48px));
+        max-height:min(860px, calc(100vh - 72px));
+        display:flex;flex-direction:column;background:#fff;border:1px solid #dce2e8;
+        border-radius:16px;box-shadow:0 40px 90px -30px rgba(15,28,40,.55);overflow:hidden}
+      .yz-flt-res[hidden]{display:none}
+      .yz-flt-res-h{display:flex;align-items:center;gap:10px;padding:16px 22px;
+        border-bottom:1px solid var(--line2);background:#fbfdfc}
+      .yz-flt-res-h b{font-size:15px;color:#1b222b;font-weight:600;letter-spacing:.01em}
+      .yz-flt-res-h i{font-style:normal;font-size:12.5px;color:#78828c;margin-left:2px}
+      .yz-flt-res-a{margin-left:auto;height:32px;padding:0 16px;font-size:13px;cursor:pointer;
+        border:1px solid var(--line);border-radius:7px;background:#fff;color:#3f4b55;
+        transition:background-color .16s var(--ez),border-color .16s var(--ez)}
+      .yz-flt-res-a:hover{background:#f2f5f3;border-color:#c8d3cc;color:#1b222b}
+      .yz-flt-res-a + .yz-flt-res-a{margin-left:0}
+      .yz-flt-res-a.is-close{color:#8d9893;border-color:transparent;background:none}
+      .yz-flt-res-a.is-close:hover{background:#eef2ef;color:#4a5450}
+      .yz-flt-res-b{overflow:auto;flex:0 1 auto;min-height:0;padding:0 4px 8px}
+      .yz-flt-res table{border-collapse:separate;border-spacing:0;font-size:13.5px;width:100%}
+      .yz-flt-res th,.yz-flt-res td{border-bottom:1px solid #eef2f0;padding:11px 16px;
+        text-align:left;white-space:nowrap;color:#1b222b;line-height:1.5}
+      .yz-flt-res th{background:#f5f9f7;font-weight:600;color:#3c5a53;font-size:12.5px;
+        position:sticky;top:0;z-index:1;border-bottom:1px solid #e0e8e4}
+      .yz-flt-res td.no{color:#96a19b;font-variant-numeric:tabular-nums;text-align:right;
+        width:1%;padding-right:12px}
+      .yz-flt-res th:first-child{border-top-left-radius:8px}
+      .yz-flt-res th:last-child{border-top-right-radius:8px}
+      .yz-flt-res td.is-empty{color:#cdd6d1}
+      .yz-flt-res tbody tr:hover td{background:#f7fbf9}
+      /* 可就地编辑：平时看不出，指上去才提示这是能改的 */
+      .yz-flt-res tbody td[contenteditable]{cursor:text}
+      .yz-flt-res tbody td[contenteditable]:hover{box-shadow:inset 0 0 0 1px #d8e4dd}
+      .yz-flt-res tbody td[contenteditable]:focus{
+        outline:none;background:#fff;box-shadow:inset 0 0 0 2px #1d5b45}
+      /* 框选：选中一片给一层浅底和边框，跟 Excel 一样看得出选到哪 */
+      .yz-flt-res tbody td.is-sel{background:#dcefe4;
+        box-shadow:inset 0 0 0 1px #a8cbb8}
+      .yz-flt-res tbody td.is-sel.is-empty{background:#dcefe4}
+      /* 合计行：钉在底部，翻多少行都看得到 */
+      .yz-flt-res tfoot td{position:sticky;bottom:0;background:#f3f8f5;
+        border-top:1px solid #dbe6e0;font-weight:600;color:#1d5b45;
+        font-variant-numeric:tabular-nums;padding:10px 16px}
+      .yz-flt-res tfoot td.no{color:#5f6d66;font-weight:600;text-align:right}
+      .yz-flt-res tfoot td.sumval{text-align:left}
+      .yz-flt-res tfoot td:empty{background:#f7faf8}
+      @media (max-width:820px){
+        .yz-flt-res{width:calc(100vw - 20px);max-height:calc(100vh - 40px);border-radius:12px}
+        .yz-flt-res-h{padding:12px 14px}
+        .yz-flt-res th,.yz-flt-res td{padding:8px 10px;font-size:12.5px}
+      }
+
+      /* 筛选生效时：不匹配的行只把文字调浅，不整块压暗。
+         原来给单元格加 opacity，连网格线和底色一起变灰，
+         整屏糊成一片灰雾，反而比不筛还难读。 */
+      .yz-flt-on .cell.is-flt-dim{opacity:1}
+      .yz-flt-on .cell.is-flt-dim .cell-text{color:#c9d2cd !important}
+      .yz-flt-on .row-head.is-flt-dim{color:#c9d2cd}
+      /* 命中的行：淡绿底托一下，行号也标出来，眼睛有落点 */
+      .yz-flt-on .cell.is-flt-hit{background:#edf6f1 !important}
+      .yz-flt-on .row-head.is-flt-hit{background:#dcece3;color:#155d43;font-weight:700}
+
+      .yz-band{position:absolute;top:0;left:var(--gutter);right:0;height:23px;overflow:hidden;
+        z-index:4;background:var(--header-bg);border-bottom:1px solid var(--line);pointer-events:none}
+      .yz-band-track{position:absolute;top:0;left:0;height:23px;will-change:transform}
+      .yz-band-cell{position:absolute;top:0;height:23px;display:flex;align-items:center;
+        justify-content:center;font-size:10.5px;font-weight:600;letter-spacing:.02em;
+        border-right:1px solid #cfd8e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+      .yz-g-pre{background:#e3ece6;color:#2f5a4b}
+      /* 前序带入整列已知数据：淡绿底托一层，和右边要自己填的白底分开 */
+      .yz-on .cell.yz-known{background:#f4f8f5}
+      .yz-on .cell.yz-known.yz-frozen{background:#f4f8f5}
+      .yz-on .col-head.yz-known{background:#e9f0ec}
+      /* 身份列（测序编号）：整列托一层浅蓝，和「前序已知」的淡绿区分开。
+         它是认行的锚点——横向滑到再远也钉在左边，纵向几十行靠它找位置。
+         用蓝不用绿：绿在这张表里已经表示「别人填过，你别动」。 */
+      .yz-on .cell.yz-identity{background:#eef4fb}
+      .yz-on .cell.yz-identity.yz-frozen{background:#eef4fb}
+      .yz-on .col-head.yz-identity{background:#dae7f6;color:#1c3f63;font-weight:700}
+      .yz-on .cell.yz-identity.is-search-match{background:#fdf3d2}
+      .yz-on .cell.yz-identity.is-search-current{background:#fbe6a4}
+      .yz-on .cell.yz-known.is-search-match{background:#fdf3d2}
+      .yz-on .cell.yz-known.is-search-current{background:#fbe6a4}
+      /* 分组名旁边挂个"已知"签，第一次看也知道这块不用填 */
+      .yz-known-tag{margin-left:6px;font-size:9px;font-weight:700;letter-spacing:.04em;
+        color:#2f6b52;background:#cfe2d7;border-radius:3px;padding:1px 4px;line-height:1.35}
+      /* 左上角全选格：原来图标在两行高度里居中，视觉上吊在中间偏下，
+         分组带又到行号列就停，左上角像一块没画完的空白。这里把图标对到字段名那一行，
+         再把分组带的下边线补过角格，接上就顺了。 */
+      .yz-on .corner{position:relative;padding-top:23px;color:#8f99a4}
+      .yz-on .corner::after{content:"";position:absolute;left:0;right:0;top:22px;height:1px;
+        background:var(--line);pointer-events:none}
+      .yz-g-amp{background:#f2efe6;color:#5f5540}
+      .yz-g-lib{background:#eeeaf1;color:#524463}
+      .yz-g-seq{background:#e9eef3;color:#3d5064}
+      .yz-g-add{background:#f3eef6;color:#4a3b57}
+
+      /* 内容居中对齐：数字原来靠右、文本靠左，这里统一到中间 */
+      .yz-on .cell{justify-content:center !important;text-align:center !important}
+      .yz-on .cell .cell-text{text-align:center}
+      /* 冻结列上方的分组名：单独一块，不跟整条带一起滑 */
+      .yz-band-pin{position:absolute;top:0;left:0;height:23px;z-index:3;display:flex;
+        align-items:center;justify-content:center;font-size:10.5px;font-weight:600;
+        letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+        padding:0 6px;border-right:1px solid #cfd8e0;
+        box-shadow:1px 0 0 #d5dde5, 6px 0 8px -6px rgba(15,28,40,.28)}
+      /* 冻结的测序编号列：滑动时钉在左边，盖住下面滑过的内容 */
+      .yz-on .cell.yz-frozen{z-index:4;background:#fff;
+        box-shadow:1px 0 0 #d5dde5, 6px 0 8px -6px rgba(15,28,40,.28)}
+      .yz-on .col-head.yz-frozen{z-index:6;background:var(--header-bg);
+        box-shadow:1px 0 0 #d5dde5, 6px 0 8px -6px rgba(15,28,40,.28)}
+      .yz-on .cell.yz-frozen.is-search-match{background:#fff8d6}
+      .yz-on .cell.yz-frozen.is-search-current{background:#ffe9a8}
+      /* 同步入口放在底栏：顶栏按钮太多会把这一组挤没 */
+      .yz-sync-btn{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;
+        height:22px;padding:0 8px;border:1px solid var(--line-strong);border-radius:5px;
+        background:#fff;color:#48535f;font-size:11px;font-family:var(--font-ui);
+        cursor:pointer;flex:none}
+      .yz-sync-btn:hover{background:#f2f6fa;color:#1b222b;border-color:#c3cedb}
+      .yz-sync-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+      .yz-sync-btn svg{width:12px;height:12px;flex:none}
+      .yz-sync-text{font-size:11px}
+      .yz-sync-btn.is-busy{opacity:.55;pointer-events:none}
+      .yz-sync-btn.has-conflict{color:#b42318;border-color:#e3b4b0;background:#fdf4f3}
+      .yz-sync-hint{font-size:10.5px;color:#78828c;max-width:300px;overflow:hidden;
+        text-overflow:ellipsis;white-space:nowrap;flex:none}
+      @media (max-width:820px){
+        .yz-sync-hint{display:none}
+        .yz-sync-text{display:none}
+        .yz-sync-btn{padding:0 6px}
+      }
+      /* 返回列表：放在标题左边当一个轻按钮，和右侧工具栏隔开 */
+      .yz-back{flex:none;gap:5px;height:28px;padding:0 9px 0 7px;margin-right:2px;
+        color:#3f4853;border:1px solid transparent}
+      .yz-back:hover{background:#eef2f6;border-color:var(--line-strong);color:#173f61}
+      .yz-back svg{width:15px;height:15px}
+      @media (max-width:1060px){.yz-back{padding:0;width:30px}}
+
+      .yz-picker{position:fixed;z-index:9999;min-width:180px;max-width:340px;background:#fff;
+        border:1px solid #cdd6df;border-radius:8px;box-shadow:0 16px 44px -18px #0f1c2861,0 2px 8px #0f1c2814;
+        overflow:hidden;font-family:var(--font-ui);animation:yz-in 90ms ease-out}
+      @keyframes yz-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+      .yz-picker-head{padding:6px 10px;font-size:10.5px;font-weight:600;color:#5b6672;
+        background:#f4f7fa;border-bottom:1px solid #e3e9ef;letter-spacing:.02em}
+      .yz-picker-body{max-height:280px;overflow-y:auto;padding:4px}
+      /* 候选一多（index 编号几百条）就加这个搜索框：打两个字符把列表收窄。
+         只对长清单出现，三五个选项的下拉不摆它。 */
+      .yz-picker-q{display:block;width:calc(100% - 12px);margin:6px 6px 4px;box-sizing:border-box;
+        border:1px solid #cdd6df;border-radius:6px;padding:5px 8px;font-size:12.5px;
+        font-family:var(--font-ui);color:#1b222b;outline:none;background:#fff}
+      .yz-picker-q:focus{border-color:#4a7fb5;box-shadow:0 0 0 2px #e3eefa}
+      .yz-picker-none{padding:10px;text-align:center;font-size:12px;color:#8a949e}
+      .yz-opt{display:block;width:100%;text-align:left;border:0;background:0 0;border-radius:5px;
+        padding:5px 9px;font-size:12.5px;color:#1b222b;cursor:pointer;line-height:1.45;
+        font-family:var(--font-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .yz-opt:hover,.yz-opt:focus-visible{background:#eaf1f8;outline:none}
+      .yz-opt.is-cur{background:#dfeaf6;font-weight:600}
+      .yz-opt-clear{margin-top:4px;border-top:1px solid #eef2f6;border-radius:0 0 5px 5px;
+        color:#8a949e;font-size:11.5px}
+      @media (max-width:640px){
+        .yz-on{--col-head-h:50px}
+        .yz-on .col-head{top:21px;height:29px;font-size:9px}
+        .yz-band,.yz-band-track{height:21px}
+        .yz-band-cell{height:21px;font-size:9.5px}
+        .yz-picker{max-width:calc(100vw - 16px)}
+      }
+    </style>
+
+    <script type="module" crossorigin src="./assets/index-C_vS4LJY.js"></script>
+    <script type="module" src="./yz-adapter.js"></script>
+    <!-- 必须在 yz-adapter 之后：它包住 YZ.check，顺序反了就被覆盖 -->
+    <script type="module" src="./yz-seq-adapter.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-B1d3EbEM.css">
+  </head>
+  <body class="view-home">
+    <main class="home-view" id="homeView">
+      <header class="home-header">
+        <h1 class="home-title">表格</h1>
+        <button class="primary-btn" id="newDocBtn" type="button" aria-label="新建表格" title="新建表格">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+          <span>新建表格</span>
+        </button>
+      </header>
+      <div class="home-content" id="homeContent"></div>
+    </main>
+
+    <div class="app" id="editorView" hidden>
+      <header class="app-header">
+        <div class="doc-block">
+          <button class="ghost-btn yz-back" id="backToList" type="button" title="返回表格列表" aria-label="返回表格列表">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.5 5 6 10l5.5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><path d="M16 5 10.5 10 16 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span class="btn-label">表格列表</span>
+          </button>
+          <div class="doc-title-wrap">
+            <input
+              id="workbookTitle"
+              class="doc-title"
+              value=""
+              placeholder="未命名工作簿"
+              aria-label="工作簿名称"
+              spellcheck="false"
+              maxlength="48"
+            />
+            <span class="save-state" id="saveState">
+              <span class="save-dot" aria-hidden="true"></span>
+              <span id="saveText">已保存</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="header-toolbar toolbar" role="toolbar" aria-label="单元格格式与行列操作">
+          <div class="tool-group">
+            <button class="tool-btn" data-action="undo" type="button" title="撤销 (Ctrl+Z)" aria-label="撤销">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5 4 8.5 7.5 12M4 8.5h6.2a5 5 0 0 1 5 5v1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <button class="tool-btn" data-action="redo" type="button" title="重做 (Ctrl+Shift+Z)" aria-label="重做">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 5 3.5 3.5L12.5 12M16 8.5H9.8a5 5 0 0 0-5 5v1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+          </div>
+
+          <div class="tool-sep" aria-hidden="true"></div>
+
+          <div class="tool-group">
+            <button
+              class="tool-btn"
+              id="rowColBtn"
+              type="button"
+              title="行列操作"
+              aria-label="行列操作"
+              aria-haspopup="menu"
+              aria-expanded="false"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <rect x="3.2" y="3.2" width="13.6" height="13.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.45" />
+                <path d="M3.2 7.7h13.6M3.2 12.3h13.6M7.4 3.2v13.6M12.6 3.2v13.6" fill="none" stroke="currentColor" stroke-width="1.25" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="tool-sep" aria-hidden="true"></div>
+
+          <div class="tool-group">
+            <select class="tool-select" id="fontSize" aria-label="字号" title="字号">
+              <option value="11">11</option>
+              <option value="12">12</option>
+              <option value="13">13</option>
+              <option value="14">14</option>
+              <option value="16">16</option>
+              <option value="18">18</option>
+              <option value="24">24</option>
+            </select>
+            <button class="tool-btn text-tool" data-style="bold" type="button" title="加粗 (Ctrl+B)" aria-label="加粗"><strong>B</strong></button>
+            <button class="tool-btn text-tool" data-style="italic" type="button" title="斜体 (Ctrl+I)" aria-label="斜体"><em>I</em></button>
+            <button class="tool-btn text-tool" data-style="underline" type="button" title="下划线 (Ctrl+U)" aria-label="下划线"><span class="u-text">U</span></button>
+          </div>
+
+          <div class="tool-sep" aria-hidden="true"></div>
+
+          <div class="tool-group" role="group" aria-label="颜色">
+            <button
+              class="tool-btn color-trigger"
+              id="fillColorBtn"
+              type="button"
+              data-color-trigger="fill"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-label="填充色：无填充"
+              title="填充色：无填充"
+            >
+              <span class="color-swatch is-none" aria-hidden="true"></span>
+            </button>
+            <button
+              class="tool-btn color-trigger text-color-btn"
+              id="textColorBtn"
+              type="button"
+              data-color-trigger="text"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-label="文字色：自动"
+              title="文字色：自动"
+            >
+              <span class="text-color-letter" aria-hidden="true">A</span>
+              <span class="text-color-bar" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <div class="color-popover" id="colorPalette" role="dialog" aria-label="填充色色板" hidden></div>
+
+          <div class="tool-sep" aria-hidden="true"></div>
+
+          <div class="tool-group" role="group" aria-label="对齐方式">
+            <button class="tool-btn" data-align="left" type="button" title="左对齐" aria-label="左对齐">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5h13M3.5 8.5h8.5M3.5 12h13M3.5 15.5h8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+            </button>
+            <button class="tool-btn" data-align="center" type="button" title="居中对齐" aria-label="居中对齐">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5h13M5.75 8.5h8.5M3.5 12h13M5.75 15.5h8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+            </button>
+            <button class="tool-btn" data-align="right" type="button" title="右对齐" aria-label="右对齐">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5h13M8 8.5h8.5M3.5 12h13M8 15.5h8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+            </button>
+          </div>
+
+          <div class="tool-sep" aria-hidden="true"></div>
+
+          <div class="tool-group">
+            <select class="tool-select number-select" id="numberFormat" aria-label="数字格式" title="数字格式">
+              <option value="general">常规</option>
+              <option value="number">数值</option>
+              <option value="currency">货币</option>
+              <option value="percent">百分比</option>
+            </select>
+            <button class="tool-btn decimal-btn" data-decimal="-1" type="button" title="减少小数位" aria-label="减少小数位">.0<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 5h5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+            <button class="tool-btn decimal-btn" data-decimal="1" type="button" title="增加小数位" aria-label="增加小数位">.0<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 5h5M5 2.5v5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+          </div>
+
+        </div>
+
+        <div class="header-actions">
+          <button class="ghost-btn" id="shortcutBtn" type="button" title="查看快捷键 (Ctrl+/)">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <rect x="2.5" y="4.5" width="15" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4" />
+              <path d="M6 8h1M9.5 8h1M13 8h1M6 11.5h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+            </svg>
+            <span class="btn-label">快捷键</span>
+          </button>
+          <button class="primary-btn" id="exportBtn" type="button">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M10 3v9m0 0 3.2-3.2M10 12 6.8 8.8M4 13.5v2.2c0 .7.6 1.3 1.3 1.3h9.4c.7 0 1.3-.6 1.3-1.3v-2.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>导出 CSV</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="edit-bar">
+        <div class="name-box" id="nameBox" aria-label="当前单元格">A2</div>
+        <input
+          class="edit-input"
+          id="cellInput"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="输入单元格内容，Enter 确认"
+          aria-label="编辑栏"
+        />
+        <span class="edit-tip" id="editTip">支持从 Excel 直接粘贴</span>
+      </div>
+
+      <div class="workspace">
+        <div class="find-panel" id="findPanel" role="search" aria-label="查找替换" hidden>
+          <label class="find-field">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="8.6" cy="8.6" r="5.1" fill="none" stroke="currentColor" stroke-width="1.5" />
+              <path d="m12.5 12.5 3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+            <input
+              class="find-input"
+              id="findInput"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="查找内容"
+              aria-label="查找内容"
+            />
+          </label>
+          <span class="find-count" id="findCount" aria-live="polite" aria-atomic="true">0/0</span>
+          <button class="find-icon-btn" id="findPrev" type="button" title="上一个 (Shift+Enter)" aria-label="上一个匹配">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 9.5 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+          <button class="find-icon-btn" id="findNext" type="button" title="下一个 (Enter)" aria-label="下一个匹配">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6.5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+          <button class="find-case-btn" id="findCase" type="button" title="区分大小写" aria-label="区分大小写" aria-pressed="false">Aa</button>
+          <span class="find-divider" aria-hidden="true"></span>
+          <label class="find-field find-replace-field">
+            <input
+              class="find-input"
+              id="replaceInput"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="替换为"
+              aria-label="替换内容"
+            />
+          </label>
+          <button class="find-action" id="replaceBtn" type="button" title="替换当前单元格中的匹配项">替换</button>
+          <button class="find-action is-strong" id="replaceAllBtn" type="button">全部替换</button>
+          <button class="find-icon-btn" id="findClose" type="button" title="关闭 (Esc)" aria-label="关闭查找替换">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+          </button>
+        </div>
+
+        <div class="grid-shell" id="gridShell">
+          <button class="corner" id="corner" type="button" title="全选" aria-label="全选工作表">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M8.5 1.5v9h-7" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
+          </button>
+          <div class="col-header-viewport" id="colHeaderViewport">
+            <div class="header-track" id="colHeaderTrack"></div>
+          </div>
+          <div class="row-header-viewport" id="rowHeaderViewport">
+            <div class="header-track" id="rowHeaderTrack"></div>
+          </div>
+          <div class="grid-viewport" id="gridViewport" tabindex="0" aria-label="电子表格">
+            <div class="grid-canvas" id="gridCanvas">
+              <div class="cells-layer" id="cellsLayer"></div>
+              <div class="overlay-layer" id="overlayLayer"></div>
+              <textarea
+                class="cell-editor"
+                id="cellEditor"
+                wrap="off"
+                spellcheck="false"
+                autocomplete="off"
+                hidden
+                aria-label="单元格编辑器"
+              ></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="statusbar">
+        <div class="sheet-area">
+          <div class="sheet-tabs" id="sheetTabs" role="tablist" aria-label="工作表"></div>
+          <button class="add-sheet" id="addSheet" type="button" title="新建工作表" aria-label="新建工作表">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+          </button>
+        </div>
+        <div class="status-meta">
+          <span id="selectionStats" class="selection-stats" aria-live="polite" aria-atomic="true">直接键入开始输入</span>
+          <span class="meta-divider" aria-hidden="true"></span>
+          <span class="yz-sync-hint" id="yzSyncHint">同步状态读取中…</span>
+          <button class="yz-sync-btn" id="yzSyncBtn" type="button" title="与实验记录台同步">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8a6 6 0 0 1 10.5-3.4M16 12a6 6 0 0 1-10.5 3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M14.5 2v3.2h-3.2M5.5 18v-3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="yz-sync-text">与实验台同步</span>
+          </button>
+          <span class="meta-divider" aria-hidden="true"></span>
+          <span class="local-badge">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13.2 4v4.1c0 3-2.2 5.2-5.2 6.1-3-.9-5.2-3.1-5.2-6.1V4L8 1.8Z" fill="none" stroke="currentColor" stroke-width="1.2" /><path d="m5.7 7.9 1.5 1.5 3.1-3.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            自动保存到服务端
+          </span>
+        </div>
+      </footer>
+    </div>
+
+    <div class="header-menu" id="headerMenu" role="menu" aria-label="行列操作" hidden></div>
+
+    <dialog class="shortcut-dialog" id="shortcutDialog">
+      <div class="dialog-head">
+        <div>
+          <span class="eyebrow">输入效率</span>
+          <h2>键盘与快捷操作</h2>
+        </div>
+        <button class="dialog-close" id="closeShortcuts" type="button" aria-label="关闭">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+        </button>
+      </div>
+      <div class="shortcut-grid">
+        <section>
+          <h3>录入</h3>
+          <dl>
+            <div><dt>直接键入</dt><dd>替换当前单元格内容</dd></div>
+            <div><dt><kbd>F2</kbd> / 双击</dt><dd>编辑现有内容</dd></div>
+            <div><dt><kbd>Enter</kbd></dt><dd>确认并下移</dd></div>
+            <div><dt><kbd>Tab</kbd></dt><dd>确认并右移</dd></div>
+            <div><dt><kbd>Alt</kbd> + <kbd>Enter</kbd></dt><dd>单元格内换行</dd></div>
+          </dl>
+        </section>
+        <section>
+          <h3>选择</h3>
+          <dl>
+            <div><dt>方向键</dt><dd>移动单元格</dd></div>
+            <div><dt><kbd>Shift</kbd> + 方向键</dt><dd>扩展选区</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + 方向键</dt><dd>跳到数据边缘</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>A</kbd></dt><dd>选择数据区域</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>Home</kbd></dt><dd>回到 A1</dd></div>
+          </dl>
+        </section>
+        <section>
+          <h3>批量处理</h3>
+          <dl>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>V</kbd></dt><dd>复制、粘贴区域</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>F</kbd> / <kbd>H</kbd></dt><dd>查找、替换</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>D</kbd></dt><dd>用上方单元格向下填充</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>R</kbd></dt><dd>用左侧单元格向右填充</dd></div>
+            <div><dt>拖动右下角</dt><dd>按序列或重复模式填充</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>;</kbd></dt><dd>插入当前日期</dd></div>
+          </dl>
+        </section>
+        <section>
+          <h3>格式与编辑</h3>
+          <dl>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd></dt><dd>加粗、斜体、下划线</dd></div>
+            <div><dt>右键行号 / 列标</dt><dd>插入或删除行列</dd></div>
+            <div><dt>拖动列标 / 行号边缘</dt><dd>调整列宽或行高</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>撤销，<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> 重做</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>S</kbd></dt><dd>立即保存到本地</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>/</kbd></dt><dd>打开快捷键说明</dd></div>
+          </dl>
+        </section>
+      </div>
+      <div class="dialog-foot">
+        <p>从 Excel 复制的多行内容可以直接粘贴到任意单元格。</p>
+        <button class="primary-btn" id="startTypingBtn" type="button">开始输入</button>
+      </div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <!-- 返回表格列表。路由由 history + popstate 驱动，推一条列表路径再派发 popstate
+         就能让应用自己切回列表，不用整页刷新。按钮在 #editorView 里，列表页本身就被隐藏。 -->
+    <script>
+      (function () {
+        var BASE = '/yunzhun-gridsheet';
+        function homePath() {
+          return window.location.pathname.indexOf(BASE) === 0 ? BASE + '/' : '/';
+        }
+        /* 自动保存是 220ms 防抖，正在保存时切走会丢最后一次改动。
+           所以先等「保存中…」落回「已保存」，最多等 1.5 秒，超时也照走。 */
+        function leave() {
+          var target = homePath();
+          if (window.location.pathname === target) return;
+          window.history.pushState(null, '', target);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+        function saving() {
+          var el = document.getElementById('saveText');
+          return !!el && el.textContent.indexOf('保存中') === 0;
+        }
+        function waitThenLeave(deadline) {
+          if (!saving() || Date.now() > deadline) { leave(); return; }
+          window.setTimeout(function () { waitThenLeave(deadline); }, 120);
+        }
+        document.addEventListener('click', function (event) {
+          var btn = event.target.closest && event.target.closest('#backToList');
+          if (!btn) return;
+          event.preventDefault();
+          waitThenLeave(Date.now() + 1500);
+        });
+      })();
+    </script>
+
+
+  
+<!-- 行列高亮：点到哪个格，整行整列一起淡着亮起来，方便横向对着看。
+     表格本体是虚拟渲染，单元格随时重建，所以只监听表头的选中态，
+     由这里给当前行/列的格子挂类名，样式全部在本文件里，不动打包产物。 -->
+<style>
+  /* 用内阴影做底色，不碰 background-color：表头行、冻结列、搜索命中都有各自的内联底色，
+     直接改背景会把它们盖掉。 */
+  .cell.yz-hl{box-shadow:inset 0 0 0 9999px rgba(15,95,87,.055)}
+  .cell.yz-hl-cur{box-shadow:inset 0 0 0 9999px rgba(15,95,87,.10),inset 0 0 0 1px rgba(15,95,87,.55)}
+  .col-head.is-active,.row-head.is-active{background:#dbe9e4;color:#0f5f57;font-weight:650}
+  /* 冻结列本来靠不透明底色压住滚动内容，别让它变透明 */
+  .cell.yz-frozen.yz-hl{box-shadow:inset 0 0 0 9999px rgba(15,95,87,.055),2px 0 3px -1px rgba(18,32,25,.12)}
+
+  /* 所有表的内容统一居中。单元格自带内联的 text-align/justify-content，
+     所以必须 !important 才盖得住；数字和文本一视同仁，横向扫行更好对。 */
+  .cell{justify-content:center !important;text-align:center !important}
+  .cell .cell-text{text-align:center !important}
+  /* 编辑中/批注这类贴着格子的浮层不跟着居中，保持左对齐好读 */
+  .cell-editor{text-align:left !important}
+
+  /* 列标题跟着内容一起居中，否则表头靠左、数据居中，眼睛要来回找列 */
+  .col-head{text-align:center !important;justify-content:center !important}
+  .col-head .col-head-label,.col-head > span{text-align:center !important}
+
+  /* ===== 视觉统一层（共享表格） =====
+     和实验记录台、内勤工作台同一套 token。这个页面信息密度最高，
+     所以只叠交互状态，一个几何尺寸都不动——行高、列宽、字号全部保持原值，
+     放大任何一档都会把宽表挤出横向滚动。
+     这个页面有两套底色：云准叠加层（阶段带、筛选条、同步按钮）是绿色，
+     打包进来的表格壳本身是蓝色。所以焦点环准备了两支：
+     --ring 给云准层和单元格，--ring-chrome 给原生工具栏，
+     各跟各自的底色，避免绿环套在蓝按钮上。 */
+  :root{
+    --fs-2xs:10.5px; --fs-xs:11.5px; --fs-sm:12px; --fs-md:12.5px; --fs-lg:14px;
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px;
+    --r-sm:5px; --r-md:6px; --r-lg:8px;
+    --hover:#f1f7f4; --hover-line:#c3d9cd;
+    --hover-line-chrome:#c3cedb;
+    --acc:#1d5b45;
+    --ring:0 0 0 3px rgba(29,91,69,.16);
+    --ring-chrome:0 0 0 3px rgba(43,95,138,.18);
+  }
+
+  /* 工具栏按钮：悬停底色、按下 1px、键盘焦点环 */
+  .tool-btn,.find-icon-btn,.add-sheet,.corner,.dialog-close,.sheet-tab,
+  .yz-sync-btn,.yz-flt-val,.yz-flt-res-a,.yz-flt-pop-a,.ghost-btn,.primary-btn,
+  .tool-select,.find-field,.find-action,.doc-title{
+    transition:background-color .16s ease-out,border-color .16s ease-out,
+      color .16s ease-out,transform .1s ease-out,box-shadow .16s ease-out;
+  }
+  .tool-btn:hover,.find-icon-btn:hover:not(:disabled),.add-sheet:hover,
+  .dialog-close:hover{background:#eaf1ec;color:var(--acc)}
+  .yz-flt-val:hover,.yz-flt-res-a:hover{background:var(--hover);color:var(--acc)}
+  .ghost-btn:hover{background:var(--hover);border-color:var(--hover-line);color:var(--acc)}
+  .primary-btn:hover{background:#0f304c}
+  .tool-btn:active,.find-icon-btn:active:not(:disabled),.add-sheet:active,
+  .dialog-close:active,.primary-btn:active,.ghost-btn:active,.yz-flt-val:active{
+    transform:translateY(1px);
+  }
+  .tool-btn:focus-visible,.find-icon-btn:focus-visible,.add-sheet:focus-visible,
+  .corner:focus-visible,.dialog-close:focus-visible,.sheet-tab:focus-visible,
+  .primary-btn:focus-visible,.ghost-btn:focus-visible,.tool-select:focus-visible,
+  .find-action:focus-visible,.doc-title:focus-visible{
+    outline:none;box-shadow:var(--ring-chrome);
+  }
+  .yz-sync-btn:focus-visible,.yz-flt-val:focus-visible,.yz-flt-res-a:focus-visible,
+  .yz-flt-pop-a:focus-visible{
+    outline:none;box-shadow:var(--ring);
+  }
+  .tool-btn:disabled,.find-icon-btn:disabled,.find-action:disabled{
+    opacity:.32;cursor:default;transform:none;
+  }
+
+  /* 输入：悬停给边框提示，聚焦给主色描边加焦点环 */
+  .find-field:hover,.find-action:hover:not(:disabled),.tool-select:hover,
+  .doc-title:hover,.yz-flt-q:hover,.yz-flt-pop-q:hover{
+    border-color:var(--hover-line-chrome);
+  }
+  .find-field:focus-within,.tool-select:focus,.doc-title:focus{
+    outline:none;border-color:#5f87ab;box-shadow:var(--ring-chrome);
+  }
+  .yz-flt-q:focus,.yz-flt-pop-q:focus{
+    outline:none;border-color:var(--acc);box-shadow:var(--ring);
+  }
+
+  /* 单元格：数字一律等宽，横向扫一列时位数不跳 */
+  .cell,.cell-text,.selection-stats,.yz-flt-cnt,.yz-sync-text,
+  .col-head,.row-head{
+    font-variant-numeric:tabular-nums;
+    font-feature-settings:"tnum" 1;
+  }
+  .cell:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--acc)}
+
+  /* 行悬停：这里要说明为什么没做。
+     表格是虚拟渲染，每个单元格绝对定位直接挂在 cells-layer 下，
+     DOM 里没有 tr、也没有行容器，:hover 和兄弟选择器都串不成一整行。
+     要做真行悬停必须加 JS 监听，本轮只改 CSS，所以退一步：
+     把行号列、列号头的悬停反馈做重一点，扫行时靠它定位。 */
+  .row-head:hover,.col-head:hover,.corner:hover{background:#e6f0ea;color:var(--acc)}
+
+  @media (prefers-reduced-motion: reduce){
+    *{transition-duration:.01ms !important;animation-duration:.01ms !important}
+    .tool-btn:active,.find-icon-btn:active,.add-sheet:active,.dialog-close:active,
+    .primary-btn:active,.ghost-btn:active,.yz-flt-val:active{transform:none}
+  }
+</style>
+<script>
+(function () {
+  'use strict';
+
+  var layer = null, colTrack = null, rowTrack = null;
+  var curRow = null, curCol = null, queued = false;
+
+  function activeIndex(track, attr) {
+    if (!track) return null;
+    var on = track.querySelector('.is-active');
+    if (!on) return null;
+    var v = on.getAttribute(attr);
+    return v === null || v === '' ? null : v;
+  }
+
+  /* 只改类名，不重建 DOM：虚拟表格滚一下就会整层重画，这里必须在它画完之后补一次。 */
+  function paint() {
+    queued = false;
+    if (!layer) return;
+    var r = activeIndex(rowTrack, 'data-row');
+    var c = activeIndex(colTrack, 'data-col');
+    var changed = r !== curRow || c !== curCol;
+    curRow = r; curCol = c;
+
+    var cells = layer.children;
+    for (var i = 0; i < cells.length; i++) {
+      var el = cells[i];
+      if (!el.classList || el.nodeType !== 1) continue;
+      var er = el.getAttribute('data-row');
+      var ec = el.getAttribute('data-col');
+      var rowHit = r !== null && er === r;
+      var colHit = c !== null && ec === c;
+      el.classList.toggle('yz-hl', rowHit || colHit);
+      el.classList.toggle('yz-hl-cur', rowHit && colHit);
+    }
+    return changed;
+  }
+
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    (window.requestAnimationFrame || window.setTimeout)(paint);
+  }
+
+  function bind() {
+    layer = document.getElementById('cellsLayer');
+    colTrack = document.getElementById('colHeaderTrack');
+    rowTrack = document.getElementById('rowHeaderTrack');
+    if (!layer || !colTrack || !rowTrack) return false;
+    if (layer.__yzHl) return true;
+    layer.__yzHl = true;
+
+    /* 表头换选中项、单元格重建，都只是「该重画了」的信号 */
+    var head = new MutationObserver(schedule);
+    head.observe(colTrack, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    head.observe(rowTrack, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    var body = new MutationObserver(schedule);
+    body.observe(layer, { childList: true });
+
+    /* 换工作表时容器会被替换，掉了就重新挂 */
+    new MutationObserver(function () {
+      if (!document.body.contains(layer)) { bind(); schedule(); }
+    }).observe(document.body, { childList: true, subtree: true });
+
+    schedule();
+    return true;
+  }
+
+  function boot() {
+    if (bind()) return;
+    var tries = 0;
+    var t = setInterval(function () {
+      if (bind() || ++tries > 60) clearInterval(t);
+    }, 200);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+</body>
+</html>

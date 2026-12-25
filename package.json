@@ -1,0 +1,35 @@
+{
+  "name": "yunzhun-workbench-checks",
+  "private": true,
+  "scripts": {
+    "start": "node tests/preview.mjs --lab --live-ui",
+    "preview": "node tests/preview.mjs",
+    "smoke": "node tests/handoff-smoke.mjs",
+    "test": "node --import ./tests/local-ui.mjs --test tests/*.test.mjs",
+    "test:qc-sheet": "node tests/qc-sheet-browser.mjs",
+    "test:companies": "node tests/company-summary-browser.mjs",
+    "test:count": "node tests/count-read-browser.mjs",
+    "test:directory": "node tests/staff-directory-browser.mjs",
+    "test:payouts": "node tests/commission-payments-browser.mjs",
+    "test:sales": "node tests/sales-browser.mjs",
+    "test:workbench": "node tests/workbench-browser.mjs",
+    "test:browser": "node tests/browser.mjs && node tests/sharing.mjs && node tests/lab-browser.mjs && node tests/lab-clients.mjs",
+    "test:original": "node tests/original-browser.mjs",
+    "test:archive": "node tests/archive-browser.mjs",
+    "test:archive-pdf": "node tests/archive-pdf-browser.mjs",
+    "test:mail": "node tests/mail-browser.mjs",
+    "test:mail-report": "node tests/mail-report-browser.mjs",
+    "test:scenarios": "node tests/scenario-browser.mjs",
+    "test:samples": "node tests/sample-browser.mjs",
+    "test:photos": "node tests/photo-browser.mjs",
+    "test:reports": "node tests/report-browser.mjs",
+    "test:orders": "node tests/order-browser.mjs"
+  },
+  "dependencies": {
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "exceljs": "4.4.0",
+    "playwright": "1.62.1"
+  }
+}
