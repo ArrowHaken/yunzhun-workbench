@@ -371,11 +371,18 @@
   function isGradeReviewer() {
     return !!labViewer?.id && labViewer.canReviewGrades===true;
   }
-  function canReviewSample(sm) {
+  function pendingGrade(sm) {
     var stage=sm?.st?.dissoc, order=ORDERS.find(o=>o.id===sm?.oid);
-    if (!isGradeReviewer() || stage?.state!=='待审核' || sm.sourceSampleId || sm.voided || sm.deletedAt || D[sm.id]?.voided ||
-        !order || order.arch?.at || order.archivedAt || order.cancelled || order.voided || order.deletedAt) return false;
+    return stage?.state==='待审核' && !sm.sourceSampleId && !sm.voided && !sm.deletedAt && !D[sm.id]?.voided &&
+      order && !order.arch?.at && !order.archivedAt && !order.cancelled && !order.voided && !order.deletedAt;
+  }
+  function canReviewSample(sm) {
+    if (!isGradeReviewer() || !pendingGrade(sm)) return false;
+    var stage=sm.st.dissoc;
     return stage.submittedById ? stage.submittedById!==labViewer.id : (stage.review?.by || stage.by)!==ME;
+  }
+  function visibleInReview(sm) {
+    return isGradeReviewer() ? canReviewSample(sm) : F.previewFlow && labViewer?.id && pendingGrade(sm);
   }
   /* 按样本算等级：样本自己的解离数据 + 它所属订单的部位/物种。
      列表、待审队列都要按「这一管自己的单」算，
@@ -402,7 +409,7 @@
   function pendingReviewRows() {
     var out = [];
     SAMPLES.forEach(function (sm) {
-      if (!canReviewSample(sm)) return;
+      if (!visibleInReview(sm)) return;
       var st = ((sm.st || {}).dissoc) || {};
       var od = (ORD[sm.oid] || {}).order || {};
       var oNo = (ORDERS.filter(function (o) { return o.id === sm.oid; })[0] || {}).no || "";
@@ -423,7 +430,7 @@
     return out;
   }
   function reviewCount() {
-    try { return pendingReviewRows().length; } catch (e) { return 0; }
+    return SAMPLES.filter(visibleInReview).length;
   }
 
   function persistStageCompletion(key, dataSk, missingCount, afterSaved, commitState) {
@@ -1498,6 +1505,10 @@
     if (!labViewer?.reviewLogin) return '';
     return '<button type="button" class="rv-account" data-review-account>'+ (isGradeReviewer()?esc(ME)+' · 退出审核':'审核登录')+'</button>';
   }
+  function reviewAccess() {
+    if (isGradeReviewer()) return reviewAccountButton();
+    return '<span class="num">'+(labViewer?.reviewLogin?'只读':'只读 · 审核登录未启用')+'</span>'+reviewAccountButton();
+  }
 
   /* 选项来源：支持字符串键、数组、{n,enz} 对象数组、人员名单 */
   function optsOf(src) {
@@ -1758,7 +1769,7 @@
     if (rl) rl.classList.toggle("on", onList);
     if (ra) ra.classList.toggle("on", PANEL === "alert");
     if (rall) rall.classList.toggle("on", PANEL === "all");
-    var rv = document.getElementById("railReview");
+    var rv = $("railReview") || $("railReviewPreview");
     if (rv) rv.classList.toggle("on", PANEL === "review");
   }
 
@@ -1878,15 +1889,13 @@
           '<span class="rnav-n' + (an ? " warn" : "") + '">' +
           (an > 99 ? "99+" : an) + "</span></button>" +
           (function () {
-            if (!isGradeReviewer()) {
-              if (!labViewer?.reviewLogin && !F.previewFlow) return '';
-              var loginAttrs = labViewer?.reviewLogin ? 'aria-haspopup="dialog" title="审核登录"' : 'title="审核登录未启用"';
-              return '<button class="rnav-i" type="button" id="railReviewLogin" '+loginAttrs+'><span class="rnav-t">待审评级</span></button>';
+            if (!isGradeReviewer() && !F.previewFlow) {
+              if (!labViewer?.reviewLogin) return '';
+              return '<button class="rnav-i" type="button" id="railReviewLogin" aria-haspopup="dialog" title="审核登录"><span class="rnav-t">待审评级</span></button>';
             }
-            var rn = 0;
-            try { rn = reviewCount(); } catch (e) {}
+            var rn=reviewCount(),railId=isGradeReviewer()?'railReview':'railReviewPreview';
             return '<button class="rnav-i' + (PANEL === "review" ? " on" : "") +
-              (rn ? " has" : "") + '" type="button" id="railReview">' +
+              (rn ? " has" : "") + '" type="button" id="'+railId+'">' +
               '<span class="rnav-t">待审评级</span>' +
               '<span class="rnav-n' + (rn ? " warn" : "") + '">' +
               (rn > 99 ? "99+" : rn) + "</span></button>";
@@ -1924,8 +1933,9 @@
       };
       syncRailActive();
       if ($('railReviewLogin')) $('railReviewLogin').onclick=reviewerLogin;
-      var rvB = document.getElementById("railReview");
+      var rvB = $('railReview') || $('railReviewPreview');
       if (rvB) rvB.onclick = function () {
+        if (!labViewer?.id) { toast('正在读取登录状态，请稍后重试');loadMe();return; }
         reviewSession=null;
         PANEL = PANEL === "review" ? "lab" : "review";
         VIEW = "list";
@@ -5730,13 +5740,15 @@
 
   function openReview(sid) {
     var sample=SAMPLES.find(s=>s.id===sid);
-    if (!canReviewSample(sample)) return;
-    push(function(ok){
+    if (!visibleInReview(sample)) return;
+    function open(ok) {
       if (!ok) { toast('请先保存当前填写');return; }
-      if (!isGradeReviewer()) return;
+      if (!visibleInReview(sample)) return;
       reviewSession={oid:sample.oid,activeId:sid,picks:new Map(),completed:new Map()};
       PANEL='review';VIEW='list';SCROLL_TOP_NEXT=true;render();
-    });
+    }
+    if (isGradeReviewer()) push(open);
+    else open(true);
   }
   function renderOrderReview(rows) {
     var session=reviewSession,oid=session.oid,seenRev=rev;
@@ -5744,7 +5756,7 @@
     var active=rows.find(r=>r.sm.id===session.activeId) || rows[0];
     var title=[order?.no,info.custname,info.custorg].filter(Boolean).join(' · ');
     var h='<div class="pg on rv-order"><div class="pg-in"><div class="rv-head">'+
-      '<button class="rv-back" type="button" data-rv-back>'+orderIcon('ArrowLeft')+'待审评级</button>'+reviewAccountButton()+'</div>'+
+      '<button class="rv-back" type="button" data-rv-back>'+orderIcon('ArrowLeft')+'待审评级</button>'+reviewAccess()+'</div>'+
       '<div class="pg-h"><h2>'+esc(title)+'</h2><span class="num" role="status">'+rows.length+' 份待审</span></div>';
     if (active) {
       session.activeId=active.sm.id;
@@ -5768,7 +5780,7 @@
       if (pictures) h+='<div class="rv-pictures">'+pictures+'</div>';
       if (active.d.dnote) h+='<p class="rv-note">'+esc(active.d.dnote)+'</p>';
       if (!grade) h+='<p class="rv-note">待补：'+esc(active.g.lack.join('、'))+'</p>';
-      else h+='<div class="revbar"><div class="revbar-t"><b>初评 '+esc(grade)+' 级</b><em>'+esc(active.g.rise || active.g.why || '')+'</em></div>'+
+      else if (canReviewSample(active.sm)) h+='<div class="revbar"><div class="revbar-t"><b>初评 '+esc(grade)+' 级</b><em>'+esc(active.g.rise || active.g.why || '')+'</em></div>'+
         '<div class="revbar-p" role="group" aria-label="最终评级"><span class="revbar-k">最终评级</span>'+['A','B','C','D'].map(g=>
           '<button type="button" class="rgb'+(choice===g?' on':'')+'" data-grade-set="'+g+'" aria-pressed="'+(choice===g)+'">'+g+'</button>').join('')+
         '</div><button class="btn pri" type="button" data-grade-review>'+orderIcon('Check')+'确认评级</button></div>';
@@ -5797,11 +5809,11 @@
     renderSteps();updBar();
   }
   function renderReview() {
-    if (!isGradeReviewer()) { PANEL='lab';reviewSession=null;renderList();return; }
+    if (!isGradeReviewer() && !(F.previewFlow && labViewer?.id)) { PANEL='lab';reviewSession=null;renderList();return; }
     var rows = pendingReviewRows();
     if (reviewSession) return renderOrderReview(rows.filter(r=>r.oid===reviewSession.oid));
     var h = '<div class="pg-in"><div class="pg-h"><h2>待审评级</h2>' +
-      '<span class="num">' + rows.length + ' 份待审</span>'+reviewAccountButton()+'</div>';
+      '<span class="num">' + rows.length + ' 份待审</span>'+reviewAccess()+'</div>';
 
     if (!rows.length) {
       h += '<div class="al-empty">暂无待审评级</div>';

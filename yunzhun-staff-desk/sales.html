@@ -1845,6 +1845,19 @@ SOFTWARE. -->
   }
 
   function isAddition(o){return !!(o.parentOrderId || o.parentOrderNo || o.isExtra || o.isAddTest || o.additionKind);}
+  // The hosted desk returns a change summary; the service editor returns individual additions.
+  function orderAdditions(value){
+    var rows=Array.isArray(value)?value:value?.list;
+    if(!Array.isArray(rows))return [];
+    return rows.filter(a=>a && typeof a==='object').map(a=>{
+      var title=serviceLabels[a.kind] || (a.kind?'追加服务':'补单');
+      var names=Array.isArray(a.names)?a.names.join('、'):'';
+      var amounts=Array.isArray(a.amounts)?a.amounts.filter(Boolean).map(x=>x.ref+' '+x.quantity+(a.unit || '')).join('、'):'';
+      var text=[a.changeText || a.text || names,amounts,a.quantity!=null?'合计 '+a.quantity+(a.unit || ''):'',a.remark || a.note].filter(Boolean).join(' · ');
+      // Keep a child order number searchable on its own row, not twice on the parent.
+      return {title,no:a.orderNo || a.date || '',text,search:[title,names,a.refs,text].join(' ')};
+    });
+  }
   // 同一份判定供待办数、筛选、行内操作和详情使用。签认用业务单，报告与计划用实验单。
   function orderView(o){
     var d=o.data || {},qc=o.qc || {},archive=o.archive || {},lc=o.lifecycle;
@@ -1936,15 +1949,16 @@ SOFTWARE. -->
     // 只读实验投影及未接入 PATCH 的本地预览不能改业务单。
     var canEdit=beforeIssue && parent &&
       (o.canEdit ?? (!demoIdentity || location.hostname!=='127.0.0.1'));
+    var additions=orderAdditions(o.additions);
     var search=[o.no,o.legacyNo,o.parentOrderNo,customer,company,service,type,d.species,stage,follow,...names,...notes,...actions.map(a=>a[1]),
       o.serviceKind==='analysis' && o.parentOrderId?'追加分析':'',
-      ...(o.additions || []).map(a=>[serviceLabels[a.kind],a.names,a.refs].join(' '))];
+      ...additions.map(a=>a.search)];
     var deleteReason='';
     if(o.canDelete===true && o.id && o.no)actions.push(['delete','删除']);
     else if(o.canDelete===false)deleteReason=o.deleteReason || '当前订单不可删除';
     else if(o.canDelete===true)deleteReason='订单信息不完整，请刷新核对';
     else if(!o.labPreview)deleteReason='当前工作台版本不支持删除';
-    return {order:o,customer,company,service,type,samples,names,stage,actions,more,notes,follow,followedUpDate,canEdit,deleteReason,archived,done,signed,
+    return {order:o,customer,company,service,type,samples,names,stage,actions,more,notes,follow,followedUpDate,canEdit,deleteReason,archived,done,signed,additions,
       date:orderDate(o.at || o.createdAt || d.senddate),todo,search:search.join(' ').toLowerCase()};
   }
   function orderActions(row,detail){
@@ -2152,9 +2166,8 @@ SOFTWARE. -->
     if(row.signed && snapshot.quantity!=null)facts.push(['签认数量',String(snapshot.quantity)]);
     var lines=(row.signed?snapshot.items || snapshot.serviceItems:o.serviceItems) || [];
     if(lines.length)facts.push(['服务明细',lines.map(i=>[i.category,i.serviceType,i.quantity+(i.unit || '')+' × '+i.unitPrice+' 元'].join(' · ')).join('\n')]);
-    var additions=(o.additions || []).map(a=>'<div class="addition"><b>'+esc(serviceLabels[a.kind] || '追加服务')+'</b> '+esc(a.orderNo)+
-      '<small>'+esc([(a.names || []).join('、'),(a.amounts || []).map(x=>x.ref+' '+x.quantity+(a.unit || '')).join('、'),
-        a.quantity!=null?'合计 '+a.quantity+(a.unit || ''):'',a.remark].filter(Boolean).join(' · '))+'</small></div>').join('');
+    var additions=row.additions.map(a=>'<div class="addition"><b>'+esc(a.title)+'</b> '+esc(a.no)+
+      '<small>'+esc(a.text)+'</small></div>').join('');
     if(o.reportSentAt)facts.push(['报告转发','已确认转发 · '+sentTime(o.reportSentAt)]);
     if(row.signed){
       facts.push(['项目服务确认单',['已签认',orderDate(sign.signedAt || o.signedAt || snapshot.signedAt)].filter(Boolean).join(' · ')],
