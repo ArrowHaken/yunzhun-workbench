@@ -112,12 +112,25 @@ td.mono{font-family:var(--mono);font-size:12px;letter-spacing:0;font-variant-lig
 .actions.on{transform:none}
 .actions .wrap{display:flex;align-items:center;gap:9px;padding:11px 24px;flex-wrap:wrap}
 .actions .n{font-size:13px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.copy-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.copy-tools label{display:inline-flex;align-items:center;gap:5px;color:var(--ink2);font-size:13px;white-space:nowrap}
-.copy-tools input{accent-color:var(--v);margin:0}
-.copy-tools .btn:disabled{cursor:default;opacity:.65}
-.copy-tools .btn:not(:disabled):hover{border-color:var(--v)}
-.copy-tools .btn.primary:disabled{filter:none}
+.selection,.commands,.copy-tools{display:flex;align-items:center;gap:8px}
+.selection{flex:1;flex-wrap:wrap;gap:4px 10px}
+.actions .hint{white-space:normal}
+.actions .btn{height:36px;justify-content:center}
+.actions .btn:disabled{opacity:.55;cursor:default}
+.selection .btn{height:28px;padding-inline:4px;color:var(--muted);border-color:transparent;background:transparent}
+.selection .btn:hover{color:var(--v);background:var(--v-soft)}
+.selection #markCancel:hover{color:#9a4726;background:#fff4eb}
+.copy-tools{position:relative;gap:0}
+#copyForm{border-radius:5px 0 0 5px;color:var(--v);font-weight:600}
+#copyOptions summary{border-radius:0 5px 5px 0;margin-left:-1px;width:34px;padding:0;list-style:none;color:var(--v)}
+#copyOptions summary::-webkit-details-marker{display:none}
+#copyOptions summary::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(1px) rotate(-135deg)}
+#copyOptions[open] summary,#copyOptions summary:hover,#copyForm:hover{background:var(--v-soft)}
+.copy-menu{position:absolute;right:0;bottom:calc(100% + 8px);min-width:155px;padding:4px;background:white;border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 22px rgba(20,32,28,.12)}
+.copy-menu .btn,.copy-menu label{border:none;width:100%;justify-content:flex-start;cursor:pointer;padding:0 10px}
+.copy-menu .btn:hover{background:var(--v-soft);color:var(--v)}
+.copy-menu label{display:flex;align-items:center;gap:8px;height:38px;border-top:1px solid var(--line);font-size:13px;color:var(--ink2)}
+.copy-menu input{accent-color:var(--v);margin:0}
 #clearLinked{color:var(--v);border-color:var(--v)}
 #syncStatus.problem{color:#954514;white-space:normal}
 .combined .wrap{max-width:1520px}
@@ -134,9 +147,9 @@ td.mono{font-family:var(--mono);font-size:12px;letter-spacing:0;font-variant-lig
 .combined .oa-report button:hover,.combined .dispatch:hover{background:var(--v-soft)}
 .combined .dispatch:disabled{color:var(--muted);background:none;border-color:transparent;cursor:default}
 .combined .dispatch.unit-conflict{color:#954514;background:#fff6e9;border-color:#e6cfad}
-.combined details{padding-block:2px}
-.combined summary{cursor:pointer;color:var(--v)}
-.combined details div{margin-top:4px;color:var(--ink2);white-space:normal;overflow-wrap:anywhere}
+.combined #tbl details{padding-block:2px}
+.combined #tbl summary{cursor:pointer;color:var(--v)}
+.combined #tbl details div{margin-top:4px;color:var(--ink2);white-space:normal;overflow-wrap:anywhere}
 .combined .vendor select{border:1px solid var(--line);border-radius:5px;font:inherit;background:white;color:var(--ink2);height:30px;width:136px;cursor:pointer}
 .combined .vendor select:focus-visible{outline:2px solid var(--v);outline-offset:1px}
 .combined .vendor select:invalid{color:#88601e;background:#fffbf1}
@@ -144,16 +157,27 @@ td.mono{font-family:var(--mono);font-size:12px;letter-spacing:0;font-variant-lig
 .combined .tab[data-company="pending"]{margin-left:auto}
 .combined .tab[data-company="pending"] .cnt{color:#88601e;background:#fff2d8;border-radius:4px;padding:0 6px}
 .combined .tab .dot{display:none}
-#dispatchDialog{border:1px solid var(--line);border-radius:8px;padding:18px;width:min(360px,calc(100% - 28px));color:var(--ink)}
-#dispatchDialog::backdrop{background:rgba(20,32,28,.34)}
-#dispatchDialog h2{font-size:16px;line-height:1.4;margin:0}
-#dispatchInfo{font-size:13px;overflow-wrap:anywhere;color:var(--ink2);margin:6px 0 14px}
-#dispatchDialog label{display:block;font-size:13px;margin-top:10px}
-#dispatchDialog :is(input,select){width:100%;height:36px;border:1px solid var(--line);border-radius:5px;padding:0 9px;font:inherit;font-size:16px;color:var(--ink);background:#fff}
-#dispatchDialog :is(input,select):focus-visible{outline:2px solid var(--v)}
-#dispatchError{color:#954514;font-size:13px;overflow-wrap:anywhere;margin-top:8px}
-#dispatchDialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
-#dispatchDialog button:disabled{opacity:.6;cursor:default}
+.dispatch-dialog{border:1px solid var(--line);border-radius:8px;padding:18px;width:min(360px,calc(100% - 28px));color:var(--ink)}
+.dispatch-dialog::backdrop{background:rgba(20,32,28,.34)}
+.dispatch-dialog h2{font-size:16px;line-height:1.4;margin:0}
+#dispatchInfo,#batchInfo{font-size:13px;overflow-wrap:anywhere;color:var(--ink2);margin:6px 0 14px}
+.dispatch-dialog label{display:block;font-size:13px;margin-top:10px}
+.dispatch-dialog :is(input,select){width:100%;height:36px;border:1px solid var(--line);border-radius:5px;padding:0 9px;font:inherit;font-size:16px;color:var(--ink);background:#fff}
+.dispatch-dialog :is(input,select):focus-visible{outline:2px solid var(--v)}
+.dispatch-dialog [role=alert]{color:#954514;font-size:13px;overflow-wrap:anywhere;margin-top:8px}
+.dispatch-dialog footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px}
+.dispatch-dialog button:disabled{opacity:.6;cursor:default}
+#batchDialog{width:min(460px,calc(100% - 24px))}
+#batchAmounts{display:flex;gap:12px}
+#batchAmounts label{flex:1;min-width:0;margin:0}
+#batchList{max-height:32dvh;overflow:auto;margin-top:14px;border-block:1px solid var(--line)}
+#batchList table{width:100%;table-layout:fixed;font-size:13px;font-variant-numeric:tabular-nums}
+#batchList :is(td,th){text-align:right;white-space:normal;overflow-wrap:anywhere;padding:6px 4px;height:auto}
+#batchList :is(td,th):first-child{width:44%;text-align:left}
+#batchList td:nth-child(2){font-weight:600;color:var(--v)}
+#batchList small{display:block;color:var(--muted);font-size:11.5px}
+#batchHint{font-size:13px;font-weight:600;text-align:right;color:var(--v);margin-top:10px;font-variant-numeric:tabular-nums}
+#batchCopy{margin-right:auto;min-width:104px;justify-content:center}
 main.wrap{padding-top:12px;padding-bottom:116px}
 .actions:not(.on){visibility:hidden}
 .tab .cnt,.hint,.mark{color:#5c6268}
@@ -185,14 +209,7 @@ td.st{white-space:nowrap;overflow:visible}
 .sent-time.unknown{color:#686e74}
 tr.c-cancel td{opacity:.5}
 tr.c-cancel td.st{opacity:1}
-.batchrow{display:none;padding:0 24px 11px}
-.batchrow.on{display:block}
-.batchbox{display:inline-flex;align-items:center;gap:7px;background:var(--v-soft);border:1px solid var(--v);border-radius:5px;padding:5px 10px;flex-wrap:wrap}
-.batchbox .toggle{font-size:12px}
 code{font-family:var(--mono);font-size:11.5px;background:var(--line2);padding:1px 4px;border-radius:3px}
-.batchbox span{font-size:12px;color:var(--ink2);white-space:nowrap}
-.batchbox input{width:78px;height:25px;border:1px solid var(--line);border-radius:4px;padding:0 7px;font-family:var(--mono);font-size:12.5px;background:#fff;color:var(--ink)}
-.batchbox input:focus{outline:none;border-color:var(--v);box-shadow:0 0 0 2px rgba(31,78,121,.14)}
 
 @media (max-width:1020px){
   header.top .wrap{height:auto;padding-block:10px;flex-wrap:wrap;gap:8px 14px}
@@ -200,13 +217,10 @@ code{font-family:var(--mono);font-size:11.5px;background:var(--line2);padding:1p
 }
 @media (max-width:860px){
   .wrap{padding:0 14px}
-  .copy-tools{flex-basis:100%;gap:6px}
-  .copy-tools .btn{padding:0 8px;justify-content:center}
   nav.tabs .wrap{padding:0 6px;justify-content:space-around}
   .tab{padding:10px 5px;gap:4px;font-size:13px}
   .tab .dot{display:none}
   .brand .mark{display:none}
-  .copy-tools label{margin-left:auto}
   .meta{text-align:left}
   aside.bar .wrap{padding:10px 14px}
   .search{flex:1 1 100%}
@@ -219,14 +233,13 @@ code{font-family:var(--mono);font-size:11.5px;background:var(--line2);padding:1p
   aside.bar .wrap{gap:8px}
   aside.bar .sep,aside.bar .spacer{display:none}
   #q{font-size:16px}
-  main.wrap{padding-bottom:230px}
+  main.wrap{padding-bottom:155px}
   .actions .wrap{gap:6px}
-  .actions .btn{padding:0 7px}
-  .actions .sep,.actions .spacer{display:none}
-  .actions .n{flex:1 1 100%}
-  .actions #selG{display:block;white-space:normal}
-  .batchrow{padding:0 14px 8px}
-  .batchbox span{white-space:normal}
+  .actions #selG{display:block}
+  .selection{flex-basis:100%}
+  #clearSel{margin-left:auto}
+  .commands{margin-left:auto}
+  .toast{bottom:130px;width:max-content}
   #syncStatus{display:block;flex:1 1 122px;white-space:normal;overflow-wrap:anywhere}
   table{font-size:12px}
   tbody td{padding:0 9px}
@@ -243,20 +256,20 @@ code{font-family:var(--mono);font-size:11.5px;background:var(--line2);padding:1p
   .combined .tab[data-company="pending"]{margin-left:0}
   .combined .oa-report button,.combined .dispatch{padding-inline:7px}
   .combined #tabs{flex-wrap:wrap;gap:0 5px;justify-content:flex-start}
-  .copy-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  .copy-tools .btn{padding:0 3px;font-size:12px}
-  header.top{position:relative}
-  .copy-tools label{position:absolute;right:14px;top:12px}
-  .copy-tools.overview{display:flex;position:absolute;right:14px;top:6px}
-  .copy-tools.overview .btn{padding-inline:10px}
   #tabs.all-vendors{flex-wrap:wrap}
   #tabs.all-vendors .tab{padding-inline:2px}
   .sent-time{min-width:102px;max-width:102px;white-space:normal;line-height:1.4;padding-block:4px}
   .tab{font-size:12px;padding-inline:3px}
   .tab .cnt{font-size:11px}
-  .actions .wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  .actions .btn{justify-content:center}
-  #selG{text-align:right}
+  .actions .wrap{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+  .selection{gap:2px 6px}
+  .selection :is(.n,.btn){font-size:12px}
+  .commands{width:100%;gap:6px}
+  .commands>.btn,.copy-tools,#copyForm{flex:1 1 auto}
+  .commands>.btn,#copyForm,#batchDialog footer .btn{padding:0 6px}
+  .copy-menu{left:0;right:auto}
+  #batchDialog{padding:14px}
+  #batchDialog footer{gap:5px}
 }
 @media print{
   nav.tabs,aside.bar,.actions,.copy-tools,.views,details.notes summary{display:none}
@@ -282,12 +295,6 @@ code{font-family:var(--mono);font-size:11.5px;background:var(--line2);padding:1p
       <button type="button" role="tab" data-view="cancel" aria-selected="false">已取消</button>
     </div>
     <div id="catalogueNotice" hidden>原目录未加载<button type="button" class="btn" id="retryCatalogue">重试目录</button></div>
-    <div class="copy-tools" role="group" aria-label="送测单复制">
-      <label><input type="checkbox" id="withHead">含表头</label>
-      <button class="btn primary" id="copyForm" disabled>复制送测单</button>
-      <button class="btn" id="copyReq" disabled>复制必填列</button>
-      <button class="btn" id="copyPlain" disabled>只复制编号</button>
-    </div>
   </div>
 </header>
 
@@ -304,7 +311,6 @@ code{font-family:var(--mono);font-size:11.5px;background:var(--line2);padding:1p
     <label class="toggle"><input type="checkbox" id="onlyGap"><span>仅看缺必填项</span></label>
     <span class="sep"></span>
     <button class="btn" id="selAll">全选当前</button>
-    <button class="btn" id="clearSel">清空选择</button>
     <span class="spacer"></span>
     <span class="hint" id="count" aria-live="polite"></span>
     <span class="hint" role="status" id="syncStatus">正在读取共享状态</span>
@@ -324,28 +330,59 @@ code{font-family:var(--mono);font-size:11.5px;background:var(--line2);padding:1p
 
 <div class="actions" id="actions">
   <div class="wrap">
-    <span class="n" id="selN" aria-live="polite">已选 0 个文库</span>
-    <span class="hint" id="selG"></span>
-    <button class="btn" id="copyAll" title="包含文库编号、需送测 G、送测状态和全部平台列">复制台账</button>
-    <span class="spacer"></span>
-    <button class="btn" id="markSent">标记已送测</button>
-    <button class="btn" id="batchSplit">分批送测</button>
-    <button class="btn" id="markCancel">标为已取消</button>
-  </div>
-  <div class="batchrow" id="batchRow">
-    <div class="batchbox">
-      <span>本批先送</span>
-      <input type="number" id="batchG" min="0" step="0.1" inputmode="decimal" aria-label="本批送测 G 数">
-      <span>G <span id="batchHint"></span></span>
-      <button class="btn primary" id="batchOk">确认拆分</button>
-      <button class="btn" id="batchNo">取消</button>
+    <div class="selection">
+      <span class="n" id="selN" aria-live="polite">已选 0 个文库</span>
+      <span class="hint" id="selG"></span>
+      <button class="btn" id="clearSel">清空选择</button>
+      <button class="btn" id="markCancel">标为已取消</button>
+    </div>
+    <div class="commands">
+      <div class="copy-tools" role="group" aria-label="送测单复制">
+        <button class="btn" id="copyForm" disabled>复制送测单</button>
+        <details id="copyOptions">
+          <summary class="btn" aria-label="更多复制选项" title="更多复制选项"></summary>
+          <div class="copy-menu">
+            <button class="btn" id="copyReq">复制必填列</button>
+            <button class="btn" id="copyPlain">只复制编号</button>
+            <button class="btn" id="copyAll">复制台账</button>
+            <label><input type="checkbox" id="withHead">含表头</label>
+          </div>
+        </details>
+      </div>
+      <button class="btn" id="batchSplit">分批送测</button>
+      <button class="btn primary" id="markSent">批量送测</button>
     </div>
   </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<dialog id="dispatchDialog" aria-labelledby="dispatchTitle" aria-describedby="dispatchInfo">
+<dialog id="batchDialog" class="dispatch-dialog" aria-labelledby="batchTitle" aria-describedby="batchInfo">
+  <form id="batchForm" novalidate>
+    <h2 id="batchTitle"></h2>
+    <p id="batchInfo"></p>
+    <div id="batchAmounts">
+      <label>每条本次送测量（G）<input id="batchG" inputmode="decimal" autocomplete="off"></label>
+      <label>每条本次送测量（M）<input id="batchM" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <label><span id="vendorHint"></span><select id="batchVendor"></select></label>
+    <div id="batchList">
+      <table>
+        <thead><tr><th>文库编号</th><th>本次送测</th><th>送后剩余</th></tr></thead>
+        <tbody id="batchRows"></tbody>
+      </table>
+    </div>
+    <div id="batchHint" aria-live="polite"></div>
+    <div id="batchError" role="alert"></div>
+    <footer>
+      <button class="btn" id="batchCopy" type="button">复制本批送测单</button>
+      <button class="btn" id="batchNo" type="button">取消</button>
+      <button class="btn primary" id="batchOk" type="submit">确认送测</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="dispatchDialog" class="dispatch-dialog" aria-labelledby="dispatchTitle" aria-describedby="dispatchInfo">
   <form id="dispatchForm" novalidate>
     <h2 id="dispatchTitle">记送测</h2>
     <p id="dispatchInfo"></p>
@@ -401,10 +438,22 @@ function showVersion(){
   const label=shared.dataset==='local-catalogue'?'本机版本':'共享版本';
   syncMessage(label+' '+shared.revision+(shared.canWrite?'':' · 只读'));
 }
-function updateWriteButtons(){
-  for(const button of document.querySelectorAll('#markCancel,#markSent,#batchSplit,#batchOk')){
-    button.disabled=busy || assigning || view!=='wait' || !shared?.canWrite || hasOrderPicks();
+function batchProblem(rows,split){
+  if(busy || assigning)return '正在保存，请稍候';
+  if(!rows.length || !['wait','all'].includes(view) || rows.some(r=>r._st!=='wait'))return '仅可登记待送测文库';
+  if(rows.some(r=>r._oa?(labRevision==null || dispatchBlock(r._oa)):!shared?.canWrite))return '包含只读记录';
+  if(split && rows.some(r=>!(r._g>0)))return '缺少可分批数量';
+  return '';
+}
+function updateWriteButtons(rows=picked()){
+  const history=view==='sent' || view==='cancel';
+  for(const button of [$('#markSent'),$('#batchSplit')]){
+    const reason=batchProblem(rows,button.id==='batchSplit');
+    button.hidden=history;
+    button.disabled=!!reason;button.title=reason;
   }
+  $('#markCancel').hidden=history || rows.some(r=>r._oa || r._st!=='wait');
+  $('#markCancel').disabled=$('#markSent').disabled;
 }
 function replaceState(data,times){
   const {status,g,total,extra}=data;
@@ -413,18 +462,12 @@ function replaceState(data,times){
   bust();
   clearPicks();renderTabs();render();
 }
-function writable(){
-  if(view!=='wait')return false;
-  if(hasOrderPicks()){toast('请在对应文库行登记送测');return false;}
-  if(busy || assigning || !shared?.canWrite){ toast(busy || assigning?'正在保存，请稍候':'未取得共享写入权限');return false; }
-  return true;
-}
-async function requestJSON(url,body){
+async function requestJSON(url,body,method='POST'){
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),10000);
   try{
     const response=await fetch(url,{cache:'no-store',mode:'same-origin',signal:controller.signal,
-      ...(body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});
+      ...(body?{method,headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});
     if(!response.ok)throw Object.assign(Error(),{status:response.status});
     const result=await response.json();
     if(result?.ok!==true)throw Error();
@@ -432,7 +475,7 @@ async function requestJSON(url,body){
   }finally{clearTimeout(timer);}
 }
 async function refreshState(force=false){
-  if(!hasCatalogue || busy || assigning || (!force && pauseRefresh()))return;
+  if(!hasCatalogue || busy || assigning || $('#batchDialog').open || (!force && pauseRefresh()))return;
   const version=++requestVersion;
   if(force && !loaded){syncMessage('正在读取共享状态');render();}
   try{
@@ -452,20 +495,12 @@ async function refreshState(force=false){
     if(!loaded)render();
   }
 }
-async function saveST(next){
-  busy=true; ++requestVersion;
-  syncMessage('正在保存');
-  try{
-    const res=await fetch('./api/register-state',{method:'PUT',headers:{'content-type':'application/json'},
-      body:JSON.stringify({dataset:shared.dataset,revision:shared.revision,data:next})});
-    if(!res.ok) throw Error(res.status===409?'同事已更新，本次未提交':'未收到保存回执');
-    const j=await res.json();
-    if(!j.ok || j.dataset!==shared.dataset || j.revision!==shared.revision+1) throw Error('保存结果待核');
-    shared.revision=j.revision;replaceState(next,j.sentAt);
-    showVersion();return true;
-  }catch(e){
-    shared=null;clearPicks();render();syncMessage(e.message+'，请刷新状态',true);return false;
-  }finally{busy=false;paintStatus();updateWriteButtons();}
+async function putRegister(next){
+  const {dataset,revision}=shared;
+  const result=await requestJSON('./api/register-state',{dataset,revision,data:next},'PUT');
+  if(result.dataset!==dataset || result.revision!==revision+1)throw Error('保存结果待核');
+  shared.revision=result.revision;
+  replaceState(next,result.sentAt);showVersion();
 }
 
 // 单位折算：数据源 unit 有 'G raw data' / 'G' / 'M' 三种写法，统一折成 G。
@@ -556,8 +591,7 @@ const overview={acc:'1F4E79',soft:'EEF3F9',...platforms[0],id:null,key:null,labe
 const pending={...overview,id:'pending',key:'',label:'待选公司'};
 const sel = new Set();
 let linkedOrder = null;
-const hasOrderPicks=()=>[...sel].some(id=>id.startsWith('order:'));
-function clearPicks(){sel.clear();closeBatch();}
+function clearPicks(){sel.clear();$('#copyOptions').open=false;closeBatch();}
 function belongsTo(r,order){
   const number=String(r.orderNo || r.no || '').trim();
   return number===order.no && (!order.refs.size || order.refs.has(String(r.ref || r.lib || '').trim()));
@@ -590,12 +624,13 @@ async function copy(text, msg){
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
-    document.body.appendChild(ta);
+    (document.querySelector('dialog[open]') || document.body).appendChild(ta);
     ta.select();
     try{ ok = document.execCommand('copy'); }catch(_){}
     ta.remove();
   }
-  toast(ok ? msg : '剪贴板被浏览器拦了，请手动拖选复制');
+  if(msg)toast(ok ? msg : '剪贴板被浏览器拦了，请手动拖选复制');
+  return ok;
 }
 
 function companyName(name){
@@ -663,7 +698,7 @@ function renderTabs(){
   $('#onlyGap').closest('label').hidden=history || !v.cols.length;
   if(history || !v.cols.length)$('#onlyGap').checked=onlyGap=false;
   $('#sentDay').hidden=!history;
-  paintStatus();updateWriteButtons();
+  paintStatus();
   const sent=viewRows(overview,'sent').filter(r=>!linkedOrder || belongsTo(r,linkedOrder));
   $('#sentCount').hidden=!sent.length;
   $('#sentCount').textContent=sent.length;
@@ -676,9 +711,6 @@ function renderTabs(){
     if(unknown)days.add(new Option('日期未记录','unknown'));
     if([...days.options].some(o=>o.value===prev))days.value=prev;
   }
-  $('.copy-tools').classList.toggle('overview',!v.cols.length);
-  for(const el of document.querySelectorAll('.copy-tools label,#copyForm,#copyReq'))el.hidden=!v.cols.length;
-  for(const el of document.querySelectorAll('#markSent,#markCancel,#batchSplit'))el.hidden=view!=='wait';
   $('#copyAll').textContent=history?'复制流水':'复制台账';
   $('#copyAll').title=history?'包含送测时间、公司、文库编号、批次和本批数量':'包含文库编号、剩余量、送测状态和当前公司列';
   const nav = $('#tabs');
@@ -750,7 +782,7 @@ function pauseRefresh(){
   return sel.size || document.hidden || document.querySelector('dialog[open],.vendor select:focus,details[open]');
 }
 async function refreshArchive(force=false){
-  if(assigning || busy || $('#dispatchDialog').open || (!force && pauseRefresh()))return;
+  if(assigning || busy || $('#dispatchDialog').open || $('#batchDialog').open || (!force && pauseRefresh()))return;
   const request=++oaRequest;
   try{
     const result=await requestJSON(archiveURL);
@@ -836,6 +868,7 @@ function dispatchBlock(row,conflict=dispatchConflict(row)){
   if(row.remaining==null || row.remaining<0 || row.remaining>row.total)return '待核对';
   return row.remaining===0?'已送完':'';
 }
+const validAmount=raw=>/^\d{1,9}(?:\.\d{1,3})?$/.test(raw) && Number(raw)>0;
 
 function openDispatch(row){
   if(assigning || busy || dispatchBlock(row) || !oaRows?.includes(row))return;
@@ -855,7 +888,7 @@ function openDispatch(row){
     if(submit.disabled || !dialog.open || revision!==oaRevision || dispatchBlock(row))return;
     const vendor=form.elements.vendor.value.trim(),raw=form.elements.amount.value.trim(),amount=Number(raw);
     if(!vendor){error.textContent='请选择送测公司';form.elements.vendor.focus();return;}
-    if(!/^\d{1,9}(?:\.\d{1,3})?$/.test(raw) || amount<=0 || amount>remaining){
+    if(!validAmount(raw) || amount>remaining){
       error.textContent='送测量须大于 0 且不超过 '+remaining+' '+unit+'，最多三位小数';
       form.elements.amount.focus();return;
     }
@@ -1093,42 +1126,47 @@ function render(){
   syncBar();
 }
 
-function syncBar(){
-  for(const b of document.querySelectorAll('.copy-tools button'))b.disabled=!sel.size;
-  const v=curV();
-  $('#copyForm').title=v.label+' · 按送测单原顺序复制 '+v.cols.length+' 列';
-  $('#copyReq').title=v.label+' · '+v.cols.filter(c=>c.req).length+' 个必填列';
-  $('#selN').textContent = '已选 ' + sel.size + (view==='sent'?' 笔流水':' 个文库');
-  const ps = picked();
-  // 「本批送测 G 数」合计：已取消的行不计入（#25）
+const rowUnit=r=>r._oa?r.unit:'G';
+function quantitySummary(rows){
   const sums=new Map();let nil=0,canc=0;
-  ps.forEach(r => {
+  rows.forEach(r => {
     if(r._st === 'cancel'){ canc++; return; }
     if(r._g == null){ nil++; return; }
-    const unit=r._oa?r.unit:'G';sums.set(unit,(sums.get(unit) || 0)+r._g);
+    const unit=rowUnit(r);sums.set(unit,(sums.get(unit) || 0)+r._g);
   });
   const bits = sums.size?['合计 '+[...sums].map(([u,n])=>quantity(n,u)).join('、')]:[];
   if(canc) bits.push('已取消 ' + canc + ' 条不计入');
   if(nil) bits.push(nil + ' 条无可用数量');
-  $('#selG').textContent = ps.length ? bits.join('，') : '';
-  $('#actions').classList.toggle('on', sel.size > 0);
-  const orders=hasOrderPicks();
-  if(!sel.size || orders)closeBatch();
-  for(const el of document.querySelectorAll('#markSent,#markCancel,#batchSplit'))el.hidden=view!=='wait' || orders;
-  updateWriteButtons();
+  return bits.join('，');
+}
+function copyTemplate(rows){
+  const key=rows[0]?.vendor;
+  return key && rows.every(r=>r.vendor===key) && platforms.find(v=>v.key===key && v.cols.length);
+}
+function syncBar(){
+  const rows=picked(),v=copyTemplate(rows);
+  $('#copyOptions').open=false;
+  $('#copyForm').disabled=!rows.length;
+  $('#copyForm').textContent=v?'复制送测单':$('#copyAll').textContent;
+  $('#copyForm').title=v?v.label+' · 按送测单原顺序复制 '+v.cols.length+' 列':$('#copyAll').title;
+  $('#copyReq').title=v?v.label+' · '+v.cols.filter(c=>c.req).length+' 个必填列':'';
+  for(const el of document.querySelectorAll('#copyReq,#copyAll,.copy-menu label'))el.hidden=!v;
+  $('#selN').textContent='已选 '+rows.length+(view==='sent'?' 笔流水':' 个文库');
+  $('#selG').textContent=quantitySummary(rows);
+  $('#actions').classList.toggle('on',rows.length>0);
+  updateWriteButtons(rows);
 }
 
 function picked(){
   return visible().filter(r => sel.has(r._id));
 }
 
-function tsv(mode){
-  const v = curV();
+function tsv(mode,records,v){
   const internal=mode==='ledger';
   const cols=mode==='required' ? v.cols.filter(c=>c.req) : v.cols;
   // Keep blank template columns in their original positions. Only the internal
   // export gets a status prefix; platform forms already have their own IDs.
-  const rows=picked().map(r=>{
+  const rows=records.map(r=>{
     const values=cols.map(c=>cellVal(r,c));
     if(!internal)return values;
     if(oaRows)return [r.lib,r.orderNo || r.no || '',quantity(r._g,r._oa?r.unit:'G'),...recordFields(r),...values];
@@ -1144,72 +1182,164 @@ function tsv(mode){
   return rows.map(row=>row.map(v=>String(v).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
 }
 
-// ── 状态动作（#21/#25）─────────────────────────────────────
-async function setStatus(st, msg){
-  const rows=picked().filter(r=>r._st==='wait');
-  if(!rows.length || !writable()) return;
-  const next=structuredClone(ST);
-  rows.forEach(r => {
-    next.status[r._id]=st;
-    if(st==='sent' && r._g!=null)next.g[r._id]=r._g;
-  });
-  if(!await saveST(next)) return;
-  toast(msg.replace('{n}', rows.length));
+function copySelection(mode){
+  const rows=picked(),v=copyTemplate(rows);
+  if(!rows.length)return;
+  $('#copyOptions').open=false;
+  if(mode==='plain')return copy(rows.map(r=>r.lib).join('\n'),'已复制编号清单');
+  if(!v || mode==='ledger')return copy(tsv('ledger',rows,curV()),'已'+$('#copyAll').textContent+' · '+rows.length+' 行');
+  return copy(tsv(mode,rows,v),'已复制'+v.label+(mode==='form'?'送测单':'必填列')+' · '+rows.length+' 行');
 }
 
-// ── 分批送测（#22/#23/#24）────────────────────────────────
-// 选中 n 行 → 输入本批先送多少 G → 每行拆成「本批 XG（已送测）」+「剩余 YG（待送测）」两条。
-// 拆出的兄弟行用同一个 ST 结构存储，因此复制 / 标记 / 再拆分都复用上面的同一套代码。
-function openBatch(){
-  if(!writable())return;
-  const ps = picked().filter(r => r._st==='wait');
-  if(!ps.length){ toast('未选择待送测记录'); return; }
-  const total = ps.reduce((a, r) => a + (r._g || 0), 0);
-  const one = ps.length === 1 ? ps[0] : null;
-  $('#batchHint').textContent = one
-    ? '（该行待送 ' + fmtG(one._g) + ' G，留空=整条送完）'
-    : '（' + ps.length + ' 行合计 ' + fmtG(total) + ' G，填每行统一本批 G 数）';
-  $('#batchRow').classList.add('on');
-  $('#batchG').value = '';
-  $('#batchG').focus();
-}
-function closeBatch(){ $('#batchRow').classList.remove('on'); $('#batchG').value = ''; }
-
-async function doBatch(){
-  if(!writable()) return;
-  const ps = picked().filter(r => r._st==='wait');
-  if(!ps.length){ toast('没有可拆分的行'); closeBatch(); return; }
-  const raw = $('#batchG').value.trim();
-  const want = raw === '' ? null : parseFloat(raw);
+async function cancelSelected(){
+  const rows=picked();
+  if(batchProblem(rows,false) || rows.some(r=>r._oa))return;
   const next=structuredClone(ST);
-  let n = 0, bad = [];
-  ps.forEach(r => {
-    const g0 = r._total != null ? r._total : (r._g != null ? r._g : null);
-    const g = r._g != null ? r._g : g0;
-    if(g == null){ bad.push(r.lib + '（无 G 数）'); return; }
-    let first = want == null ? g : want;
-    if(!isFinite(first) || first <= 0){ bad.push(r.lib + '（G 数非法）'); return; }
-    if(first > g) first = g;
-    const rest = round3(g - first);
-    // 全送：不拆，直接标记已送测
-    if(rest <= 0){
-      next.status[r._id] = 'sent';
-      next.g[r._id] = g;
-      n++; return;
+  for(const r of rows)next.status[r._id]='cancel';
+  busy=true;++requestVersion;syncMessage('正在保存');
+  try{
+    await putRegister(next);toast('已取消 '+rows.length+' 条');
+  }catch(e){
+    shared=null;clearPicks();render();
+    syncMessage((e.status===409?'同事已更新，本次未提交':'未收到保存回执')+'，请刷新状态',true);
+  }finally{busy=false;paintStatus();updateWriteButtons();}
+}
+
+// Only catalogue overrides and parent links belong in the legacy store.
+function nextRegister(rows){
+  const next=structuredClone(ST);
+  const ids=new Set(next.extra.map(e=>e.id));
+  for(const {row,amount} of rows){
+    const {_id:parent,vendor,_g}=row;
+    next.status[parent]='sent';
+    if(amount!=null)next.g[parent]=amount;
+    if(amount==null || amount===_g)continue;
+    next.total[parent]=row._total ?? _g;
+    let k=2,id=parent+'#'+k;
+    while(ids.has(id))id=parent+'#'+(++k);
+    ids.add(id);next.extra.push({id,vendor,parent,g0:round3(_g-amount)});
+  }
+  return next;
+}
+
+async function saveBatch(batch){
+  const items=batch.filter(b=>b.row._oa).map(({row,vendor,unit,amount})=>({orderNo:row.orderNo,ref:row.lib,vendor,unit,amount}));
+  const originals=batch.filter(b=>!b.row._oa);
+  let stage='check';
+  try{
+    // The two stores have separate revisions. Preflight the catalogue before writing OA.
+    const next=originals.length?nextRegister(originals):null;
+    if(items.length && next){
+      const state=await requestJSON('./api/register-state');
+      if(!state.canWrite || state.dataset!==shared.dataset || state.revision!==shared.revision)throw Error();
     }
-    next.total[r._id] = g0 ?? g;
-    next.g[r._id] = round3(first);
-    next.status[r._id] = 'sent';
-    // Only the remaining quantity and parent ID travel, never the source row.
-    let k = 2, sid = r._id + '#' + k;
-    while(next.extra.some(e => e.id === sid)){ k++; sid = r._id + '#' + k; }
-    next.extra.push({ id: sid, vendor: r.vendor, parent: r._id, g0: rest });
-    n++;
+    if(items.length){
+      stage='orders';
+      const result=await requestJSON(archiveURL,{action:'dispatchBatch',revision:oaRevision,labRevision,items});
+      if(result.revision!==oaRevision+1 || !Array.isArray(result.ids) || result.ids.length!==items.length ||
+        new Set(result.ids).size!==items.length || result.ids.some(id=>typeof id!=='string' || !id))throw Error();
+    }
+    if(next){stage='catalogue';await putRegister(next);}
+    return '';
+  }catch(e){
+    if(originals.length)shared=null;
+    const rejected=[400,403,409].includes(e.status);
+    if(stage==='check')return '无法确认台账版本，本次未提交，请刷新核对';
+    if(stage==='orders')return rejected?'订单登记未通过，本次未提交，请刷新核对':
+      '订单回执未确认'+(originals.length?'，原目录未提交':'')+'，请核对流水，避免重复登记';
+    return (items.length?'订单文库 '+items.length+' 条已登记，':'')+
+      '原目录 '+originals.length+(rejected?' 条未提交，请刷新核对':' 条回执未确认，请核对流水，避免重复登记');
+  }finally{
+    if(items.length){oaRevision=null;canSetVendor=false;}
+  }
+}
+
+function closeBatch(){
+  if($('#batchDialog').open && !busy)$('#batchDialog').close();
+}
+function openBatch(split){
+  const rows=picked();
+  if(batchProblem(rows,split))return;
+  // Keep the preview, copied form and submitted amounts on the same snapshot.
+  ++requestVersion;++oaRequest;
+  $('#toast').classList.remove('on');
+  const dialog=$('#batchDialog'),form=$('#batchForm'),vendor=$('#batchVendor');
+  const ok=$('#batchOk'),cancel=$('#batchNo'),copyButton=$('#batchCopy'),error=$('#batchError');
+  const unassigned=rows.filter(r=>r._oa && !companies.includes(r._company));
+  $('#batchTitle').textContent=split?'分批送测':'批量送测';
+  $('#batchInfo').textContent=rows.length+' 个文库 · '+quantitySummary(rows);
+  for(const unit of ['G','M']){
+    const input=$('#batch'+unit);
+    input.closest('label').hidden=!split || !rows.some(r=>rowUnit(r)===unit);
+    input.value='';
+  }
+  vendor.closest('label').hidden=!unassigned.length;
+  $('#vendorHint').textContent=unassigned.length===rows.length?'送测公司':unassigned.length+' 条未选公司的记录送至';
+  companyOptions(vendor,'');
+  const body=$('#batchRows');body.replaceChildren();
+  const lines=rows.map(row=>{
+    const tr=body.insertRow(),cell=tr.insertCell(),company=document.createElement('small');
+    cell.append(row.lib,company);
+    return {row,company,sent:tr.insertCell(),left:tr.insertCell()};
   });
-  if(n && !await saveST(next)) return;
-  if(n && bad.length) toast('已登记 ' + n + ' 行；跳过 ' + bad.length + ' 行：' + bad.slice(0, 2).join('、'));
-  else if(n) toast('已记入送测流水，共 ' + n + ' 条');
-  else toast('没拆成：' + (bad.slice(0, 2).join('、') || '请输入有效 G 数'));
+  let submitted=false;
+  cancel.textContent='取消';cancel.disabled=false;
+  dialog.oncancel=e=>{if(busy)e.preventDefault();};
+  dialog.onclose=()=>{
+    if(!submitted)return;
+    clearPicks();render();
+    if(rows.some(r=>r._oa))refreshArchive(true);
+    if(!shared && rows.some(r=>!r._oa))refreshState(true);
+  };
+  function preview(){
+    let problem='',incomplete=false;
+    const batch=lines.map(({row,company,sent,left})=>{
+      const unit=rowUnit(row),raw=$('#batch'+unit).value.trim();
+      const actual=row._oa && !companies.includes(row._company)?vendor.value:platformName(row);
+      company.textContent=actual || '待选公司';
+      if(!actual)incomplete=true;
+      let amount=row._g;
+      if(split){
+        amount=Number(raw);
+        if(!raw)incomplete=true;
+        else if(!validAmount(raw))problem||='本次送测量须大于 0，最多三位小数';
+        else if(amount>row._g)problem||=row.lib+' 仅剩 '+quantity(row._g,unit);
+        if(!validAmount(raw) || amount>row._g)amount=null;
+      }
+      sent.textContent=quantity(amount,unit);
+      left.textContent=quantity(amount==null?null:round3(row._g-amount),unit);
+      return {row,amount,vendor:actual,unit};
+    });
+    const records=batch.map(({row,amount,vendor})=>({...row,_g:amount,
+      vendor:row.vendor || platforms.find(v=>v.label===vendor)?.key}));
+    const template=copyTemplate(records);
+    error.textContent=problem;ok.disabled=!!problem || incomplete;
+    $('#batchHint').textContent=ok.disabled?'':'本次'+quantitySummary(records);
+    copyButton.hidden=!template || (!split && !unassigned.length);copyButton.disabled=ok.disabled;
+    copyButton.textContent='复制本批送测单';
+    copyButton.onclick=async()=>{
+      const copied=await copy(tsv('form',records,template));
+      copyButton.textContent=copied?'已复制':'复制失败';
+    };
+    return batch;
+  }
+  form.oninput=()=>{if(!submitted)preview();};
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(submitted || !dialog.open || batchProblem(rows,split))return;
+    const batch=preview();
+    if(ok.disabled)return;
+    submitted=true;busy=true;ok.disabled=cancel.disabled=true;form.inert=true;
+    error.textContent='正在登记送测';
+    const problem=await saveBatch(batch);
+    busy=false;form.inert=false;cancel.disabled=false;paintStatus();
+    if(!problem){dialog.close();toast('已记入送测流水，共 '+rows.length+' 条');return;}
+    error.textContent=problem;cancel.textContent='关闭并刷新';copyButton.hidden=true;
+    for(const el of form.querySelectorAll('input,select'))el.disabled=true;
+    cancel.focus();
+  };
+  for(const el of form.querySelectorAll('input,select'))el.disabled=false;
+  preview();dialog.showModal();$('#batchList').scrollTop=0;
 }
 
 function resetView(mode){
@@ -1269,22 +1399,20 @@ $('#selAll').onclick = () => {
   render();
   toast('已选中当前 ' + add.length + ' 行');
 };
-$('#clearSel').onclick = () => { sel.clear(); closeBatch(); render(); };
-$('#copyForm').onclick = () => copy(tsv('form'), '已复制'+curV().label+'送测单 · '+sel.size+' 行');
-$('#copyAll').onclick = () => copy(tsv('ledger'), (view==='sent'?'已复制流水':'已复制台账')+' · '+sel.size+' 行');
-$('#copyReq').onclick = () => copy(tsv('required'), '已复制'+curV().label+'必填列 · '+sel.size+' 行');
-$('#copyPlain').onclick = () => copy(picked().map(r => r.lib).join('\n'), '已复制编号清单');
-
-// 状态动作全部走 setStatus，复制走 tsv —— 拆出的批次和原记录是同一条路径（#24）
-$('#markSent').onclick = () => setStatus('sent', '已记入送测流水，共 {n} 条');
-$('#markCancel').onclick = () => setStatus('cancel', '已取消 {n} 条');
-$('#batchSplit').onclick = openBatch;
-$('#batchOk').onclick = doBatch;
+$('#clearSel').onclick = () => { clearPicks(); render(); };
+$('#copyForm').onclick=()=>copySelection('form');
+$('#copyAll').onclick=()=>copySelection('ledger');
+$('#copyReq').onclick=()=>copySelection('required');
+$('#copyPlain').onclick=()=>copySelection('plain');
+document.addEventListener('click',e=>{if(!e.target.closest('#copyOptions'))$('#copyOptions').open=false;});
+$('#markSent').onclick=()=>openBatch(false);
+$('#markCancel').onclick=cancelSelected;
+$('#batchSplit').onclick=()=>openBatch(true);
 $('#batchNo').onclick = closeBatch;
-$('#batchG').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); doBatch(); } });
 
 document.addEventListener('keydown', e => {
   if(e.defaultPrevented || document.querySelector('dialog[open]'))return;
+  if(e.key==='Escape' && $('#copyOptions').open){$('#copyOptions').open=false;$('#copyOptions summary').focus();return;}
   if(e.key === '/' && document.activeElement !== $('#q')){ e.preventDefault(); $('#q').focus(); }
   if(e.key === 'Escape' && document.activeElement !== $('#q')){ $('#q').value = ''; $('#q').dispatchEvent(new Event('input')); }
 });

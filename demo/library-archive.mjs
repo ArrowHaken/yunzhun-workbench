@@ -74,6 +74,23 @@ function reportOf(body,rows,blobs){
   return {...report,libraryIds:refs.map(ref=>rows.get(ref).libraryId)};
 }
 
+function dispatchRecords(body,byRef,by){
+  const batch=body.action==='dispatchBatch',items=batch?body.items:[body];
+  check(Array.isArray(items) && items.length && items.length<=byRef.size,'请核对送测条数');
+  const seen=new Set(),at=new Date().toISOString();
+  return items.map(item=>{
+    const row=byRef.get(item?.ref),vendor=text(item?.vendor),units=amount(item?.amount);
+    check(row && row.orderNo===item.orderNo && !seen.has(row.ref),'请核对送测订单和文库编号，不能重复登记');
+    check(vendor && (!batch || ledgerCompanies.includes(vendor)),'请确认送测公司');
+    const unit=batch?item.unit:item.unit ?? 'G';
+    check(!row.locked && !row.unitConflict && unit===row.unit && units && row.remaining>0 &&
+      units<=amount(row.remaining),'请核对编号、单位、剩余量和本次送测量');
+    seen.add(row.ref);
+    return {id:randomUUID(),orderId:row.orderId,libraryId:row.libraryId,ref:row.ref,vendor,by,at,
+      source:'manual',amount:units/1000,unit:row.unit};
+  });
+}
+
 // A reference is usable only with its original order and library identities. The
 // static supplier catalogue and similarly named customers do not establish a link.
 function indexOf(lab,archive){
@@ -287,6 +304,15 @@ export function libraryArchive({dir,readBody,json,getLab,commitLab,getSubmission
         save({...state,revision:state.revision+1,mail:state.mail.map(m=>m===record?linked:m)},new Map());
         return json(res,200,{ok:true,id:record.id,revision:state.revision});
       }
+      if(body.action==='dispatch' || body.action==='dispatchBatch'){
+        const batch=body.action==='dispatchBatch';
+        if((batch || body.labRevision!=null) && body.labRevision!==(lab.rev ?? 0))return fail(409,'订单有更新，请刷新核对');
+        // Validate the entire selection against one snapshot before appending any receipts.
+        const records=dispatchRecords(body,byRef,viewer.id);
+        save({...state,revision:state.revision+1,dispatches:state.dispatches.concat(records)},new Map());
+        const receipt=batch?{ids:records.map(r=>r.id)}:{id:records[0].id};
+        return json(res,200,{ok:true,...receipt,revision:state.revision});
+      }
       const rows=new Map([...byRef].filter(([,r])=>r.orderNo===body.orderNo));
       const vendor=text(body.vendor),orderId=rows.values().next().value?.orderId;
       check(orderId && vendor,'请确认订单和外送公司');
@@ -306,16 +332,8 @@ export function libraryArchive({dir,readBody,json,getLab,commitLab,getSubmission
       }
       const record={id:randomUUID(),orderId,vendor,by:viewer.id,at:new Date().toISOString(),source:'manual'};
       const next={...state,revision:state.revision+1},blobs=new Map();
-      if(body.action==='dispatch'){
-        if(body.labRevision!=null && body.labRevision!==(lab.rev ?? 0))return fail(409,'订单有更新，请刷新核对');
-        const row=rows.get(body.ref),units=amount(body.amount);
-        check(row && !row.locked && !row.unitConflict && (body.unit ?? 'G')===row.unit && units &&
-          row.remaining>0 && units<=amount(row.remaining),'请核对编号、单位、剩余量和本次送测量');
-        next.dispatches=state.dispatches.concat({...record,ref:row.ref,libraryId:row.libraryId,amount:units/1000,unit:row.unit});
-      }else{
-        check(!body.action,'不支持此登记方式');
-        next.reports=[{...record,...reportOf(body,rows,blobs)},...state.reports];
-      }
+      check(!body.action,'不支持此登记方式');
+      next.reports=[{...record,...reportOf(body,rows,blobs)},...state.reports];
       save(next,blobs);
       return json(res,200,{ok:true,id:record.id,revision:state.revision});
     }catch(e){return e instanceof Invalid?fail(400,e.message):fail(500,'档案读写失败，请刷新核对');}
