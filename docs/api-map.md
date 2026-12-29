@@ -63,7 +63,7 @@
 | 操作 | 方法与路径 | 版本和状态 |
 | --- | --- | --- |
 | 读写记录 | `GET`、`POST /lab/api/state` | 常规保存传 `state`、`baseState`，校验 `baseState.rev`。`edit_samples` 校验 `rev`，不能用普通保存代替审核。 |
-| 评级审核 | `GET /lab/api/me`、`POST /lab/api/review-desk` | 隔离工作台和独立页共用 `reviewDesk`，不另登录。只收 `{action:'grade_review',rev,sampleId,grade}`，逐份留痕，四项齐全才可审；旧记录缺项另列。真实服务的经办人须来自组织身份，不能沿用演示标识。 |
+| 评级审核 | `GET /lab/api/me`、`POST /lab/api/review-desk` | 隔离工作台和独立页共用 `reviewDesk`，不另登录。只收 `{action:'grade_review',rev,sampleId,grade}`，逐份留痕。四项齐全、已提交、初评需复核才进队列。旧记录缺项在原单补填，不能只凭待审标记或缓存等级审核。真实服务的经办人须来自组织身份，不能沿用演示标识。 |
 | 通知与归档 | `POST /lab/api/order-record` | 核对 `id`、`no`、`revision` 和动作；已读另核通知 ID 和 `noticeRevision`。开工日由首次正式收样提交产生，不能由已读或照片代替。 |
 | 销售标记已发报告 | `POST /sales/api/orders/:实验订单ID/report-sent` | 传 `{code}`。已发不等于已读；不要误用上一节的业务订单 ID。 |
 | 发布或更正计划 | `POST /sales/api/orders/:实验订单ID/load-plan` | 传 `{code, revision, samples:[{name, execCount}]}`。更正校验前版通知。按计划生成行并分配编号，不因内部重做多计费。 |
@@ -114,7 +114,7 @@ Index 混选时，先校验原目录版本，再提交订单组，最后通过 `
 | 动作 | 接库注意点 |
 | --- | --- |
 | `invoice` | 项目归属 `customerId` 不随购销方改变。`issuerType=self/partner` 必须与销方 `issuer` 或 `partnerId` 一致；购方 `title`、`taxCategory`、`invNo`。按原客户分配项目票，不抵减客户欠款。云准直开同时计实开。 |
-| `payment` | 直收与代收统一按付款当日已签净额从早到晚回填，余款留在原流水 `converted` 上。旧 `/advance` 新请求等同 `/payment`，旧请求按原凭据重放，不改历史 `advances`。内勤 `availableAdvance = advanceBalance - reserved`；客户授权查询的 `advanceBalance` 仅返回可用部分。抵扣不再产生现金流。 |
+| `payment` | 代收须指定代收公司，不再要求凭据编号 `evidence`，历史编号保留。直收与代收统一按付款当日已签净额从早到晚回填，余款留在原流水 `converted` 上。旧 `/advance` 新请求等同 `/payment`，旧请求按原凭据重放，不改历史 `advances`。内勤 `availableAdvance = advanceBalance - reserved`；客户授权查询的 `advanceBalance` 仅返回可用部分。抵扣不再产生现金流。 |
 | `collection-invoice` | 传 `customerId`、`paymentId`、`amount`、`at`、`invNo`、`taxCategory`，可带 `note`。从原代收款或历史代收预付取购方，销方固定云准。写 `collectionInvoices`，每笔原款最多一张有效结算票。不参与项目分配、预开和提成。 |
 | `transfer` | `paymentId` 指向原代收款。`partial` 仅记实收；`settle` 确认损耗；`feeOnly` 仅结清已到账后的尾差。已开结算票时不能超收，未收齐不得结清。已结清后补票须与实收相等。转回不是客户第二次付款。 |
 | `adjustment`、`reassign` | 分别处理减款和改挂，保留前后归属、原因及操作人。改挂另需权限。 |

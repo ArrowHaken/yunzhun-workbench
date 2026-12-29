@@ -217,25 +217,79 @@ async function independent(width){
     assert.deepEqual(await get('me'),me);
     await page.reload();await $('.rv-list').waitFor();assert.equal(await item.count(),0);
     // Older workspaces may have a pending marker but no inputs. Only change the browser fixture.
-    state.SAMPLES=state.SAMPLES.filter(s=>s!==second && s!==third);
-    state.D[sample.id].dissoc={};
+    state.D[sample.id].dissoc={grade:'B'};
+    state.D[second.id].dissoc.fdebris='';
     await page.route('**/lab/api/state',route=>route.fulfill({json:{ok:true,state,rev,me:{id:me.viewer.id}}}));
-    await page.reload();await item.filter({hasText:'查看缺项'}).waitFor();
-    assert.match(await $('.rv-list .pg-h').innerText(),/0 份待审.*1 份待补资料/s);
-    assert.match(await $('.rv-divider').innerText(),/待补资料/);
-    await shot('incomplete');await item.click();await $('p.rv-missing').waitFor();
-    assert.equal(await $('[data-grade-review],[data-grade-set]').count(),0);
+    await page.reload();await $(`[data-rv-sid="${third.id}"]`).waitFor();
+    assert.equal(await $('[data-rv-sid]').count(),1);
+    await $('.rv-action').click();await checkRecord($,state,third);
+    assert.equal(await $('[data-rv-pick]').count(),1);
+    assert.equal(await $('[data-rv-row]').count(),1);
+    state.D[third.id].dissoc={};
+    await page.reload();await $('.rv-list .al-empty').waitFor();
+    assert.match(await $('.rv-list .pg-h').innerText(),/0 份待审/);
+    assert.doesNotMatch(await $('.rv-list').innerText(),/待补资料|查看缺项/);
+    assert.equal(await $('[data-rv-sid],[data-grade-review],[data-grade-set]').count(),0);
+    await shot('incomplete');
     const local=await context.newPage();
     await local.route('**/lab/api/state',route=>route.fulfill({json:{ok:true,state,rev,me:{id:me.viewer.id}}}));
     await local.goto(origin+'/lab/');
-    await local.locator(`[data-open="${sample.oid}"]`).filter({hasText:'待补资料'}).waitFor();
-    await local.locator('#railReviewPreview').click();await local.locator('.rv-action').click();
-    await local.locator('[data-rv-source]').click();await local.locator('[data-reopen]').waitFor();
+    const original=local.locator(`[data-open="${sample.oid}"]`).filter({hasText:'待补资料'});
+    await original.waitFor();
+    assert.equal(await original.locator('[data-rv-open]').count(),0);
+    await original.locator('[data-fill-grade]').click();
     assert.equal(await local.locator('.pg-h h2').innerText(),'组织解离');
     assert.match(await local.locator('.pg-h').innerText(),/待补资料/);
-    assert.equal(await local.locator('[data-grade-review]').count(),0);await local.close();
+    assert.equal(await local.locator('[data-grade-review],[data-rv-open]').count(),0);
+    await local.locator('[data-reopen]').filter({hasText:'补填资料'}).click();
+    await local.locator('[data-donestage]').click();await local.locator('#toast').filter({hasText:'请补齐'}).waitFor();
+    assert.equal(await local.locator('#sheet.on,[data-rv-open]').count(),0);await local.close();
     assert.deepEqual(errors,[]);
     console.log('PASS',width,'独立评审：原单全表、照片回看、逐份定位与确认、提交及刷新、操作范围与版本校验');
   }finally{await context.close();server.closeAllConnections();server.close();}
 }
-try{await run(1440);await run(390);await independent(1440);await independent(390);await run(1440,reviewAccount);}finally{await browser.close();}
+async function mixedBatch(width){
+  const server=demo({original:true,liveUI:true,acceptance:true}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const page=await browser.newPage({viewport:{width,height:850},locale:'zh-CN'}),errors=[];
+  const $=s=>page.locator(s),oid='lab-batch-20261228-03',sid='entry-batch-20261228-03-4';
+  const original=$(`[data-open="${oid}"]`);
+  const sales=async()=>((await (await page.request.get(origin+'/sales/api/orders')).json()).orders.find(o=>o.labOrderId===oid)).qc;
+  page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(7500);
+  try{
+    await page.goto(origin+'/lab/');
+    await original.locator('[data-rv-open]').click();
+    await $('.rv-audit:focus').waitFor();
+    assert.deepEqual(await $('[data-rv-pick]').allTextContents(),['HT-28-A','HT-28-B']);
+    assert.deepEqual(await $('[data-rv-row] .ro-sn').allTextContents(),['HT-28-A','HT-28-B','HT-28-C']);
+    assert.equal((await sales()).pendingReview,2);
+    await $('.rv-order .pthumb').first().waitFor();
+    assert.ok(await $('.rv-order .pthumb').evaluateAll(images=>Promise.all(images.map(async i=>{await i.decode();return i.naturalWidth>1;})).then(xs=>xs.every(Boolean))));
+    if(process.env.SHOTS)await page.screenshot({path:`${process.env.SHOTS}/mixed-${width}.png`,animations:'disabled'});
+    for(const i of [1,2]){
+      await $('[data-grade-review]').click();await $('.rv-confirmed').nth(i-1).waitFor();
+      assert.equal(await $('[data-rv-pick]').count(),2-i);
+      const qc=await sales();assert.equal(qc.pendingReview,2-i);assert.equal(qc.ready,false);
+    }
+    await $('#railList').click();await original.locator('[data-fill-grade]').click();
+    await $(`[data-tab-sid="${sid}"].on`).waitFor();
+    await $('[data-donestage]').click();await $('#toast').filter({hasText:'请补齐'}).waitFor();
+    assert.equal(await $('[data-rv-open],#sheet.on').count(),0);
+    await $('.pg.on input[data-k="fdebris"]').fill('11');
+    await $('[data-savestage]').click();await $('#toast').filter({hasText:'草稿已保存'}).waitFor();
+    assert.equal((await sales()).pendingReview,0,'只存草稿不能进入审核');
+    await $('[data-donestage]').click();await $('#shOk').click();await $('[data-rv-open]').click();
+    await $('.rv-audit:focus').waitFor();
+    assert.deepEqual(await $('[data-rv-pick]').allTextContents(),['HT-28-D']);
+    assert.equal((await sales()).pendingReview,1);
+    await $('[data-grade-review]').click();await $('.rv-confirmed').waitFor();
+    const qc=await sales();assert.equal(qc.ready,true);assert.equal(qc.pendingReview,0);assert.equal(qc.report.samples.length,4);
+    assert.deepEqual(errors,[]);
+    console.log('PASS',width,'混合订单：两份连续审核、免审与缺项不进队列、补齐并提交后再审核、整单报告');
+  }finally{await page.close();server.closeAllConnections();server.close();}
+}
+try{
+  for(const width of [1440,390]){await mixedBatch(width);await run(width);await independent(width);}
+  await run(1440,reviewAccount);
+}finally{await browser.close();}

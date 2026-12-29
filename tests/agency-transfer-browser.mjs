@@ -36,11 +36,15 @@ async function verify(browser,width,legacy=false){
     await $('#bkSave').click();const r=await response;
     assert.equal(r.status(),200,await r.text());await $('#moneyForm').waitFor({state:'detached'});
     const body=posts.at(-1);assert.equal(body.transferMode,mode);
+    if(action==='payment')assert.ok(!('evidence' in body));
     assert.ok(!('fee' in body) && !('transferFee' in body));
   }
   async function newPayment(id,partner){
     await go('summary/client/'+id);await $(`[data-post="payment"][data-customer="${id}"]`).click();
     await $('#bkChannel').selectOption('agency');
+    assert.equal(await $('#bkEvidence').count(),0);
+    assert.doesNotMatch(await $('#moneyForm').innerText(),/授权或付款凭据编号/);
+    assert.ok(await $('#bkPartner').evaluate(e=>e.validity.valueMissing));
     if(!partner){
       await $('#partnerNew').click();await $('#partnerName').fill(newName);
       assert.ok(await $('#partnerTax').isVisible());assert.ok(await $('#partnerTax').evaluate(e=>e.validity.valueMissing));
@@ -48,7 +52,7 @@ async function verify(browser,width,legacy=false){
     }else{
       await $('#bkPartner').selectOption('id:'+partner);assert.equal(await $('#partnerTax').count(),0);
     }
-    await $('#bkEvidence').fill('DS-'+id);await $('#bkAt').fill('2026-12-15');await $('#bkAmount').fill('7000');
+    await $('#bkAt').fill('2026-12-15');await $('#bkAmount').fill('7000');
   }
   try{
     page.setDefaultTimeout(4500);page.on('pageerror',e=>errors.push(e.message));

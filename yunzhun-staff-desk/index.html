@@ -6488,7 +6488,7 @@
     }else{
       h+=customerField(j,customerId,!!legacy)+'<div id="cashContext" class="book-note"></div>';
       if(!legacy)h+=field('bkChannel','收款渠道','<select class="inp" id="bkChannel"><option value="direct">云准直收</option><option value="agency">第三方代收</option></select>')+
-        '<div id="agencyFields" hidden>'+partnerPicker(j,'代收公司')+ledgerInput('bkEvidence','授权或付款凭据编号')+'</div>';
+        '<div id="agencyFields" hidden>'+partnerPicker(j,'代收公司')+'</div>';
     }
     if(!edit) h+='<div class="ledger-grid">'+field('bkAt','客户付款日期','<input type="date" required id="bkAt" class="inp" max="'+today+'" value="'+esc(legacy?.at || today)+'">');
     if(!move)h+=field('bkAmount',edit?'减款总额（元）':'客户付款金额（元）','<input required class="inp" inputmode="decimal" placeholder="0.00" id="bkAmount" value="'+(edit?row.discount:esc(legacy?.amount))+'">');
@@ -6532,7 +6532,7 @@
         $('bkReceived').onchange=$('bkModes').onchange=updateReturn;
         ['bkAt','bkAmount','bkReturnAmount'].forEach(function(id){$(id).oninput=updateReturn;});
         $('bkChannel').onchange=function(){
-          var agency=this.value==='agency';showPartnerPicker(agency);$('agencyFields').hidden=!agency;$('bkEvidence').required=agency;
+          var agency=this.value==='agency';showPartnerPicker(agency);$('agencyFields').hidden=!agency;
           form.querySelector('[for="bkAt"]').textContent=agency?'客户付给代收方日期':'客户付款日期';
           if(!agency)$('bkReceived').checked=false;
           updateReturn();
@@ -6560,7 +6560,7 @@
       if(legacy)body.contractId=legacy.contractId;
       if(val('bkChannel')==='agency'){
         if($('bkReceived').checked && j.supportsAgencySettlement!==true)return error.textContent=agencyUpgrade;
-        Object.assign(body,{channel:'agency',evidence:val('bkEvidence')},getPartner());
+        Object.assign(body,{channel:'agency'},getPartner());
         if($('bkReceived').checked)Object.assign(body,{transferAt:val('bkReturnAt'),transferAmount:val('bkReturnAmount'),transferMode:form.elements.transferMode.value});
       }
       var key=JSON.stringify(body);

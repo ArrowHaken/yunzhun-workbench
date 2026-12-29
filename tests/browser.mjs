@@ -436,7 +436,7 @@ try {
         await page.goto(staff+'#summary/client/C01');
         await el('[data-post="payment"]').click();await el('#bkChannel').selectOption('agency');
         await el('#bkPartner').selectOption('id:'+id);assert.equal(await el('#partnerName').count(),0);
-        await el('#bkEvidence').fill('DS-03');await el('#bkAmount').fill('200');await snapshot('partner-select');await save();
+        await el('#bkAmount').fill('200');await snapshot('partner-select');await save();
         await page.reload();await el('[data-post="invoice"]').click();await el('#issuerType').selectOption('partner');
         await el('#bkPartner').selectOption('id:'+id);assert.equal(await el('#issuer').isDisabled(),true);
         await el('#issuerType').selectOption('self');assert.equal(await el('#bkPartner').isDisabled(),true);
@@ -524,7 +524,7 @@ try {
     });
     await check(`${width} 代收默认结清、显式分次到账、尾款自动计损耗和日期筛选`,page,async()=>{
       await go('/staff/#summary');await el('[data-post="payment"][data-customer="C02"]').click();
-      await el('#bkChannel').selectOption('agency');await el('#partnerNew').click();await el('#partnerName').fill('演示代收方');await el('#bkEvidence').fill('TEST-DS');
+      await el('#bkChannel').selectOption('agency');await el('#partnerNew').click();await el('#partnerName').fill('演示代收方');
       await el('#partnerTax').fill('D12345678901234567');
       await el('#bkAt').fill('2026-12-19');await el('#bkAmount').fill('2200');await el('#bkReceived').check();
       await el('#bkReturnAt').fill('2026-12-19');await el('#bkReturnAmount').fill('100');

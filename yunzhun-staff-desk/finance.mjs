@@ -416,7 +416,7 @@ export function record(store, projectRows, action, body, viewer, now=new Date(),
     if(body.channel && !['agency','direct'].includes(body.channel))throw Error('请核对收款渠道');
     if(body.channel==='agency'){
       Object.assign(command,{channel:'agency',agent:str(body.agent),evidence:str(body.evidence)});
-      if((!linked && !command.agent) || command.agent.length>160 || !command.evidence)throw Error('请填写代收公司及授权或收款凭据');
+      if((!linked && !command.agent) || command.agent.length>160)throw Error('请填写代收公司，最多 160 字');
     }
   }
   if(action==='transfer'){

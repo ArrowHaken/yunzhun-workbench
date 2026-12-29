@@ -29,6 +29,8 @@ test('手动审核与整单确认都不能跳过四项检查；无等级时仍�
   assert.equal(previewDraft(state,{state:sent,baseState:state}),null);
   sent.SAMPLES[0].st.dissoc={};assert.ok(previewDraft(state,{state:sent,baseState:state}));
   state.D.s.dissoc.fdebris='0';
+  assert.equal(reviewScenario(state,review,viewer),null,'实际初评为 A，不能凭旧的 B 级标记进入审核');
+  state.D.s.dissoc.fviab='86';
   assert.equal(reviewScenario(state,review),null);
   assert.equal(reviewScenario(state,review,{...viewer,canReviewGrades:false}),null);
   state.SAMPLES[0].st.dissoc.submittedById=viewer.id;
@@ -36,4 +38,6 @@ test('手动审核与整单确认都不能跳过四项检查；无等级时仍�
   state.SAMPLES[0].st.dissoc.submittedById='submitter';
   const approved=reviewScenario(state,{...review,by:'伪造'},viewer).SAMPLES[0].st.dissoc.review;
   assert.deepEqual([approved.grade,approved.by,approved.byId],['B',viewer.name,viewer.id]);
+  state.SAMPLES[0].st.dissoc.review=approved;
+  assert.equal(reviewScenario(state,review,viewer),null,'已审记录不能重复确认');
 });

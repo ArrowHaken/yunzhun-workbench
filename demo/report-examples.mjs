@@ -4,6 +4,10 @@ import {isReportPhoto} from './photos.mjs';
 
 // Display fixtures only. Neither the approval snapshot nor the photo registry is edited.
 const readings=[['326000','652000','94','3','5'],['218000','436000','86','8','11'],['142000','284000','72','14','19']];
+export function exampleInputs(index){
+  const [,fconc,fviab,fclump,fdebris]=readings[index];
+  return {fvol:'0.5',fconc,fviab,fclump,fdebris};
+}
 const images=new Map([['收样图','receipt'],['细胞计数图','count'],['显微镜下图','micro']]);
 
 function fixture(order,row,sample,state){

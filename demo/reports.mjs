@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { customerOrder, ownsOrder, saveReceipt } from '../yunzhun-staff-desk/operations.mjs';
 import {customerKeys} from './lab-scenarios.mjs';
+import gradeInputs from '../yunzhun-light-oa/grade-inputs.cjs';
+import {labRules} from './lab-rules.mjs';
 import {demoCustomers} from './roles.mjs';
 import {photoPreview,isReportPhoto} from './photos.mjs';
 import {originalSamples as activeSamples,currentSamples,planRuns} from './run-plan.mjs';
@@ -59,7 +61,9 @@ function project(state, order, sellers, clients) {
   const total = samples.length;
   const reviewed = samples.map(s=>reviewedSample(state,s)).filter(Boolean);
   const pending = total - reviewed.length;
-  const pendingReview = samples.filter(s=>s.st?.dissoc?.review?.state==='pending' || s.st?.dissoc?.state==='待审核').length;
+  const pendingReview = order.arch?.at || order.archivedAt || order.cancelled || order.voided || order.deletedAt ? 0 :
+    samples.filter(s=>!s.deletedAt && s.st?.dissoc?.state==='待审核' &&
+      gradeInputs.pendingReview(s.st.dissoc,state.D[s.id]?.dissoc,info,labRules().grade)).length;
   const ready = total>0 && pending===0 && !order.voided && !order.cancelled && !order.deletedAt && !order.archivedAt;
   const plan = state.LOADPLAN.find(p=>p.orderId===order.id && p.samples?.length);
   const runs=currentSamples(state,order.id).filter(s=>!s.loadExcluded);
