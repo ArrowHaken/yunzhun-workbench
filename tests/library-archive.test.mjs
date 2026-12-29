@@ -174,6 +174,31 @@ test('台账按原单编号选择公司，不改数量、同单其他行、历�
   assert.equal(lab.rev,2);
 });
 
+test('送测批量登记：跨单逐条核对，任一错误整批不写，重试不重复扣量',async()=>{
+  const lab=fixture(),call=api(lab);
+  lab.LD.c.seq={orderM:'300',seqco:'诺禾'};
+  const a={orderNo:'A',ref:'L1',amount:1.125,unit:'G',vendor:'诺禾'};
+  const b={orderNo:'B',ref:'L3',amount:100,unit:'M',vendor:'瑞普基因'};
+  const batch={action:'dispatchBatch',revision:0,labRevision:0,items:[a,b]};
+  await call('',batch,403,{...staff,canWriteArchive:false});
+  for(const patch of [{revision:1},{labRevision:2},{labRevision:undefined}])await call('',{...batch,...patch},409);
+  for(const items of [[],[a,null],[a,a],[a,{...b,orderNo:'A'}],[a,{...b,unit:'G'}],[a,{...b,vendor:'未知'}],
+    [a,{...b,amount:0}],[a,{...b,amount:300.001}],[a,{...b,amount:0.0001}]])await call('',{...batch,items},400);
+  lab.ORDERS[1].cancelled=true;await call('',batch,400);delete lab.ORDERS[1].cancelled;
+  const before=await call('');assert.equal(before.revision,0);assert.ok(before.rows.every(r=>!r.batches.length));
+  const {revision,ids}=await call('',batch);
+  assert.equal(revision,1);assert.equal(new Set(ids).size,2);
+  await call('',batch,409);
+  await call('',{...batch,revision,items:[a,{...b,amount:201}]},400);
+  const {rows:[first,other,last]}=await call('');
+  assert.deepEqual([first.remaining,other.sent,last.remaining,last.plannedVendor],[9.375,0,200,'诺禾']);
+  assert.deepEqual([first.batches[0].id,last.batches[0].id],ids);
+  assert.equal(first.batches[0].at,last.batches[0].at);
+  assert.equal(last.batches[0].vendor,'瑞普基因');
+  await call('',{...batch,revision,items:[{...a,amount:9.375},{...b,amount:200}]});
+  assert.deepEqual((await call('')).rows.map(r=>[r.remaining,r.batches.length]),[[0,2],[null,0],[0,2]]);
+});
+
 test('分批登记按编号累计、拒绝超量，未填总量不代填',async()=>{
   const lab=fixture(),call=api(lab);
   const batch={action:'dispatch',orderNo:'A',vendor:'甲方',ref:'L1',amount:'0.125',revision:0};

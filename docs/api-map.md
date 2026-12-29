@@ -91,6 +91,9 @@
 | `POST`，`action=extractPdf` | 传 `name` 和 `data`，只返回 `extracted` 供预填。解析失败不等于归档完成。 |
 | `POST`，不带 `action` | 人工核对后提交 `revision`、`orderNo`、`vendor`、`receivedAt`、`externalNo`、`refs`、`fields`、`files`。返回档案 ID 和新版本。重试前先查原结果，当前人工登记不按外部报告号自动去重。 |
 | `POST`，`action=dispatch` | 传 `revision`、`labRevision`、`orderNo`、`vendor`、`ref`、`amount`、`unit`。单次记录一条分批流水，核对剩余量、单位和锁定状态。旧版未传 `labRevision` 的请求兼容。 |
+| `POST`，`action=dispatchBatch` | 传 `revision`、`labRevision` 和 `items: [{orderNo, ref, vendor, amount, unit}]`。同批可跨订单，每个编号只出现一次，实际公司取 `companies` 中的值。整组校验后一次写入，返回按请求顺序排列的 `ids` 和新 `revision`。不修改原单计划。 |
+
+Index 混选时，先校验原目录版本，再提交订单组，最后通过 `PUT /register/api/register-state` 写原目录组。两组不共用事务。出现冲突或回执丢失时，按提示刷新核对两边的送测流水，不自动重试整批。复制送测单不会写入任何一组。
 
 `refs[i]` 与 `libraryIds[i]` 成对。`fields[]` 保存 `{ref,name,value,unit}`，原值使用字符串，例如 `"0017"`。`files[]` 上传 `{ref,name,data}`；`ref` 为空表示整份报告共用，有编号时只属于对应行。隔离站例 `QA-CB16-1225` 对应 `CFX260007`、`CFX260008`，本地不预装。接邮箱时按来件去重，匹配不唯一的先放待核队列，保留原件和人工关联记录。**交接版没有接通真实邮箱。**
 

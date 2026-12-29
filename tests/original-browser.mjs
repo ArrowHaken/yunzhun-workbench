@@ -43,7 +43,11 @@ async function check(width){
     assert.ok(await page.locator('#labContext').isHidden());
   };
   const json=async url=>{const res=await fetch(origin+url);assert.ok(res.ok);return res.json();};
+  const copyOptions=async()=>{
+    if(!await $('#copyOptions[open]').count())await $('#copyOptions summary').click();
+  };
   const copied=async id=>{
+    if(id!=='copyForm')await copyOptions();
     await $('#'+id).click();
     return $('body').evaluate(()=>window.copied.split('\n').map(line=>line.split('\t')));
   };
@@ -61,12 +65,12 @@ async function check(width){
       await first.locator('input').check();
       const head=await $('#thead th').allTextContents(),req=await $('#thead th.req').allTextContents();
       assert.equal(req.length,required);
-      await $('#withHead').uncheck();
+      await copyOptions();await $('#withHead').uncheck();
       const raw=await copied('copyForm');
       assert.equal(raw.length,1);assert.equal(raw[0].length,count);
       const shown=await first.locator('td').evaluateAll(cells=>cells.slice(3).map(c=>c.querySelector('.gap')?'':c.textContent));
       assert.ok(shown.every((v,i)=>v===raw[0][i]),'平台列值和原表不一致');
-      await $('#withHead').check();
+      await copyOptions();await $('#withHead').check();
       assert.deepEqual((await copied('copyForm'))[0],head.slice(3));
       assert.deepEqual((await copied('copyReq'))[0],req);
       assert.deepEqual((await copied('copyAll'))[0],head);
@@ -125,10 +129,10 @@ async function check(width){
     assert.ok(second.length===19 && second.some(Boolean) && second.every((cell,i)=>cell===remaining[i]),'分批后平台列不完整');
     assert.equal((await json('/register/api/register-state')).revision,2);
     await mode('wait');assert.ok(await $('#actions').isHidden());
-    await $('#tbody input').first().check();await $('#markSent').click();await saved(3);
+    await $('#tbody input').first().check();await $('#markSent').click();await $('#batchOk').click();await saved(3);
     assert.equal(await $('#tabs button').first().textContent(),'诺禾89');
     assert.ok(!(await $('#tbody .keytxt').allTextContents()).includes(ref));
-    await $('#tabs button').nth(1).click();await $('#tbody input').first().check();await $('#markSent').click();await saved(4);
+    await $('#tabs button').nth(1).click();await $('#tbody input').first().check();await $('#markSent').click();await $('#batchOk').click();await saved(4);
     await mode('sent');
     assert.deepEqual(await $('#tabs button').allTextContents(),['全部平台4','诺禾3','瑞普基因1','海普洛斯 · 华大0']);
     await $('#q').fill(ref);

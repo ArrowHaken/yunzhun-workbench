@@ -8,7 +8,7 @@ const {chromium}=require('playwright');
 const image=await require('sharp')({create:{width:60,height:40,channels:3,background:'#609594'}}).png().toBuffer();
 const browser=await chromium.launch(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'});
 const screenshot=async (page,name)=>{
-  if(process.env.SHOTS)await page.screenshot({path:`${process.env.SHOTS}/archive-${name}-${page.viewportSize().width}.png`});
+  if(process.env.SHOTS)await page.screenshot({animations:'disabled',path:`${process.env.SHOTS}/archive-${name}-${page.viewportSize().width}.png`});
 };
 async function check(width){
   const app=demo({original:true,liveUI:true}).listen(0,'127.0.0.1');await once(app,'listening');
@@ -42,7 +42,8 @@ async function check(width){
     assert.equal(await $('#sentCount').isHidden(),true);
     await $('[data-view=wait]').click();await $('#tabs [data-company=nuohe]').click();
     await sibling.waitFor();assert.equal(await $('#tbody tr').count(),1);
-    await sibling.locator('input').check();assert.ok(await $('#markSent').isHidden());
+    await sibling.locator('input').check();assert.ok(await $('#markSent').isEnabled());
+    assert.ok(await $('#batchSplit').isEnabled());assert.ok(await $('#markCancel').isHidden());
     await $('#copyForm').click();
     const form=await $('body').evaluate(()=>window.copied.split('\t'));
     assert.equal(form.length,19);assert.equal(form[5],other);assert.equal(form[11],'80');
@@ -136,4 +137,82 @@ async function check(width){
   }catch(e){await screenshot(page,'error');console.error(errors);throw e;}
   finally{await page.close();app.closeAllConnections();app.close();}
 }
-try{for(const width of [1366,375])await check(width);}finally{await browser.close();}
+async function checkSelection(width){
+  const app=demo({original:true,liveUI:true}).listen(0,'127.0.0.1');await once(app,'listening');
+  const root='http://127.0.0.1:'+app.address().port+'/register/';
+  const page=await browser.newPage({viewport:{width,height:820},locale:'zh-CN'});
+  const errors=[],writes=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(['POST','PUT'].includes(r.method()))writes.push(r.postDataJSON());});
+  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.copied=s;}}}));
+  page.setDefaultTimeout(5500);
+  const $=s=>page.locator(s),ref='CFX260008',unknown='CFX260007',refs=[ref,'H900001','H900002'];
+  const choose=async names=>{for(const name of names)await page.getByRole('checkbox',{name:'选择 '+name,exact:true}).check();};
+  const get=async name=>(await fetch(root+'api/'+name)).json();
+  const quantities=()=>page.evaluate(()=>window.copied.split('\n').map(line=>line.split('\t')[11]));
+  const order=async id=>(await get('library-archive')).rows.find(r=>r.ref===id);
+  try{
+    await page.goto(root);await $('#tabs [data-company=all]').click();
+    await $(`tr[data-ref="${ref}"] select`).selectOption('诺禾');
+    await $(`tr[data-ref="${ref}"] .vendor small`).waitFor({state:'detached'});
+    await choose([ref,unknown]);await $('#markSent').click();
+    assert.ok(await $('#batchOk').isDisabled());await $('#batchVendor').selectOption('诺禾');
+    await $('#batchCopy').click();assert.deepEqual(await quantities(),['80','80']);
+    await $('#batchNo').click();await $('#clearSel').click();
+    await choose(refs);
+    assert.equal(await $('#copyForm').innerText(),'复制送测单');
+    assert.ok(await $('#markCancel').isHidden());
+    for(const id of ['copyForm','batchSplit','markSent']){
+      const button=$('#'+id);assert.ok(await button.isEnabled());
+      assert.ok(await button.evaluate(b=>b.getBoundingClientRect().right<=innerWidth && b.scrollWidth<=b.clientWidth+1));
+    }
+    await screenshot(page,'mixed');await $('#copyForm').click();
+    assert.deepEqual(await quantities(),['80','100','100']);
+    await $('#batchSplit').click();await $('#batchG').fill('85');
+    assert.ok(await $('#batchOk').isDisabled());assert.match(await $('#batchError').innerText(),/CFX260008 仅剩 80 G/);
+    await $('#batchG').fill('20');assert.equal(await $('#batchHint').innerText(),'本次合计 60 G');
+    assert.deepEqual(await $('#batchRows td:last-child').allTextContents(),['60 G','80 G','80 G']);
+    await screenshot(page,'split');await $('#batchCopy').click();assert.deepEqual(await quantities(),['20','20','20']);
+    assert.equal(writes.length,1,'两次复制都不写入');assert.equal(writes[0].action,'setVendor');
+    await $('#batchOk').click();await $(`tr[data-ref="${ref}"] .g b`).filter({hasText:/^60$/}).waitFor();
+    assert.equal(writes.length,3);assert.equal(writes[1].action,'dispatchBatch');assert.equal(writes[1].items.length,1);
+    assert.deepEqual(Object.keys(writes[2].data.status),['诺禾|H900001','诺禾|H900002']);
+    assert.deepEqual((await get('register-state')).data.extra.map(r=>r.g0),[80,80]);
+    await $('#tabs [data-company=nuohe]').click();await choose(refs);
+    await $('#markSent').click();assert.equal(await $('#batchHint').innerText(),'本次合计 220 G');
+    await $('#batchNo').click();assert.equal(await $('#tbody .sel').count(),3);
+    await $('#markSent').click();await $('#batchOk').click();
+    await $(`tr[data-ref="${ref}"]`).waitFor({state:'detached'});
+    assert.equal((await get('register-state')).revision,2);
+    assert.deepEqual((await order(ref)).batches.map(b=>b.amount),[20,60]);
+    await $('[data-view=sent]').click();assert.equal(await $('#tbody tr').count(),6);
+    await $('#selAll').click();assert.ok(await $('#markSent').isHidden());
+    await $('[data-view=wait]').click();await $('#tabs [data-company=all]').click();
+    await choose([unknown,'H900003']);assert.equal(await $('#copyForm').innerText(),'复制台账');
+    const before=writes.length;
+    await page.route('**/register/api/register-state',async r=>{
+      const response=await r.fetch(),state=await response.json();
+      await r.fulfill({json:{...state,revision:state.revision+1}});
+    },{times:1});
+    await $('#markSent').click();await $('#batchVendor').selectOption('诺禾');await $('#batchOk').click();
+    await $('#batchError').filter({hasText:'本次未提交'}).waitFor();assert.equal(writes.length,before);
+    await $('#batchNo').click();await $('#actions').waitFor({state:'hidden'});
+    await $('#syncStatus').filter({hasText:'本机版本 2'}).waitFor();
+    await $(`tr[data-ref="${unknown}"] .dispatch:enabled`).waitFor();await choose([unknown,'H900003']);
+    await $('#batchSplit').click();await $('#batchG').fill('10');assert.ok(await $('#batchOk').isDisabled());
+    await $('#batchVendor').selectOption('瑞普基因');assert.ok(await $('#batchCopy').isHidden());
+    await page.route('**/register/api/register-state',r=>r.request().method()==='PUT'?r.abort():r.continue());
+    await $('#batchOk').click();await $('#batchError').filter({hasText:'订单文库 1 条已登记，原目录 1 条回执未确认'}).waitFor();
+    assert.ok(await $('#batchOk').isDisabled());await $('#batchNo').click();
+    await $(`tr[data-ref="${unknown}"] .g b`).filter({hasText:'70'}).waitFor();
+    assert.equal((await order(unknown)).plannedVendor,'云岚数据');
+    assert.equal((await get('register-state')).revision,2);assert.equal(await $('#tbody .sel').count(),0);
+    assert.deepEqual(errors,[]);
+    console.log('PASS',width,'混选复制、超量拦截、本批复制、余量送完、待选公司、分组断网核对');
+  }catch(e){await screenshot(page,'mixed-error');console.error(errors);throw e;}
+  finally{await page.close();app.closeAllConnections();app.close();}
+}
+try{
+  for(const width of [1366,375,320])await checkSelection(width);
+  for(const width of [1366,375])await check(width);
+}finally{await browser.close();}
