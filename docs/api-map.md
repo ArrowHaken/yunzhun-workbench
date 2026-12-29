@@ -63,7 +63,7 @@
 | 操作 | 方法与路径 | 版本和状态 |
 | --- | --- | --- |
 | 读写记录 | `GET`、`POST /lab/api/state` | 常规保存传 `state`、`baseState`，校验 `baseState.rev`。`edit_samples` 校验 `rev`，不能用普通保存代替审核。 |
-| 评级审核 | `GET /lab/api/me`、`POST /lab/api/review-desk` | 隔离工作台和独立页共用 `reviewDesk`，不另登录。只收 `{action:'grade_review',rev,sampleId,grade}`，逐份留痕，四项齐全才可审；旧记录缺项另列。真实服务的经办人须来自组织身份，不能沿用演示标识。 |
+| 评级审核 | `GET /lab/api/me`、`POST /lab/api/review-desk` | 隔离工作台和独立页共用 `reviewDesk`，不另登录。只收 `{action:'grade_review',rev,sampleId,grade}`，逐份留痕。四项齐全、已提交、初评需复核才进队列。旧记录缺项在原单补填，不能只凭待审标记或缓存等级审核。真实服务的经办人须来自组织身份，不能沿用演示标识。 |
 | 通知与归档 | `POST /lab/api/order-record` | 核对 `id`、`no`、`revision` 和动作；已读另核通知 ID 和 `noticeRevision`。开工日由首次正式收样提交产生，不能由已读或照片代替。 |
 | 销售标记已发报告 | `POST /sales/api/orders/:实验订单ID/report-sent` | 传 `{code}`。已发不等于已读；不要误用上一节的业务订单 ID。 |
 | 发布或更正计划 | `POST /sales/api/orders/:实验订单ID/load-plan` | 传 `{code, revision, samples:[{name, execCount}]}`。更正校验前版通知。按计划生成行并分配编号，不因内部重做多计费。 |

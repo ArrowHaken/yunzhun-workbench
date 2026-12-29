@@ -25,6 +25,7 @@ import { photoPreview } from '../demo/photos.mjs';
 import { countQueue } from '../demo/count-queue.mjs';
 import { labStaff,sellers as demoSales,demoCustomers } from '../demo/roles.mjs';
 import { addFinanceExamples } from '../demo/finance-examples.mjs';
+import { acceptanceOrders } from '../demo/acceptance-orders.mjs';
 import {previewClients,historyFields} from '../demo/history.mjs';
 import { directoryCustomer,handleDirectory } from '../demo/directory.mjs';
 import { libraryArchive } from '../demo/library-archive.mjs';
@@ -190,7 +191,7 @@ const labRows=[
   ['TEST-03','PO-1228-01','实验员甲','2026-12-29','已登记','已登记'],
   ['TEST-04','PO-1228-01','实验员乙','2026-12-30','待核对','待核对']
 ].map(([ref,no,owner,date,first,second])=>({ref,no,owner,date,first,second}));
-function labFixtures(store,interactive){
+function labFixtures(store,interactive,acceptance){
   const ORDERS=[...new Set(labRows.map(row=>row.no))].map(no=>{
     const desk=store.orders.find(row=>row.no===no);
     const id='lab-'+no;
@@ -200,6 +201,7 @@ function labFixtures(store,interactive){
     }
     return {id,no,actualStartedAt:desk?.actualStartedAt || ''};
   });
+  if(acceptance)return {ORDERS,rev:0,LOADPLAN:[]};
   const row=ORDERS[0],notice={targetId:row.id,orderNo:row.no,id:'demo-notice',revision:2,at:'2026-12-20T07:20:00Z'};
   const desk=store.orders.find(o=>o.no===row.no);
   if(interactive && desk)desk.planDelivery={...notice,delivered:true,deliveredAt:notice.at};
@@ -240,7 +242,9 @@ function page(res,source){
 }
 
 
-export function demo({monthly=false,accounts=false,lab=false,original=false,scenarios=original,persistence,initialRegister,initialLab,initialBooks,initialReports,initialPhotos,initialStore,checkpoint,liveUI=false,reportExamples=liveUI,financeExamples=true,readCount,archiveDir,reviewAccount,reviewDesk=true,mailDir}={}){
+export function demo({monthly=false,accounts=false,lab=false,original=false,scenarios=original,persistence,initialRegister,initialLab,initialBooks,initialReports,initialPhotos,initialStore,checkpoint,liveUI=false,reportExamples=liveUI,financeExamples=true,acceptance=false,readCount,archiveDir,reviewAccount,reviewDesk=true,mailDir}={}){
+  if(acceptance && (!original || !scenarios || initialLab || initialStore || initialBooks || initialRegister || initialPhotos || initialReports ||
+    checkpoint || persistence || mailDir || archiveDir))throw Error('验收订单只能用于全新的本机预览');
   if(original)lab=true;
   let chain=Promise.resolve();
   const serial=fn=>chain=chain.then(fn,fn);
@@ -252,12 +256,12 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
     if(!original || dataset!=='local-catalogue' || !Number.isSafeInteger(revision) || revision<0)throw Error('预览台账版本不匹配');
     memory.registers={[dataset]:{revision,data:cleanRegister(data),by,at,sentAt:structuredClone(sentAt)}};
   }
-  let labState=labFixtures(memory || {orders:[]},lab);
+  let labState=labFixtures(memory || {orders:[]},lab,acceptance);
   const catalogue=original && scenarios && JSON.parse(readFileSync(process.env.YZ_UI_ROOT+'/yunzhun-gridsheet/dist/yz-index-nums.js','utf8')
     .replace(/^window\.YZ_INDEX_NUMS\s*=\s*/,'').replace(/;\s*$/,''));
   const source=file=>liveUI?loadSource(file):pages.get(file);
   const consoleFile=name=>source('yunzhun-console/public/'+name);
-  if(original)labState=originalFixtures(labState,memory,labRows);
+  if(original)labState=originalFixtures(labState,memory,acceptance?[]:labRows);
   if(initialLab){
     if(scenarios && initialLab.previewScenarios===1)labState=seedLabScenarios(labState,catalogue);
     if(scenarios && initialLab.ORDERS.some(o=>o.legacyNo))labState=annualOrders(labState,memory);
@@ -299,13 +303,14 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
     labState={...draft,rev:initialLab.rev,updatedAt:initialLab.updatedAt};
     if(scenarios && Array.isArray(initialLab.LOADPLAN))labState.LOADPLAN=structuredClone(initialLab.LOADPLAN);
   }
-  if(original && scenarios)labState=seedLabScenarios(labState,catalogue);
+  if(original && scenarios)labState=seedLabScenarios(labState,catalogue,{deferNumbers:acceptance});
   if(original && scenarios)labState=syncLabOrders(labState,memory,labState.updatedAt);
   const clients=previewClients(memory);
   if(original && scenarios && !initialStore)previewCustomers(memory,labState,clients);
   const sellers=[sales,{...sales,id:'sales-demo-b',name:'销售乙'}].map((s,i)=>
     original && scenarios ? {...s,name:demoSales[i].name,customerIds:clients.filter(c=>c.owner===i).map(c=>c.id)} : s);
   if(original && scenarios && financeExamples && !initialStore)addFinanceExamples(memory,clients,sellers,projectRows);
+  if(acceptance)({lab:labState,photos:initialPhotos,reports:initialReports}=acceptanceOrders(memory,labState,clients,sellers));
   if(initialLab)syncOrderRecords(memory,labState);
   const labName=original && scenarios?labStaff[0]:'实验员甲';
   const reviewers=reviewSessions({ok:true,id:'lab-demo',name:labName},scenarios?reviewAccount:null,false,{
@@ -599,5 +604,5 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const lab=process.argv.includes('--lab') || process.argv.includes('--fixture-lab');
   const original=process.argv.includes('--original') || process.argv.includes('--lab');
   const liveUI=process.argv.includes('--live-ui');
-  const app=demo({monthly:!accounts,accounts,lab,original,liveUI});app.listen(Number(process.env.PORT || 8741),'127.0.0.1',()=>console.log('云准本机预览 http://127.0.0.1:'+app.address().port+(accounts?'/staff/#summary':'/console/#/lab-oa')));
+  const app=demo({monthly:!accounts,accounts,lab,original,liveUI,acceptance:process.argv.includes('--acceptance')});app.listen(Number(process.env.PORT || 8741),'127.0.0.1',()=>console.log('云准本机预览 http://127.0.0.1:'+app.address().port+(accounts?'/staff/#summary':'/console/#/lab-oa')));
 }

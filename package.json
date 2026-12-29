@@ -2,7 +2,7 @@
   "name": "yunzhun-workbench-checks",
   "private": true,
   "scripts": {
-    "start": "node tests/preview.mjs --lab --live-ui",
+    "start": "node tests/preview.mjs --lab --live-ui --acceptance",
     "preview": "node tests/preview.mjs",
     "smoke": "node tests/handoff-smoke.mjs",
     "test": "node --import ./tests/local-ui.mjs --test tests/*.test.mjs",

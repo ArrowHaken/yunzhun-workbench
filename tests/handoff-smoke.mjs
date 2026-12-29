@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { demo } from './preview.mjs';
 
-const server = demo({ original: true, monthly: true, liveUI: true }).listen(0, '127.0.0.1');
+const server = demo({ original: true, monthly: true, liveUI: true, acceptance: true }).listen(0, '127.0.0.1');
 try {
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;

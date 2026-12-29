@@ -48,7 +48,7 @@ function fill(record, key, defaults) {
   record[key] = {...defaults, ...record[key]};
 }
 
-export function seedLabScenarios(previous, catalogue) {
+export function seedLabScenarios(previous, catalogue, {deferNumbers=false}={}) {
   if (previous.previewScenarios === 1) return previous;
   const state = structuredClone(previous);
   state.D ??= {};
@@ -71,7 +71,9 @@ export function seedLabScenarios(previous, catalogue) {
       stype,species,site,ship,lab:first%3?'滨江实验室':'科创园实验室',kittype:kits[prefix],
       parts:[{name:'主库',amount:String(amount),unit:'G'}],sort:extra.sort || '无',remark};
     const completed = next === 'review' ? 1 : next === 'archived' ? 6 : next === 'done' ? 5 : steps.indexOf(next);
-    const through = trial || next === 'archived' ? 5 : next === 'done' ? 4 : completed;
+    const awaitingPlan=deferNumbers && completed<2;
+    if(awaitingPlan)state.ORDERS.find(o=>o.id===id).planRequired=true;
+    const through = (trial && !awaitingPlan) || next === 'archived' ? 5 : next === 'done' ? 4 : completed;
     fill(batch, 'recv', {arrive:day(0),arrtime:['09:30','09:05','09:18','08:45'][first%4],
       op:owner,chk:peer,ok:'合格',...(completed?{ship}:{})});
     if (through >= 1) fill(batch, 'dissoc', {op:owner, chk:peer, opdate:day(1)});
@@ -86,10 +88,10 @@ export function seedLabScenarios(previous, catalogue) {
       if (sample && sample.oid !== id || lib && (lib.sid !== sid || lib.no !== key)) throw Error('模拟关联冲突：' + ref);
       if (!sample) state.SAMPLES.push(sample = {id:sid, oid:id, st:{}});
       Object.assign(sample,{name,type:stype,species});
-      if (!lib) state.LIBRARIES.push(lib = {id:lid, sid, no:ref, st:{}});
-      else lib.no=ref;
-      const data = state.D[sid] ??= {}, sheet = state.LD[lid] ??= {};
-      const edited = hasDraft || Object.keys(sample.st).length || Object.keys(lib.st).length ||
+      if (!lib && !awaitingPlan) state.LIBRARIES.push(lib = {id:lid, sid, no:ref, st:{}});
+      else if(lib) lib.no=ref;
+      const data = state.D[sid] ??= {}, sheet = lib ? (state.LD[lid] ??= {}) : {};
+      const edited = hasDraft || Object.keys(sample.st).length || Object.keys(lib?.st || {}).length ||
         [...Object.values(data), ...Object.values(sheet)].some(v => Object.keys(v).length);
       fill(data, 'recv', {sname:sample.name,store:'',store__b:'',store__c:''});
       if (through >= 1) fill(data, 'dissoc', {dnote:next==='review'?'待复核后通知销售':'交接单 '+no.slice(3),
@@ -144,13 +146,13 @@ export function scenarioRows(state) {
 export function reviewScenario(state, input, viewer) {
   const sample = state.SAMPLES.find(s => s.id === input.sampleId);
   if (input.rev !== state.rev || !mayReview(state,sample,viewer) || !['A','B','C','D'].includes(input.grade)) return null;
-  if (!gradeInputs.complete(state.D[sample.id]?.dissoc))return null;
+  const result=gradeInputs.pendingReview(sample.st.dissoc,state.D[sample.id]?.dissoc,state.ORD[sample.oid]?.order,labRules().grade);
+  if(!result)return null;
   const next = structuredClone(state), at = new Date().toISOString();
   const record = next.SAMPLES.find(s => s.id === sample.id).st.dissoc;
   next.OID = sample.oid;
   record.state = '已提交';
-  const aiGrade=labRules().grade.calc(gradeInputs(state.D[sample.id].dissoc),state.ORD[sample.oid]?.order || {}).g;
-  record.review = {state:'passed', by:viewer.name, byId:viewer.id, at, grade:input.grade, aiGrade};
+  record.review = {state:'passed', by:viewer.name, byId:viewer.id, at, grade:input.grade, aiGrade:result.g};
   next.editor=viewer.name;
   next.D[sample.id].dissoc.grade = input.grade;
   next.rev++;

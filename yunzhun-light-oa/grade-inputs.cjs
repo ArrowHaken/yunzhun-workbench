@@ -19,5 +19,13 @@ function gradeInputs(data={}) {
   return result;
 }
 gradeInputs.complete=data=>Object.values(gradeInputs(data)).every(Number.isFinite);
+// A legacy pending flag or a cached grade alone is not a reviewable submission.
+gradeInputs.pendingReview=(stage,data,order,rules)=>{
+  if(stage?.state!=='待审核' || (stage.review?.state && stage.review.state!=='pending') || !data)return null;
+  const values=gradeInputs(data);
+  if(!Object.values(values).every(Number.isFinite))return null;
+  const result=rules.calc(values,order || {});
+  return result.g && rules.needsReview(result) ? result : null;
+};
 if(typeof module!=='undefined' && module.exports)module.exports=gradeInputs;
 else window.gradeInputs=gradeInputs;
