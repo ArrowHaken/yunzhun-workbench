@@ -41,3 +41,5 @@ sheet-rollback.json
 *.heic
 *.docx
 !docs/database-handoff.docx
+!yunzhun-staff-desk/forms/confirmation.docx
+!yunzhun-staff-desk/forms/intake.docx

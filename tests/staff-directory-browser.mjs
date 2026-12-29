@@ -5,13 +5,14 @@ import {demo,monthlyFixtures} from './preview.mjs';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const directoryOnly=process.argv.includes('--directory-only');
+const taxA='91000000000000001A',taxB='91000000000000002B',taxC='91000000000000003C';
 const browser=await chromium.launch(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'});
 try{
   for(const width of [1366,375]){
     const mobile=width<860;
     let store=monthlyFixtures();
     store.seals={companySeal:'保留原公章'};
-    store.customers.push({id:'C04',name:'陈老师',code:'OTHER001',company:'示例单位一',phones:['13511112222']},
+    store.customers.push({id:'C04',name:'陈老师',code:'OTHER001',company:'示例单位一',taxNo:taxA,phones:['13511112222']},
       {id:'T1',name:'待审客户',code:'TEMP0001',company:'现场单位',pending:true,createdBy:'销售甲',pendingAt:'2026-12-05'});
     const original=structuredClone(store);
     const server=demo({monthly:true,persistence:{readStore:()=>store,writeStore:s=>{store=s;},serial:fn=>fn()}}).listen(0,'127.0.0.1');
@@ -27,7 +28,7 @@ try{
     await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.copied=value;}}}));
     async function shot(name){
       if(process.env.SHOTS)await page.screenshot({path:`${process.env.SHOTS}/${name}-${width}.png`,animations:'disabled'});
-      const bad=await page.evaluate(()=>['html','#view','.dir-main','.dir-rail','.dir-tools','.dir-inline','.dir-fields','.dir-section','.cm-bar','.modal-b'].flatMap(s=>
+      const bad=await page.evaluate(()=>['html','#view','#dirNotice','.dir-notice-head','.dir-main','.dir-rail','.dir-tools','.dir-inline','.dir-fields','.dir-section','.cm-bar','.modal-b'].flatMap(s=>
         [...document.querySelectorAll(s)].filter(e=>e.clientWidth && e.scrollWidth>e.clientWidth+1).map(e=>[s,e.scrollWidth,e.clientWidth])));
       assert.deepEqual(bad,[],name+' 横向溢出');assert.deepEqual(errors,[]);
     }
@@ -48,6 +49,9 @@ try{
     try{
       await page.goto(base+'#seals');await el('[data-view="project"].on').waitFor();
       assert.equal(new URL(page.url()).hash,'#project');assert.equal(await el('[data-view="seals"]').count(),0);
+      await el('[data-pending-customer="T1"]').waitFor();assert.equal(await el('#cuPendingBadge').innerText(),'1');
+      assert.match(await el('#dirNotice').innerText(),/临时客户待补档[\s\S]*待审客户 · 现场单位 · 销售甲[\s\S]*去补档/);
+      await shot('pending-notice');
       await el('[data-view="customers"]').click();await el('#cuQ').waitFor();
       assert.equal(await el('.dir-rail [data-unit]').count(),4);assert.equal(await el('.dir-layout table').count(),0);
       await shot('directory');
@@ -62,11 +66,20 @@ try{
       await el('.dir-main [data-person="C01"]').click();await el('.dir-person').waitFor();
       assert.equal(await el('.dir-main [data-person]').count(),2);
       assert.doesNotMatch(await el('.dir-person').innerText(),/示例单位一|第一组/);
+      assert.doesNotMatch(await el('.dir-person').innerText(),/税号|识别号/);
+      assert.doesNotMatch((await el('.dir-row').allInnerTexts()).join(' '),/税号|910000/);
       assert.equal(await el('.dir-main [data-order]').count(),0);
       assert.doesNotMatch(await el('.dir-main').innerText(),/往来订单|\d+ 单/);
       await el('[data-copy="DEMO01"]').click();assert.equal(await page.evaluate(()=>window.copied),'DEMO01');
       assert.equal(new URL(await el('.dir-main a').getAttribute('href')).searchParams.get('code'),'DEMO01');
       await el('[data-person="C01"]').click();assert.equal(await el('.dir-person').count(),0);
+      await startInline('[data-editcu="C01"]','#cuName');
+      assert.equal(await el('#cuTaxNo,#cuTaxReview').count(),0);assert.doesNotMatch(await el('#dirEditor').innerText(),/税号/);
+      await el('#mCancel').click();assert.deepEqual(store.customers,original.customers);
+      await el('#cuQ').fill(taxA);await el('.dir-item').filter({hasText:'示例单位一'}).waitFor();
+      await page.waitForFunction(()=>document.querySelectorAll('.dir-item').length===1);
+      assert.ok(await el('[data-person="C01"]').isVisible());
+      assert.ok(await el('[data-person="C04"]').isVisible());await el('#cuQ').fill('');
       await el('#dirStatus').selectOption('ungrouped');
       assert.equal(await el('[data-person="C01"]').count(),0);assert.ok(await el('[data-person="C04"]').isVisible());
       await el('#dirStatus').selectOption('');
@@ -77,11 +90,19 @@ try{
       await el('.directory-tabs a[href="#customers/partners"]').click();assert.equal(await el('#partnerSearch').inputValue(),'乙');
       await el('.directory-tabs a[href="#customers"]').click();await el('#cuQ').fill('');
       await el('#dirStatus').selectOption('pending');await startInline('[data-reviewcu="T1"]','#rvName');
+      await el('#rvCo').fill('示例单位一');assert.equal(await el('#rvTaxNo').count(),0);
+      await el('#rvCo').fill('尚未建档单位');assert.doesNotMatch(await el('#dirEditor').innerText(),/税号/);
       await el('#rvCo').fill('示例单位一');await el('#rvGroup').selectOption('demo-group-C01');await saveInline('#mOk');
       await el('.dir-team [data-person="T1"]').waitFor();assert.equal(store.customers.find(c=>c.id==='T1').pending,false);
-      await el('#bNewCo2').click();await el('#cName').fill('新合作单位');await el('#cTax').fill('TAX2026');
+      assert.equal(store.customers.find(c=>c.id==='T1').companyId,'C01');
+      assert.equal(store.customers.find(c=>c.id==='T1').taxNo,undefined);
+      assert.ok(await el('#dirNotice').isHidden() && await el('#cuPendingBadge').isHidden());
+      await el('#bNewCo2').click();await el('#cName').fill('新合作单位');await el('#cTax').fill('123');
+      await el('#mSave').click();await el('#dirError').filter({hasText:'单位税号'}).waitFor();
+      await el('#cType').selectOption('个人');assert.equal(await el('#cTax:visible,#cCode:visible,#cBill:visible').count(),0);
+      await el('#cType').selectOption('普通企业');await el('#cTax').fill(taxB);
       await el('#cAddr').fill('送样地址甲');await el('#phones input').fill('13900001234');await saveInline('#mSave');await selected('新合作单位');
-      await el('.dir-main summary').click();assert.match(await el('.dir-profile').innerText(),/13900001234[\s\S]*TAX2026[\s\S]*送样地址甲/);
+      await el('.dir-main summary').click();assert.match(await el('.dir-profile').innerText(),new RegExp(`13900001234[\\s\\S]*${taxB}[\\s\\S]*送样地址甲`));
       await startInline('[data-addg]','#gName');await el('#gName').fill('样本组');await el('#gLead').fill('负责人甲');
       assert.doesNotMatch(await el('#dirEditor').innerText(),/新合作单位|所属单位/);
       await shot('group-form');await saveInline('#gSave');await selected('新合作单位');
@@ -90,12 +111,14 @@ try{
       const groupAdd='.dir-team [data-addcu2]',directAdd='.dir-heading [data-addcu2]';
       await startInline(groupAdd,'#cuName');assert.equal(await el('#cuCo').inputValue(),'新合作单位');
       assert.equal(await el('#cuGroup').inputValue(),group.id);assert.equal(await el('#cuGroup option').count(),2);
-      assert.equal(await el('#cuCompanyField:visible,#cuGroupField:visible,#cuUnit:visible').count(),0);
-      assert.doesNotMatch(await el('#dirEditor').innerText(),/所属单位|组别|样本组|新合作单位/);
+      assert.equal(await el('#cuGroupField:visible,#cuUnit:visible').count(),0);
+      assert.ok(await el('#cuCo').isVisible());assert.equal(await el('#cuCo').isEditable(),false);
+      assert.equal(await el('#cuTaxNo').count(),0);
       await el('#cuName').fill('新增老师');await el('#cuPhone').fill('123');await el('#mSave').click();
       await el('#dirError').filter({hasText:'联系电话'}).waitFor();assert.equal(await el('#cuName').inputValue(),'新增老师');
       await el('#cuPhone').fill('13900001111');await el('#cuNote').fill('组内备注');await shot('customer-form');await saveInline('#mSave');
       const member=store.customers.find(c=>c.name==='新增老师');
+      assert.equal(member.taxNo,undefined);
       assert.equal(member.groupId,group.id);assert.equal(member.companyId,unitId);assert.equal(member.note,'组内备注');
       assert.equal(await el('.dir-team [data-person]').innerText().then(t=>t.includes('新增老师')),true);
       assert.equal(await el('.dir-person').count(),0);await selected('新合作单位');
@@ -114,16 +137,31 @@ try{
       await el('.dir-main > .dir-row [data-person]').filter({hasText:'直属客户'}).waitFor();
       assert.equal(await el('.dir-person').count(),0);assert.equal(await el('.dir-team [data-person]').count(),1);
       await startInline('.dir-team [data-editcu]','#cuName');await el('#cuGroup').selectOption('');await el('#cuNote').fill('直达客户');
+      assert.equal(await el('#cuTaxNo,#cuTaxChecked').count(),0);
       await shot('edit-customer');await saveInline('#mSave');assert.equal(await el('.dir-team [data-person]').count(),0);
+      assert.equal(store.customers.find(c=>c.id===member.id).taxNo,undefined);
+      assert.equal(store.customers.find(c=>c.id===direct.id).taxNo,undefined);
+      assert.equal(store.companies.find(c=>c.id===unitId).tax,taxB);
       await el('.dir-main > .dir-row [data-person]').filter({hasText:'新增老师'}).click();
       await el('.dir-person .dir-profile').filter({hasText:'直达客户'}).waitFor();
+      assert.doesNotMatch(await el('.dir-person').innerText(),/税号|910000/);
+      await startInline('[data-editco]','#cName');assert.equal(await el('#cTax').inputValue(),taxB);
+      await el('#cTax').fill('９１００００００００００００００３ｃ');await shot('unit-tax');await saveInline('#mSave');
+      await selected('新合作单位');assert.equal(store.companies.find(c=>c.id===unitId).tax,taxC);
+      const billing=(await (await page.request.get(base+'api/settlement')).json()).customers;
+      assert.deepEqual(billing.filter(c=>c.companyId===unitId).map(c=>c.taxNo),[taxC,taxC]);
+      assert.equal(store.customers.filter(c=>c.companyId===unitId && c.taxNo).length,0);
       await startInline('[data-editg]','#gName');await el('#gName').fill('新组名');await saveInline('#gSave');
       await el('.dir-team h4').filter({hasText:'新组名'}).waitFor();
       await el('#bNewCu').click();await el('#cuPersonal').click();assert.equal(await el('#cuGroup').isVisible(),false);
+      assert.ok(await el('#cuTaxNo').isHidden());
       await el('#cuName').fill('个人客户甲');await saveInline('#mSave');await selected('个人客户甲');
+      const person=store.customers.find(c=>c.name==='个人客户甲');assert.equal(person.company,'');assert.equal(person.taxNo,undefined);
       assert.equal(store.companies.find(c=>c.name==='个人客户甲').kind,'personal');assert.equal(await el('[data-addg]').count(),0);
       await el('[data-kind="personal"]').click();assert.equal(await el('.dir-item').count(),1);await el('.dir-item').click();
       await el('.dir-person [data-copy]').first().waitFor();assert.equal(await el('.dir-team,[data-addcu2]').count(),0);
+      await startInline('[data-editco]','#cName');assert.doesNotMatch(await el('#dirEditor').innerText(),/税号|信用代码|开票名称/);
+      assert.equal(await el('#cTax:visible,#cCode:visible,#cBill:visible').count(),0);await el('#mCancel').click();
       await shot('personal');assert.deepEqual(store.seals,original.seals);assert.deepEqual(store.orders,original.orders);
       assert.deepEqual(store.commissionReviews,original.commissionReviews);assert.deepEqual(store.commissionLocks,original.commissionLocks);
 
@@ -172,8 +210,8 @@ try{
         assert.equal(await el('[data-cm-pay]').count(),0);assert.deepEqual(errors,[]);
       }
 
-      store.customers.push({id:'CA',name:'甲老师',company:'同名单位',companyId:'UA',groupName:'甲组'},
-        {id:'CB',name:'乙老师',company:'同名单位',companyId:'UB',groupName:'乙组'},
+      store.customers.push({id:'CA',name:'甲老师',company:'同名单位',companyId:'UA',groupName:'甲组',taxNo:taxA},
+        {id:'CB',name:'乙老师',company:'同名单位',companyId:'UB',groupName:'乙组',taxNo:taxB},
         {id:'CO',name:'未指定老师',company:'同名单位'});
       await page.goto(base+'?duplicate#customers');await el('#dirStatus').selectOption('orphan');
       await selected('未归单位');assert.equal(await el('[data-person="CO"]').count(),1);
@@ -181,6 +219,7 @@ try{
       await el('.dir-rail [data-unit="UB"]').click();await selected('同名单位');
       assert.equal(await el('.dir-team h4').innerText(),'乙组');
       await startInline(groupAdd,'#cuName');assert.equal(await el('#cuGroup option').count(),2);
+      assert.equal(await el('#cuTaxNo').count(),0);
       assert.equal(await el('#cuGroup option').last().innerText(),'乙组');await el('#cuName').fill('同名归属验证');await saveInline('#mSave');
       const added=store.customers.at(-1);assert.equal(added.companyId,'UB');assert.equal(added.groupId,'demo-group-CB');
       await startInline('[data-addg]','#gName');await el('#gName').fill('乙单位新组');await saveInline('#gSave');
@@ -195,6 +234,64 @@ try{
       await startInline('[data-addg]','#gName');await el('#gName').fill('无权新增');await el('#gSave').click();
       await el('#dirError').filter({hasText:'没有档案写入权限'}).waitFor();assert.equal(await el('#gName').inputValue(),'无权新增');
       assert.ok(!store.groups.some(g=>g.name==='无权新增'));await el('#mCancel').click();
+
+      const addPending=async (company,phone)=>{
+        const r=await page.request.post(new URL('/sales/api/ct/customer',base).href,{data:{name:'同名老师',company,phones:[phone],pending:true}});
+        assert.ok(r.ok());return (await r.json()).customer;
+      };
+      const notify=async()=>{
+        const response=page.waitForResponse(r=>r.url()===base+'api/ct/pending-customers');
+        await page.evaluate(()=>window.postMessage({type:'yunzhun-resume'},location.origin));
+        assert.ok((await response).ok());
+      };
+      const notice=c=>el(`[data-pending-customer="${c.id}"]`),review=c=>el(`#dirEditor[data-review-id="${c.id}"]`);
+      await el('#cuQ').fill('只看旧档');await el('.directory-tabs a[href="#customers/partners"]').click();
+      await el('#partnerSearch').waitFor();
+      const first=await addPending('','13800000001'),second=await addPending('','13800000002'),newUnit='补建单位';
+      assert.notEqual(first.id,second.id);
+      await notify();await el('#dirMore').click();assert.equal(await el('#cuPendingBadge').innerText(),'2');
+      assert.match(await notice(first).innerText(),/单位待补 · 尾号 0001/);
+      assert.match(await notice(second).innerText(),/单位待补 · 尾号 0002/);
+      assert.doesNotMatch(await el('#dirNotice').innerText(),/1380000/);
+      await shot('pending-list');await notice(second).click();await review(second).waitFor();
+      assert.equal(await el('#cuQ').inputValue(),'');assert.equal(await el('#rvName').inputValue(),second.name);
+      assert.equal(await el('#rvPhone').inputValue(),second.phones[0]);assert.equal(await el('#rvCo').inputValue(),'');
+      await el('#mOk').click();await el('#dirError').filter({hasText:'请选择单位'}).waitFor();
+      await el('#rvCo').fill(newUnit);await el('#rvCo').press('Tab');
+      assert.equal(await el('#rvUnitNote').innerText(),'保存时新建单位');assert.equal(await el('#mOk').innerText(),'保存并转正');
+      assert.equal(await el('#rvTaxNo').count(),0);assert.ok(store.customers.find(c=>c.id===second.id).pending);
+      await el('#rvName').fill('已核实姓名');await el('#rvPhone').fill('123');await el('#mOk').click();
+      await el('#dirError').filter({hasText:'联系电话'}).waitFor();assert.ok(!store.companies.some(co=>co.name===newUnit));
+      assert.equal(await el('#cuPendingBadge').innerText(),'2');await el('#rvPhone').fill('13800000003');
+      await notify();await notice(first).click();await el('#dirError').filter({hasText:'先保存或取消'}).waitFor();
+      assert.equal(await el('#rvName').inputValue(),'已核实姓名');await shot('pending-editor');await saveInline('#mOk');
+      await selected(newUnit);const saved=store.customers.find(c=>c.id===second.id);
+      assert.equal(saved.taxNo,undefined);
+      assert.deepEqual([saved.pending,saved.code,saved.name,saved.phones,saved.createdById],[false,second.code,'已核实姓名',['13800000003'],second.createdById]);
+      assert.deepEqual(store.companies.filter(co=>co.name===newUnit).map(co=>co.id),[saved.companyId]);
+      assert.equal(await notice(second).count(),0);assert.equal(await el('#cuPendingBadge').innerText(),'1');
+      await el('#cuPendingBadge').click();await review(first).waitFor();await el('#mCancel').click();
+      await notice(first).click();await review(first).waitFor();assert.equal(await el('#rvPhone').inputValue(),first.phones[0]);
+      await el('#rvCo').fill('同名单位');await el('#rvCo').press('Tab');assert.equal(await el('#rvUnitNote').innerText(),'有同名单位，请选择');
+      assert.equal(await el('#rvTaxNo').count(),0);
+      await el('#mOk').click();await el('#dirError').filter({hasText:'同名单位'}).waitFor();
+      await el('#rvCo').fill('同名');await el('#combop .ci[data-i]').filter({hasText:taxB}).click();
+      assert.equal(await el('#rvTaxNo').count(),0);
+      assert.equal(await el('#rvUnitNote').innerText(),'已匹配单位');await el('#rvGroup').selectOption('demo-group-CB');
+      await saveInline('#mOk');await el(`.dir-team [data-person="${first.id}"]`).waitFor();
+      const existing=store.customers.find(c=>c.id===first.id);
+      assert.deepEqual([existing.pending,existing.code,existing.companyId,existing.groupName],[false,first.code,'UB','乙组']);
+      assert.ok(await el('#dirNotice').isHidden() && await el('#cuPendingBadge').isHidden());
+      const personal=await addPending('','13800000005');await notify();await notice(personal).click();await review(personal).waitFor();
+      await el('#cuPersonal').click();assert.ok(await el('#cuCompanyField').isHidden());await saveInline('#mOk');
+      await selected(personal.name);const converted=store.customers.find(c=>c.id===personal.id);
+      assert.equal(converted.company,'');assert.equal(converted.taxNo,undefined);
+      assert.equal(converted.code,personal.code);assert.equal(store.companies.find(co=>co.id===converted.companyId).kind,'personal');
+      assert.ok(await el('#dirNotice').isHidden());
+      const stale=await addPending('其他单位','13800000004');await notify();await notice(stale).waitFor();
+      const done=await page.request.post(base+'api/ct/customer-review',{data:{id:stale.id,company:'示例单位一'}});
+      assert.ok(done.ok());await notice(stale).click();await el('#toast').filter({hasText:'已处理'}).waitFor();
+      assert.ok(await el('#dirNotice').isHidden());assert.equal(await el('#dirEditor').count(),0);
       let writes=0;
       await page.route('**/api/companies',async route=>{
         if(route.request().method()!=='GET')writes++;
@@ -203,7 +300,7 @@ try{
       await page.goto(base+'?legacy#customers');await el('#bNewCo2').click();await el('#cName').fill('旧预览不写入');
       await el('#mSave').click();await el('#dirError').filter({hasText:'尚未接入档案写入'}).waitFor();
       assert.equal(writes,0);assert.deepEqual(errors,[]);
-      console.log(`PASS ${width} 档案行内增改、归属与冲突、临时审核、个人与合作方、权限`+(directoryOnly?'':'、未入库排除、恢复、审核、锁账、发放归档与导出'));
+      console.log(`PASS ${width} 档案行内增改、归属与冲突、待补档通知直达、原档转正、个人与合作方、权限`+(directoryOnly?'':'、未入库排除、恢复、审核、锁账、发放归档与导出'));
     }catch(e){
       console.error(width,errors,(await el('body').innerText()).slice(-720));throw e;
     }finally{await page.close();server.close();}

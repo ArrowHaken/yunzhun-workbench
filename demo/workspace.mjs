@@ -65,8 +65,8 @@ export function createWorkspace({dir,readBody,serial,json,readStore,writeStore,r
     console.log('隔离样例编号核对',cleaned.stats);
   }
   const labUser={ok:true,id:'lab-demo',name:labStaff[0]};
-  const reviewers=reviewSessions(labUser,{id:process.env.YZ_DEMO_REVIEW_ID,name:process.env.YZ_DEMO_REVIEW_NAME,
-    password:process.env.YZ_DEMO_REVIEW_PASSWORD},true);
+  // Both isolated demo mounts use the same review desk, without a second sign-in.
+  const reviewers=reviewSessions(labUser,null,true,{previewDesk:true});
   const storage={
     add(name,bytes){fs.writeFileSync(join(dir,name),bytes,{mode:0o600,flag:'wx',flush:true});},
     remove(name){fs.rmSync(join(dir,name),{force:true});}
@@ -124,7 +124,7 @@ export function createWorkspace({dir,readBody,serial,json,readStore,writeStore,r
   let inbox;
   // The demo may extract an explicitly selected PDF without ever opening a mailbox.
   const allowPdf=enableMailInbox===true || process.env.YZ_DEMO_QC_PDF==='1';
-  const archive=libraryArchive({dir:join(dir,'library-archive'),allowPdf,readBody,json,getLab:()=>lab,getSubmissions:()=>submissions,
+  const archive=libraryArchive({dir:join(dir,'library-archive'),allowPdf,readBody,json,getLab:()=>lab,commitLab:commit,getSubmissions:()=>submissions,
     inboxStatus:()=>inbox?.status() ?? null});
   // Only a dedicated host may opt into its own spool. Public demos never read a configured mailbox.
   if(enableMailInbox===true)inbox=mailInbox({dir:join(dir,'mail-inbox'),serial,ingest(body,bytes){
@@ -190,20 +190,23 @@ export function createWorkspace({dir,readBody,serial,json,readStore,writeStore,r
       return workbookApi(next,readBody,{get:()=>lab,commit:s=>{nextLab=s;}})(req,res,path,body=>{save();ok(body);},json,()=>{save();res.writeHead(204).end();});
     }
     if(path.startsWith('/lab/api/photo') && await photos.handle(req,res,path,lab,saveLab))return;
-    if(get && path==='/lab/api/me')return ok(reviewers.profile(req));
-    if(path==='/lab/api/review-session')return reviewers.handle(req,res,readBody,json);
-    if(path==='/lab/api/state'){
+    if(get && path==='/lab/api/me')return ok(reviewers.profile(req,true));
+    const desk=path==='/lab/api/review-desk';
+    if(desk && get)return ok(reviewers.profile(req,true));
+    if(desk && !reviewers.desk)return fail(403,'未开放独立评审');
+    if(path==='/lab/api/state' || desk){
       if(get)return ok({state:lab,rev:lab.rev,editor:lab.editor,updatedAt:lab.updatedAt,me:{id:reviewers.current(req).id}});
       if(method!=='POST')return fail(405,'仅支持提交');
       const body=JSON.parse(await readBody(req,2000000));
-      const viewer=reviewers.current(req);
+      if(desk && body.action!=='grade_review')return fail(403,'仅限确认评级');
+      const viewer=desk?reviewers.desk:reviewers.current(req);
       if(body.action==='edit_samples'){
         const result=editSamples(lab,body,viewer,reports.snapshot());
         if(result.error)return fail(409,result.error);
         saveLab(result.state);return ok({state:lab,rev:lab.rev});
       }
       const review=body.action==='grade_review';
-      if(review && !viewer.canReviewGrades)return fail(403,'请登录审核账号');
+      if(review && !desk)return fail(403,'请进入评级审核');
       if((review ? body.rev : body.baseState?.rev)!==lab.rev)return fail(409,'version_conflict');
       if(review && !mayReview(lab,lab.SAMPLES.find(s=>s.id===body.sampleId),viewer))return fail(403,'当前账号不能审核这份样本');
       const next=review?reviewScenario(lab,body,viewer):previewDraft(lab,body,{viewer});

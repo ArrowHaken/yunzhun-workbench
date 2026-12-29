@@ -10,7 +10,7 @@ const read=s=>book(s,source(s));
 const post=(s,action,body,viewer=staff)=>record(s,source,action,{revision:s.financeRevision || 0,
   requestId:'request-'+(s.financeRevision || 0),at:'2026-12-15',customerId:'a',...body},viewer,new Date('2026-12-24'));
 const move={projectId:'p',targetGroupId:'g',reason:'改用课题经费'};
-const invoice={invNo:'FP-1',title:'甲单位',invoiceItem:'技术服务',issuerType:'self',issuer:'云准',amount:100};
+const invoice={invNo:'FP-1',title:'甲单位',taxCategory:'研发和技术服务',invoiceItem:'技术服务',issuerType:'self',issuer:'云准',amount:100};
 function example(){
   const customer={name:'甲老师',companyId:'u',company:'甲单位',groupId:'g'};
   return {customers:[{...customer,id:'a'},{...customer,id:'b',name:'乙老师'}],
@@ -34,6 +34,7 @@ test('混合签单按签认分项分摊减款至分；订单、回款和提成�
   assert.equal(items[2].unit,'G');assert.equal(p.execQty,null);
   assert.deepEqual([b.companies[0].count,b.totals.actualIncome,b.totals.paid,b.commissions.items.length],[1,999.95,300,1]);
   assert.deepEqual([b.commissions.items[0].estimate,b.commissions.items[0].rate],[10.5,3.5]);
+  assert.equal(b.groups[0].serviceType,'基础分析、建库、加测');
   assert.deepEqual(s.orders,original);
 });
 
@@ -57,11 +58,32 @@ test('分项合计异常不虚增项目，保留签认原额并单列待核',()=
   assert.equal(b.totals.actualIncome,1000);assert.match(b.review[0].reason,/签认服务明细/);
 });
 
-test('开票必选有效合同；老票保留，分次开票按剩余额度校验，失败不写半笔',()=>{
+test('随项目票新增购方只建单位：查重、权限、重试与客户分配相互独立',()=>{
+  const s=example(),clerk={...staff,role:'staff'};
+  s.financePartners=[{id:'other',name:'合作单位',taxNo:'A000000000000001'}];
+  const body={...invoice,invoiceItem:undefined,title:'另行支付单位',titleTaxId:'x000000000000123',createBuyer:true,requestId:'new-buyer',revision:0};
+  const before=structuredClone(s);
+  for(const change of [{title:'甲单位'},{title:'合作 单位'},{titleTaxId:'a000000000000001'},{titleTaxId:''},{titleTaxId:'123'}]){
+    assert.throws(()=>post(s,'invoice',{...body,...change},clerk),/税号|已建档/);assert.deepEqual(s,before);
+  }
+  assert.throws(()=>post(s,'invoice',body,{...staff,role:'sales'}),/内勤/);
+  assert.throws(()=>post(s,'invoice',{...body,autoInvoiceContract:true},clerk),/内勤/);
+  const first=post(s,'invoice',body,clerk);assert.equal(post(s,'invoice',body,clerk).id,first.id);
+  assert.equal(s.companies.length,1);assert.equal(s.directoryRevision,1);assert.equal(s.financeRevision,1);
+  assert.deepEqual([s.companies[0].name,s.companies[0].tax],[body.title,'X000000000000123']);
+  assert.deepEqual(s.customers,before.customers);assert.deepEqual(s.orders,before.orders);
+  assert.equal(s.invoiceDocs[0].customerId,'a');assert.equal(read(s).clients.find(c=>c.customerId==='a').issued,100);
+  assert.ok(!('invoiceItem' in s.invoiceDocs[0]) && !('evidence' in s.invoiceDocs[0]));
+  const saved=structuredClone(s);
+  assert.throws(()=>post(s,'invoice',{...body,invNo:'FP-2',requestId:'dup-buyer',revision:1},clerk),/已建档/);
+  assert.deepEqual(s,saved);
+});
+
+test('旧版显式关联合同仍校验合同及剩余额度；老票保留，失败不写半笔',()=>{
   const s=example();s.invoiceDocs=[{id:'old',customerId:'a',amount:20,invNo:'OLD',at:'2026-12-10'}];
   s.invoiceContracts=[{id:'other',customerId:'b',title:'甲单位'},{id:'bad',customerId:'a',title:'甲单位',voided:true}];
   const original=structuredClone(s);
-  for(const option of [{},{invoiceContractId:'missing'},{invoiceContractId:'bad'},{invoiceContractId:'other'},
+  for(const option of [{invoiceContractId:'missing'},{invoiceContractId:'bad'},{invoiceContractId:'other'},
     {invoiceContractId:'bad',autoInvoiceContract:true},{autoInvoiceContract:true,invoiceContractTotal:99.99}]){
     assert.throws(()=>post(s,'invoice',{...invoice,...option}),/合同/);assert.deepEqual(s,original);
   }
@@ -77,6 +99,17 @@ test('开票必选有效合同；老票保留，分次开票按剩余额度校�
   assert.throws(()=>post(s,'invoice',{...second,invNo:'FP-3'}),/余额/);
   assert.deepEqual(s.invoiceDocs[0],original.invoiceDocs[0]);assert.equal(s.invoiceContracts.length,3);
   assert.equal(read(s).totals.issued,120.01);assert.equal(s.financeRevision,2);
+});
+
+test('旧版没有类别的原请求可以重放，不能用新请求漏填或补改原票',()=>{
+  const s=example(),request={...invoice,autoInvoiceContract:true,requestId:'old-bill',revision:0};
+  const {id}=post(s,'invoice',request);
+  delete s.financeJournal[0].command.taxCategory;delete s.invoiceDocs[0].taxCategory;
+  const original=structuredClone(s);
+  assert.deepEqual(post(s,'invoice',{...request,taxCategory:undefined}),{id,replayed:true});
+  assert.throws(()=>post(s,'invoice',request),/请求编号/);
+  assert.throws(()=>post(s,'invoice',{...request,requestId:'new-bill',taxCategory:undefined,revision:1}),/税则号类别/);
+  assert.deepEqual(s,original);
 });
 
 test('改挂只允许本单位有效组，原件不改，可改回；跨单位、临时客户、预留和明确关联票款均拒绝',()=>{
@@ -113,6 +146,6 @@ test('报销组独立收款和开票，保留原销售、下单人及导出凭�
   const excel=createRequire(import.meta.url)('exceljs'),wb=new excel.Workbook();
   await wb.xlsx.load(await workbook(b,excel));
   const line=name=>wb.getWorksheet(name).getRow(2).values.join(' ');
-  assert.match(line('项目表'),/甲老师.*一组.*普通测序/);assert.match(line('改挂与减款历史'),/财务甲.*改用课题经费/);
+  assert.match(line('项目表'),/甲老师.*一组.*测序服务/);assert.match(line('改挂与减款历史'),/财务甲.*改用课题经费/);
   assert.match(wb.getWorksheet('票款流水').getSheetValues().flat().join(' '),/KP-20261215/);
 });

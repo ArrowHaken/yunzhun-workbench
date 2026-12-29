@@ -7,6 +7,7 @@ import {linkedReports,linkMail,mailView} from './mail-records.mjs';
 import {parseMail,parsePdf,pdfReport} from './mail-inbox.mjs';
 
 const MiB=1024*1024;
+const ledgerCompanies=['诺禾','瑞普基因','海普洛斯 · 华大'];
 const types=new Map(Object.entries({
   png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',pdf:'application/pdf',
   csv:'text/csv',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -94,8 +95,11 @@ function indexOf(lab,archive){
     const unit=projection.orderM && !projection.orderG?'M':'G';
     const planned=amount(projection['order'+unit]);
     const total=unitConflict || planned===null?null:planned/1000;
+    const plannedVendor=String(seq?.seqco || '').trim();
+    const cancelled=!!(order.cancelled || order.deletedAt || order.voided || lib.voided || sample.voided || lab.D?.[sample.id]?.voided);
+    const vendorEditable=!locked && (!lib.st?.seq?.state || ['in_progress','填写中','未开始'].includes(lib.st.seq.state));
     byRef.set(ref,{...projection,orderId:order.id,libraryId:lib.id,orderNo:order.no,ref,locked,unit,unitConflict,
-      vendor:String(seq?.seqco || '').trim(),total,sent:0,remaining:total,batches:[],reportCount:0});
+      plannedVendor,vendorEditable,cancelled,vendor:plannedVendor,total,sent:0,remaining:total,batches:[],reportCount:0});
   }
   // Older entries were always G. An edited workbook must not relabel historical batches.
   for(const {id,orderId,libraryId,ref,amount,at,vendor,unit='G'} of archive.dispatches){
@@ -142,7 +146,7 @@ function qcSheet(byRef,reports,mail){
 }
 
 // The caller serializes writes. Bytes never enter the OA state, workbook or customer snapshots.
-export function libraryArchive({dir,readBody,json,getLab,getSubmissions=()=>[],inboxStatus=()=>null,allowPdf=false}){
+export function libraryArchive({dir,readBody,json,getLab,commitLab,getSubmissions=()=>[],inboxStatus=()=>null,allowPdf=false}){
   const memory=new Map(),file=dir && join(dir,'archive.json');
   let state=file && fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{schema:1,revision:0,reports:[],dispatches:[]};
   if(state.mail===undefined)state.mail=[];
@@ -237,7 +241,8 @@ export function libraryArchive({dir,readBody,json,getLab,getSubmissions=()=>[],i
           canWrite:canWrite && [...byRef.values()].some(r=>!r.locked),...qcSheet(byRef,reports,state.mail)});
         const no=params.get('orderNo');
         const rows=[...byRef.values()].filter(r=>no==null || r.orderNo===no).map(({orderId,libraryId,...r})=>r);
-        const result={ok:true,revision:state.revision,canWrite:canWrite && rows.some(r=>!r.locked),canExtractPdf,rows};
+        const result={ok:true,revision:state.revision,labRevision:base.labRevision,companies:ledgerCompanies,
+          canSetVendor:canWrite && !!commitLab,canWrite:canWrite && rows.some(r=>!r.locked),canExtractPdf,rows};
         if(no)result.reports=reports.filter(r=>r.orderId===byRef.get(rows[0]?.ref)?.orderId)
           .map(({orderId,libraryIds,by,...report})=>report);
         return json(res,200,result);
@@ -285,9 +290,24 @@ export function libraryArchive({dir,readBody,json,getLab,getSubmissions=()=>[],i
       const rows=new Map([...byRef].filter(([,r])=>r.orderNo===body.orderNo));
       const vendor=text(body.vendor),orderId=rows.values().next().value?.orderId;
       check(orderId && vendor,'请确认订单和外送公司');
+      if(body.action==='setVendor'){
+        if(!commitLab)return fail(403,'当前只可查看送测公司');
+        if(body.labRevision!==(lab.rev ?? 0))return fail(409,'订单有更新，请刷新核对');
+        const row=rows.get(body.ref);
+        check(row?.vendorEditable && row.remaining!==0 && ledgerCompanies.includes(vendor),'请确认文库、送测公司与订单状态');
+        // The order owns the planned company. A change must not create or rewrite a receipt.
+        if(row.plannedVendor===vendor)return json(res,200,{ok:true,revision:state.revision,labRevision:lab.rev ?? 0});
+        const updated=structuredClone(lab);
+        const record=(updated.LD??={})[row.libraryId]??={};
+        (record.seq??={}).seqco=vendor;
+        updated.rev=(lab.rev ?? 0)+1;updated.updatedAt=new Date().toISOString();
+        await commitLab(updated);
+        return json(res,200,{ok:true,revision:state.revision,labRevision:updated.rev});
+      }
       const record={id:randomUUID(),orderId,vendor,by:viewer.id,at:new Date().toISOString(),source:'manual'};
       const next={...state,revision:state.revision+1},blobs=new Map();
       if(body.action==='dispatch'){
+        if(body.labRevision!=null && body.labRevision!==(lab.rev ?? 0))return fail(409,'订单有更新，请刷新核对');
         const row=rows.get(body.ref),units=amount(body.amount);
         check(row && !row.locked && !row.unitConflict && (body.unit ?? 'G')===row.unit && units &&
           row.remaining>0 && units<=amount(row.remaining),'请核对编号、单位、剩余量和本次送测量');

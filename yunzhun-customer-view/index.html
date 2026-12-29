@@ -1874,6 +1874,12 @@ body[data-page="list"] .pager{padding-bottom:12px}
   body[data-page="new"] .sbox .gblk>.f,body[data-page="new"] #fRows>.f{max-width:none}
   body[data-page="new"] :is(.sgrp-h,.lb .t){letter-spacing:0;font-size:14px}
   body[data-page="new"] :is(.inp,.o,.q){border-radius:6px}
+  #pager .pick[data-k="platform"]{display:grid;grid-template-columns:1.5fr 2.1fr 1fr 1fr}
+  #pager .pick[data-k="platform"] .o{min-width:0;min-height:44px;height:auto;padding:8px;
+    justify-content:center;text-align:center;line-height:1.35;white-space:normal;text-wrap:balance;overflow-wrap:anywhere}
+  @media(max-width:600px){
+    #pager .pick[data-k="platform"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
   #fRows .inp[aria-invalid="true"]{border-color:var(--red)}
   #fRows .inp[aria-invalid="true"]:focus{box-shadow:0 0 0 3px var(--redS)}
   .sample-name-error:not(:empty){margin-top:5px;color:var(--red);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
@@ -1915,7 +1921,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
   #projectSign p{margin:8px 0;white-space:pre-wrap}
   #signStatus{color:#785318;font-size:14px;font-weight:600}
   #signStatus[data-state="signed"]{color:var(--acc)}
-  #signStatus[data-state="readonly"],#projectSign dt,#projectSign th,.ps-missing,#projectSign footer{color:#51675e}
+  #signStatus[data-state="readonly"],#projectSign dt,#projectSign .ps-lines th,.ps-missing,#projectSign footer{color:#51675e}
   #projectSign dl{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:baseline;gap:6px 12px;margin:0}
   #projectSign dd{min-width:0;margin:0}
   #projectSign .ps-info{margin:16px 0 0;grid-template-columns:max-content minmax(0,1fr) max-content minmax(0,1fr);row-gap:8px}
@@ -1988,6 +1994,23 @@ body[data-page="list"] .pager{padding-bottom:12px}
     #projectSignForm,#signRetry{display:none}
     .ps-parties,.ps-lines tr,.ps-total{break-inside:avoid}
   }
+  .pg-in.cf-document{max-width:822px;padding:0 14px}
+  .cf-document yz-sheet,#projectSign yz-sheet{background:#fff;box-shadow:0 1px 5px #18342820}
+  .cf-document details,.ps-extra{margin-top:16px;line-height:1.55;font-size:14px}
+  .cf-document summary,.ps-extra summary{cursor:pointer;font-weight:600;padding:10px 0}
+  html.project-sign body:has(.yz-page){background:var(--paper);padding-left:0}
+  #projectSign:has(.yz-page){max-width:842px}
+  #projectSign .ps-toolbar,.cf-document .ps-toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:10px}
+  #projectSign .ps-toolbar button,.cf-document .ps-toolbar button{background:transparent;border:0;color:var(--acc);font-size:14px;min-height:38px;padding:4px;cursor:pointer;font-weight:500}
+  #projectSign .ps-toolbar button:hover:enabled,.cf-document .ps-toolbar button:hover{text-decoration:underline;background:transparent}
+  #projectSign .ps-extra .ps-info{margin:6px 0;font-size:14px}
+  #projectSign .ps-extra #signPlanNote{padding:0;border:none}
+  @media print{
+    html:has(yz-sheet),html:has(yz-sheet) body,html:has(yz-sheet) :is(.pager,.pg,.pg-in,#projectSign){display:block!important;position:static!important;
+      min-height:0!important;max-width:none!important;width:auto!important;height:auto!important;overflow:visible!important;padding:0!important;margin:0!important;background:white!important}
+    body:has(yz-sheet) :is(.rail,.top,.bar,.toast,.sheet),#projectSign:has(yz-sheet)>:not(yz-sheet),.cf-document>:not(yz-sheet){display:none!important}
+    .cf-document yz-sheet,#projectSign yz-sheet{box-shadow:none}
+  }
 </style>
 </head>
 <body>
@@ -2037,6 +2060,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
 <div class="cal" id="calPanel"></div>
 <div class="pk" id="pickPanel"></div>
 
+<script src="confirmation-forms.js"></script>
 <script>
 (function () {
   "use strict";
@@ -2275,7 +2299,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
     var h = '<div class="pg-in">';
 
     h+='<div class="customer-overview"><h2>我的订单'+(sampleCount?'<small>'+sampleCount+' 个样本</small>':'')+'</h2>'+
-      (ADVANCE_BALANCE==null?'':'<span id="advanceBalance">可用预付款 <b>'+money(ADVANCE_BALANCE)+' 元</b></span>')+'</div>';
+      (ADVANCE_BALANCE==null?'':'<span id="advanceBalance">可用余额 <b>'+money(ADVANCE_BALANCE)+' 元</b></span>')+'</div>';
 
     /* 客户视角只关心两件事：需要我做什么、其余在推进。
        「等您处理」比「新单」有用得多——新单这个说法在客户那边没意义。 */
@@ -2440,16 +2464,13 @@ body[data-page="list"] .pager{padding-bottom:12px}
     "10X Multiome ATAC+RNA", "10X Flex", "华大ATAC"];
   var TYPES = ["新鲜组织", "冻存组织", "血液", "冻存细胞", "细胞悬液", "其他"];
   var SPECIES = ["人", "小鼠", "大鼠", "猴", "斑马鱼", "其他"];
-  /* 测序平台：值和显示名分开。
-     值继续用小写英文 illumina / 华大 —— 内勤台、销售端、服务端存的历史单子
-     都是这个口径，改了值等于把老单的这格对不上；
-     页面上显示成正式名称，NovaSeq 单独列出来，客户不用在一个 illumina 里猜。 */
-  var PLATS = [
-    { v: "illumina", t: "Illumina" },
-    { v: "novaseq", t: "NovaSeq" },
-    { v: "华大", t: "华大" }
-  ];
-  /* 老单子里存的是 illumina / 华大，展示时统一成正式写法 */
+  // 新单仅采用明确的平台全称。旧规则的 illumina 大类不能确定具体型号。
+  var PLATS = ["Illumina X plus", "Illumina NovaSeq 6000", "华大", "真迈"];
+  function newPlatform(value) {
+    var name = String(value || '').trim();
+    return PLATS.includes(name) ? name : '';
+  }
+  /* 旧记录只按已存内容回显，不从大类补型号。 */
   function platLabel(v) {
     var s = String(v || "").trim();
     if (!s) return "";
@@ -2469,12 +2490,22 @@ body[data-page="list"] .pager{padding-bottom:12px}
     if (!s) return "";
     return /^PE/i.test(s) ? s : "PE" + s;
   }
+  function platformInfo(it) {
+    var platform = platLabel(it.platform), model = String(it.model || '').trim();
+    var p = platform.toLowerCase(), m = model.toLowerCase();
+    // 销售代填可能同时给出平台全称和同一型号，旧单也可能把型号单独保存。
+    if (p && m) {
+      if (p === m || p.endsWith(' ' + m) || (p === 'illumina x plus' && m === 'novaseq x plus')) model = '';
+      else if (m.startsWith(p + ' ')) platform = '';
+    }
+    return [platform, model, readLabel(it.readlen)].filter(Boolean).join(' · ');
+  }
   /* 要不要出测序那几行。
      没勾过任何选项也算「要」—— 表单默认就把平台、读长、测序量摆在那儿，
      客户不必先点一下「测序」才看得见空位（点之前一片空白，人会以为没做这功能）。
      只有明确点了「不测序」才收起来。 */
   function seqOn() {
-    return FORM.seqMode !== "不测序";
+    return FORM.kit !== '分析服务' && FORM.seqMode !== "不测序";
   }
 
   /* ===== 试剂盒 → 平台 / 读长 / 分文库量 =====
@@ -2549,9 +2580,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
          以前默认不选，客户不点一下「测序」，下面的平台、读长、测序量
          就整段不出现 —— 看着像没做这个功能，还得先猜一下才点得出来。 */
       seqMode: "测序",
-      /* 测序平台与读长：默认值由试剂盒带出（见 SEQ_RULES），
-         客户不用懂这些；改了就以改的为准。 */
-      platform: "", readlen: "",
+      platform: newPlatform(invitation.platform), platformEdited: false, readlen: "",
       /* 运输方式：按样本类型自动带出（见 SHIP_RULES）。
          shipAuto 记住上一次自动填的值，用来判断「现在这个值是不是我填的」——
          是就跟着样本类型变，客户手动改过就不动。 */
@@ -2592,8 +2621,8 @@ body[data-page="list"] .pager{padding-bottom:12px}
      来源是《更新信息》第 1 节那张表。 */
   function applyKitDefaults(kit) {
     var rule = SEQ_RULES[String(kit || "").trim()];
+    if (!FORM.platformEdited) FORM.platform = newPlatform(rule?.p);
     if (!rule) return;
-    FORM.platform = rule.p;
     FORM.readlen = rule.r;
     if (!FORM.parts.length) FORM.parts = kitParts(kit);
     (rule.a || []).forEach(function (v, i) {
@@ -2611,7 +2640,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
   function fillKitDefaultsIfEmpty(kit) {
     var rule = SEQ_RULES[String(kit || "").trim()];
     if (!rule) return;
-    if (!FORM.platform) FORM.platform = rule.p;
+    if (!FORM.platform) FORM.platform = newPlatform(rule.p);
     if (!FORM.readlen) FORM.readlen = rule.r;
     if (!FORM.parts.length) FORM.parts = kitParts(kit);
     (rule.a || []).forEach(function (v, i) {
@@ -2674,10 +2703,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
         '" placeholder="填具体内容" autocomplete="off" spellcheck="false">' : "") +
       "</div></div>";
   }
-  /* 值与显示名分开的平铺单选：测序平台用。
-     平台要「Illumina 和 NovaSeq 一起摆出来」，收进下拉等于让客户猜里面有几个；
-     读长也同理，PB100/PB150 两档一眼看完，比点开再选省一次动作。
-     data-v 存真实值（下游存的是 illumina / 华大），按钮上写正式名称。 */
+  /* 读长的存储值与显示名不同。 */
   function fPicks(key, label, opts, cur, req) {
     return '<div class="f" data-field="' + key + '">' + fLabel(label, req) +
       '<div><div class="pick" data-k="' + key + '">' +
@@ -2837,14 +2863,9 @@ body[data-page="list"] .pager{padding-bottom:12px}
       "</div></div>" +
       '<div class="sgrp"><h5 class="sgrp-h">检测</h5><div class="gblk">' +
         fText("kit", "组学", FORM.kit, "选择组学或分析服务", { btn: true }) +
-        fPick("seqMode", "是否测序", ["测序", "不测序"], FORM.seqMode, false) +
-        /* 平台和读长各占一行，值按试剂盒自动带出，客户能改。
-           平台把 Illumina / NovaSeq 平铺出来 —— 收进下拉等于让人猜里面有几个，
-           客户问「你们用哪台」的时候，答案应该直接看得见。
-           读长单独一行：它跟平台不是一件事，混在一行里读起来像同义词。
-           只有明确勾了「不测序」才收起这三行，其余情况都留着并预填。 */
+        (FORM.kit === '分析服务' ? '' : fPick("seqMode", "是否测序", ["测序", "不测序"], FORM.seqMode, false)) +
         (seqOn()
-          ? fPicks("platform", "测序平台", PLATS, FORM.platform, false) +
+          ? fPick("platform", "测序平台", PLATS, FORM.platform, true) +
             fPicks("readlen", "测序读长", READS, FORM.readlen, false)
           : "") +
         fParts() +
@@ -2887,19 +2908,26 @@ body[data-page="list"] .pager{padding-bottom:12px}
     }
     var names = (FORM.names || []).map(function (x) { return String(x || "").trim(); })
       .filter(Boolean);
+    var platform = seqOn() ? newPlatform(FORM.platform) : '';
     var bad = "";
     if (!FORM.type) bad = "选样本类型";
     else if (!FORM.species) bad = "请选物种";
     else if (FORM.visit === "上门" && !String(FORM.addr || "").trim()) bad = "请填上门地址";
     else if (FORM.visit === "上门" && !FORM.visitDate) bad = "请选上门日期";
     else if (FORM.visit !== "上门" && !FORM.send) bad = "请选送样日期";
-    else if (FORM.seqMode === "测序" &&
+    else if (seqOn() &&
       !(FORM.parts || []).some(function (x) { return String(x.amt || "").trim(); }))
       bad = "请填预计测序量";
     else if (names.length !== FORM.count) {
       var missing=FORM.names.findIndex(function(name){return !String(name || '').trim();});
       $('fRows').querySelector('[data-name-in="'+missing+'"]')?.focus();
       bad = '请填写第 ' + (missing+1) + ' 个样本名称';
+    }
+    if (!bad && seqOn() && !platform) {
+      var picker = $('pager').querySelector('[data-k="platform"]');
+      picker.querySelector('button').focus({preventScroll:true});
+      picker.scrollIntoView({block:'center'});
+      bad = '请选择测序平台';
     }
     if (bad) { toast(bad); return; }
 
@@ -2923,7 +2951,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
       seq: seqOn(),
       /* 平台和读长跟着单子走：内勤确认单和实验台上机都要看这两格。
          以前只在页面上摆着、没进载荷，转成正式订单后这两格就是空的。 */
-      platform: seqOn() ? String(FORM.platform || "").trim() : "",
+      platform: platform,
       readlen: seqOn() ? String(FORM.readlen || "").trim() : "",
       parts: seqOn()
         ? (FORM.parts || []).map(function (x) {
@@ -2941,7 +2969,10 @@ body[data-page="list"] .pager{padding-bottom:12px}
 
     body.inviteId = linkedInvite;
     var key = JSON.stringify(body);
-    if (!intakeAttempt || intakeAttempt.key !== key) intakeAttempt = {key:key, id:crypto.randomUUID()};
+    if (!intakeAttempt || intakeAttempt.key !== key) {
+      var id = crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join('');
+      intakeAttempt = {key:key, id:id};
+    }
     body.requestId = intakeAttempt.id;
     $("bBack").disabled = true;
     fetch("api/intake", {
@@ -3020,6 +3051,17 @@ body[data-page="list"] .pager{padding-bottom:12px}
     return String(o.no || '').indexOf('IK-') === 0;
   }
 
+  function paperTools(label){
+    return '<div class="ps-toolbar">'+label+'<div><button type="button" data-size hidden>原尺寸</button> '+
+      '<button type="button" data-print>打印 / 存为 PDF</button></div></div>';
+  }
+  function bindPaperTools(root){
+    var sheet=root.querySelector('yz-sheet'),zoom=root.querySelector('[data-size]');
+    if(!sheet || !zoom)return;
+    root.querySelector('[data-print]').onclick=function(){window.print();};
+    zoom.hidden=sheet.clientWidth>=sheet.firstElementChild.offsetWidth;
+    zoom.onclick=function(){zoom.textContent=sheet.toggleAttribute('expanded')?'适应宽度':'原尺寸';sheet.scrollLeft=0;};
+  }
   function intakeReceipt(it) {
     function row(label,value,optional) {
       var text=String(value ?? '').trim();
@@ -3034,11 +3076,12 @@ body[data-page="list"] .pager{padding-bottom:12px}
     var amount=parts.map(function(p){return [p.name,p.amount,p.unit || 'G'].filter(x=>x!=null && x!=='').join(' ');}).join('；');
     if (!amount && it.amt!=null && it.amt!=='') amount=it.amt+' '+(it.sequnit || 'G');
     var noSeq=it.seq===false || it.noseq===true || it.seqMode==='不测序';
-    var platform=[it.platform && platLabel(it.platform),it.model,it.readlen && readLabel(it.readlen)].filter(Boolean).join(' · ');
     var visit=isVisit(it);
     var sort=[it.sort,it.sortNote || it.sortoth].filter(Boolean).join(' · ');
-    return '<div class="pg-in"><div class="pg-h"><h2>送样信息确认单</h2></div>'+
-      '<p class="cf-purpose">请核对客户、样本和组学信息。本单仅作送样登记凭证，不构成合同，不产生费用，无需签章。</p>'+
+    var paper=it.paper?.key==='intake';
+    return (paper?'<div class="pg-in cf-document">'+paperTools('<strong>送样信息确认单</strong>')+YzForms.render(it.paper,it)+
+      '<details><summary>送样登记详情</summary>':'<div class="pg-in"><div class="pg-h"><h2>送样信息确认单</h2></div>'+
+      '<p class="cf-purpose">请核对客户、样本和组学信息。本单仅作送样登记凭证，不构成合同，不产生费用，无需签章。</p>')+
       '<div class="cfbox"><h3>客户与送样</h3>'+
       row('登记编号',it.no)+row('客户单位',it.company || it.org || it.custorg)+row('客户',it.customer || it.cust || it.custname)+
       row('销售',it.sales || it.salesname,true)+row('送样人',it.agent)+row('联系方式',it.phone)+
@@ -3052,8 +3095,8 @@ body[data-page="list"] .pager{padding-bottom:12px}
       }).join('') : '<p>样本名称未填写</p>')+'</div>'+
       '<h3>组学与建库</h3>'+row('组学',it.kit || it.kittype)+
       row('建库类型',[...new Set(parts.map(p=>p.name).filter(Boolean))].join('、'),true)+
-      (noSeq ? '' : row('平台与读长',platform,true))+row('测序量',noSeq ? '不测序' : amount)+
-      row('分选',sort || (it.sortHas===true ? '有' : it.sortHas===false ? '无' : it.sortHas),true)+row('备注',it.remark,true)+'</div>';
+      (noSeq ? '' : row('平台与读长',platformInfo(it),true))+row('测序量',noSeq ? '不测序' : amount)+
+      row('分选',sort || (it.sortHas===true ? '有' : it.sortHas===false ? '无' : it.sortHas),true)+row('备注',it.remark,true)+'</div>'+(paper?'</details>':'');
   }
 
   function isVisit(it) {
@@ -3073,6 +3116,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
     drawSteps("confirm");
 
     $("ocBack").onclick = function () { go("list"); };
+    bindPaperTools($('pager'));
     $("ocOk").onclick = function () { submitOrderConfirm(o); };
   }
 
@@ -3118,6 +3162,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
     drawSteps("confirm");
 
     /* 从外部打开的待确认单没有本地表单，不能丢弃后跳到空表。 */
+    bindPaperTools($('pager'));
     if (!FORM || !PENDING || PENDING.id !== it.id) $("cfEdit").textContent = "返回列表";
     $("cfEdit").onclick = function () {
       if (!FORM || !PENDING || PENDING.id !== it.id) return renderList();
@@ -3228,10 +3273,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
       kv("运输方式", it.ship) +
       kv("组学", it.kit) +
       kv("是否测序", it.seq ? "测序" : "不测序") +
-      (it.seq
-        ? kv("测序平台", [platLabel(it.platform), readLabel(it.readlen)]
-            .filter(Boolean).join(' · '))
-        : "") +
+      (it.seq ? kv("测序平台", platformInfo(it)) : "") +
       (it.seq ? kv("预计测序量", partsTxt) : "") +
       '</div></div>';
 
@@ -3300,6 +3342,11 @@ body[data-page="list"] .pager{padding-bottom:12px}
     var pg = $("pager");
     /* 点选：一组里只留一个 on */
     Array.prototype.forEach.call(pg.querySelectorAll(".pick"), function (box) {
+      if (box.dataset.k === 'platform') {
+        box.setAttribute('role', 'group');
+        box.setAttribute('aria-label', '测序平台');
+        box.querySelectorAll('.o').forEach(function (x) { x.setAttribute('aria-pressed', String(x.classList.contains('on'))); });
+      }
       box.addEventListener("click", function (e) {
         var b = e.target.closest(".o"); if (!b) return;
         var k = box.dataset.k;
@@ -3309,8 +3356,10 @@ body[data-page="list"] .pager{padding-bottom:12px}
           FORM.visitDate = visit ? todayStr() : '';
         }
         FORM[k] = b.dataset.v;
+        if (k === 'platform') FORM.platformEdited = true;
         Array.prototype.forEach.call(box.querySelectorAll(".o"), function (x) {
           x.classList.toggle("on", x === b);
+          if (k === 'platform') x.setAttribute('aria-pressed', String(x === b));
         });
         /* 样本类型换了，运输方式跟着换：冻存组织默认干冰、新鲜组织默认冰袋。
            选错这一格样本到实验室就废了，不该让人凭记忆填第二遍。 */
@@ -3584,6 +3633,10 @@ body[data-page="list"] .pager{padding-bottom:12px}
       var inp = $("pager").querySelector('[data-k="' + key + '"]');
       if (inp) { inp.value = ""; inp.classList.remove("filled"); }
       p.classList.remove("on");
+      if (key === 'kit') {
+        if (!FORM.platformEdited) FORM.platform = '';
+        renderNew();
+      }
     };
   }
 
@@ -3792,6 +3845,32 @@ body[data-page="list"] .pager{padding-bottom:12px}
       var doc = data.document, seller = doc.sellerSignature || {}, template = doc.confirmationTemplate || {};
       var signed = !!doc.signedAt, canSign = !signed && data.canSign === true;
       var status = signed ? 'signed' : canSign ? 'pending' : 'readonly';
+      var state = '<span id="signStatus" role="status" data-state="' + status + '">' +
+        (signed ? '已签署' : canSign ? '待签署' : '仅供查看，暂未开放签署') + '</span>';
+      var content;
+      if(doc.paper){
+        if(doc.paper.key!=='confirmation')throw Error('签署单据类型错误');
+        document.title=doc.paper.lines[1]+' '+(doc.displayNo || doc.orderNo);
+        content=paperTools(state)+YzForms.render(doc.paper,doc)+
+          (doc.planNote?'<p id="signPlanNote">'+esc(doc.planNote)+'</p>':'')+
+          '<details class="ps-extra"><summary>订单核对信息</summary><dl class="ps-info">'+
+          '<dt>客户</dt><dd>'+field(doc.customerName)+'</dd><dt>联系人</dt><dd id="signContact">'+field(doc.customerContact)+'</dd>'+
+          '<dt>单位类型</dt><dd id="signCompanyType">'+field(doc.companyType)+'</dd><dt>签发日期</dt><dd>'+date(doc.providerDate)+'</dd>'+
+          '<dt>样本名称</dt><dd id="signSamples">'+(doc.samples || []).map(s=>'<span>'+field(s)+'</span>').join('')+'</dd></dl>'+
+          (template.note?'<p id="signNote">'+esc(template.note)+'</p>':'')+'</details>';
+      }else content=legacyPaper(doc,seller,template,signed,state);
+      main.innerHTML=content+
+        (canSign ? '<form id="projectSignForm" autocomplete="off">' +
+          '<label class="ps-name">甲方签署人<input id="signer" name="signer" maxlength="60" required autocomplete="off" placeholder="签署人姓名"></label>' +
+          '<div class="ps-pad"><div class="ps-pad-head"><span>甲方手写签名</span><button type="button" id="signClear">重写</button></div>' +
+          '<canvas id="signCanvas" aria-label="甲方手写签名" width="1000" height="400"></canvas></div>' +
+          '<label class="ps-agree"><input type="checkbox" id="signAgreed" name="agreed" required>已核对项目、数量及金额</label>' +
+          '<button id="signSubmit" type="submit" disabled>确认签署</button><p id="signMessage" role="alert" hidden></p></form>' : '') + footer;
+      bindPaperTools(main);
+      if (canSign) bindProjectSignature(data.version, doc.customerName, load, recovery);
+      if (signed) window.scrollTo(0, 0);
+    }
+    function legacyPaper(doc,seller,template,signed,state) {
       var itemized = Array.isArray(doc.items) && doc.items.length > 0;
       var labels = itemized ? ['序号','服务类别','服务项目','数量','单价（元）','金额（元）'] :
         ['序号','商品/检测项目名称','建库类型','样本数量','单价（元）','总价（元）','备注'];
@@ -3805,8 +3884,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
       var samples = (doc.samples || []).map(function (s) { return '<span>' + field(s) + '</span>'; }).join('');
       var heading = template.title ? '云准 · ' + template.title : title;
       document.title = heading;
-      main.innerHTML = '<header><h1>' + esc(heading) + '</h1><span id="signStatus" role="status" data-state="' + status + '">' +
-        (signed ? '已签署' : canSign ? '待签署' : '仅供查看，暂未开放签署') + '</span></header>' +
+      return '<header><h1>' + esc(heading) + '</h1>'+state+'</header>' +
         '<dl class="ps-info"><dt>订单编号</dt><dd>' + field(doc.displayNo || doc.orderNo) + '</dd>' +
         '<dt>送样日期</dt><dd>' + date(doc.sendDate) + '</dd><dt>送样单位</dt><dd>' + field(doc.companyName) + '</dd>' +
         '<dt>客户</dt><dd>' + field(doc.customerName) + '</dd>' +
@@ -3830,15 +3908,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
         party('甲方（送样方）签章', doc.companyName, signed ? doc.signer : '待签署', doc.phone, signed ? date(doc.signedAt) : '待签署',
           signed ? mark('customerSignature', '客户签名', doc.signature) : '') +
         party('乙方（收样方）签章', doc.provider, seller.name, doc.providerPhone || seller.phone, date(doc.providerDate),
-          mark('sellerSignature', '销售签名', seller.signature) + mark('companySeal', '公司电子章', doc.companySeal)) + '</div>' +
-        (canSign ? '<form id="projectSignForm" autocomplete="off">' +
-          '<label class="ps-name">甲方签署人<input id="signer" name="signer" maxlength="60" required autocomplete="off" placeholder="签署人姓名"></label>' +
-          '<div class="ps-pad"><div class="ps-pad-head"><span>甲方手写签名</span><button type="button" id="signClear">重写</button></div>' +
-          '<canvas id="signCanvas" aria-label="甲方手写签名" width="1000" height="400"></canvas></div>' +
-          '<label class="ps-agree"><input type="checkbox" id="signAgreed" name="agreed" required>已核对项目、数量及金额</label>' +
-          '<button id="signSubmit" type="submit" disabled>确认签署</button><p id="signMessage" role="alert" hidden></p></form>' : '') + footer;
-      if (canSign) bindProjectSignature(data.version, doc.customerName, load, recovery);
-      if (signed) window.scrollTo(0, 0);
+          mark('sellerSignature', '销售签名', seller.signature) + mark('companySeal', '公司电子章', doc.companySeal)) + '</div>';
     }
 
     if (!key) { notice('请重新打开销售发送的完整签署链接。'); return; }
@@ -4033,8 +4103,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
     fact("运输方式", o.ship);
     fact("试剂盒 / 建库类型", kitTxt);
     fact("是否测序", o.noseq ? "不测序" : (o.seqMode || "测序"));
-    fact("测序平台", [platLabel(o.platform), readLabel(o.readlen)]
-      .filter(Boolean).join(' · '));
+    fact("测序平台", o.noseq ? '' : platformInfo(o));
     fact("测序量", seqTxt, true);
 
     /* 03 分选方法 */

@@ -46,7 +46,7 @@ try {
       await el('#tabs').getByRole('tab',{name,exact:true}).click();
       await selected(views.find(([,label])=>label===name)[0]);
     };
-    await check(`${width} 八个一级入口、直达刷新和跨页保留筛选`,page,async()=>{
+    await check(`${width} 一级入口、直达刷新和跨页保留筛选`,page,async()=>{
       await go('/console/#/staff-desk');
       await selected('staff-desk');
       assert.equal(await el('[role=tablist]').count(),1);
@@ -113,7 +113,7 @@ try {
       await current().locator('[data-projects]').first().waitFor();await shot('console');
       await tab('外送表');await current().locator('input[data-f="note"]').fill('切换页签保留内容');
       assert.ok(await current().locator('table').evaluate(t=>Array.from(t.querySelectorAll('th,td,input')).every(e=>getComputedStyle(e).textAlign==='center')));
-      await tab('邮件档案');await tab('Index 台账');await current().locator('#syncStatus').filter({hasText:'共享版本'}).waitFor();
+      await tab('云端共享表格');await tab('Index 台账');await current().locator('#syncStatus').filter({hasText:'共享版本'}).waitFor();
       await tab('外送表');assert.equal(await current().locator('input[data-f="note"]').inputValue(),'切换页签保留内容');
       await current().locator('#btnSave').click();await current().locator('#saveText').filter({hasText:'已保存'}).waitFor();
       await tab('Index 台账');await current().locator('#syncStatus').waitFor();
@@ -124,7 +124,7 @@ try {
       await page.goBack();await current().locator('[data-n="销售甲"]').waitFor();
       await selected('sales');
     });
-    await check(`${width} 客户实欠优先，预付款、代收与对账明细分开`,page,async()=>{
+    await check(`${width} 客户实欠优先，余额、代收与对账明细分开`,page,async()=>{
       const accounts=demo({accounts:true}).listen(0,'127.0.0.1');await once(accounts,'listening');
       try{
         await page.goto('http://127.0.0.1:'+accounts.address().port+'/staff/#summary');
@@ -143,11 +143,11 @@ try {
         assert.equal(await el('#backAccounts').innerText(),'返回');
         assert.equal(await title.textContent(),'客户还需支付 2,000元');
         assert.equal(new URL(page.url()).hash,'#summary/client/C01');
-        assert.equal(await balance.locator('p').textContent(),'订单金额 5,000 元，预付款待抵扣 3,000 元');
-        assert.doesNotMatch(await balance.innerText(),/应收|0\.00|可用预付/);
+        assert.equal(await balance.locator('p').textContent(),'订单金额 5,000 元，余额待抵扣 3,000 元');
+        assert.doesNotMatch(await balance.innerText(),/应收|0\.00|可用余额/);
         assert.equal(await el('.account-orders th').count(),5);await shot('due');
         await el('#accountAudit').click();assert.equal(await el('#accountAudit').getAttribute('aria-expanded'),'true');
-        assert.match(await el('.balance-facts').textContent(),/预付余额（含待抵扣）3,000\.00 元可用预付0\.00 元/);
+        assert.match(await el('.balance-facts').textContent(),/客户余额（含待抵扣）3,000\.00 元可用余额0\.00 元/);
         assert.equal(await el('.account-orders th').count(),11);await shot('account-audit');
         await el('#accountProjects').click();
         assert.equal(await el('#backSummary').innerText(),'返回');
@@ -160,7 +160,7 @@ try {
         await el('#backAccounts').click();assert.equal(await el('#bookStatus').inputValue(),'due');
         await el('#bookClear').click();await el('[data-client="C06"]').click();
         assert.equal(await title.textContent(),'客户无需再付');
-        assert.match(await balance.innerText(),/预付款待抵扣 4,000 元，可用预付款 2,000 元/);
+        assert.match(await balance.innerText(),/余额待抵扣 4,000 元，可用余额 2,000 元/);
         await el('#backAccounts').click();await el('[data-client="C04"]').click();
         assert.equal(await title.textContent(),'客户已结清');assert.match(await balance.innerText(),/代收方待转回 4,600 元/);
         await el('[data-transfer]').waitFor();await el('#accountAudit').click();
@@ -206,7 +206,9 @@ try {
     await check(`${width} 总表停留原分组，客户、项目和原单逐级返回`,page,async()=>{
       await go('/staff/#summary'); await el('[data-projects]').first().waitFor();
       assert.equal(await el('.bookscroll tbody tr').count(),3);
-      assert.deepEqual(await el('#top [data-post]').allTextContents(),['开票','记回款','记预付款']);
+      assert.deepEqual(await el('#top [data-post]').allTextContents(),['开票','记回款']);
+      assert.ok(await el('#openInvoiceImport').isVisible());
+      assert.equal(await el('[data-post="advance"]').count(),0);
       assert.match(await el('.bookscroll tbody').innerText(),/18,000\.00/);
       await shot('summary');
       await el('#accountAudit').click();assert.match(await el('.bookscroll tbody').innerText(),/5,000\.00/);
@@ -248,10 +250,10 @@ try {
         await page.goto('http://127.0.0.1:'+monthly.address().port+'/staff/#summary');
         await el('#bookGroup').selectOption('services');await el('#bookQ').fill('C03');
         assert.equal(await el('[data-projects]').count(),2);
-        await el('.account-list tbody tr').filter({hasText:'纯生信'}).locator('[data-projects]').click();
+        await el('.account-list tbody tr').filter({hasText:'分析服务'}).locator('[data-projects]').click();
         await page.reload();await el('.summary-projects tbody tr').waitFor();
-        assert.match(await el('.summary-projects tbody').innerText(),/纯生信/);
-        assert.doesNotMatch(await el('.summary-projects tbody').innerText(),/普通测序/);
+        assert.match(await el('.summary-projects tbody').innerText(),/分析服务/);
+        assert.doesNotMatch(await el('.summary-projects tbody').innerText(),/纯生信|普通测序|测序服务/);
         await el('#backSummary').click();await el('#bookQ').waitFor();
         assert.equal(await el('#bookQ').inputValue(),'C03');assert.equal(await el('[data-projects]').count(),2);
       }finally{monthly.close();}
@@ -293,7 +295,7 @@ try {
       assert.match(await el('#bkError').innerText(),/原因/);
       await el('#bkReason').fill('变更核验'); await el('#bkSave').click();await el('#moneyForm').waitFor({state:'detached'});
     });
-    await check(`${width} 预付抵扣、余额、提成、按客户查看`,page,async()=>{
+    await check(`${width} 余额抵扣、超额留存、提成、按客户查看`,page,async()=>{
       await go('/staff/#invoices');await el('#bookKind').selectOption('advance');await el('[data-redeem]').first().click();
       assert.equal(await el('#bookKind').inputValue(),'advance');await shot('advance-preview');
       await el('#reviewDeductions').click();await el('#cmBack').click();assert.equal(await el('#bookKind').inputValue(),'advance');
@@ -313,9 +315,11 @@ try {
       await el('#bookGroup').selectOption('clients');await el('[data-client="C03"]').click();
       await el('[data-ledger]').first().click();assert.match(await el('#modal').innerText(),/销售甲/);await el('#mX').click();
       await el('#backAccounts').click();assert.equal(await el('[data-client]').count(),3);
-      await el('[data-post="advance"][data-customer="C01"]').click();assert.equal(await el('#bkCustomer').inputValue(),'C01');await el('#bkAmount').fill('200.25');
+      const ledger=await (await page.request.get(base+'/staff/api/settlement')).json();
+      const due=ledger.clients.find(c=>c.customerId==='C01').tailUnpaid;
+      await el('[data-post="payment"][data-customer="C01"]').click();assert.equal(await el('#bkCustomer').inputValue(),'C01');await el('#bkAmount').fill(String(due+200.25));
       await el('#bkAt').fill('2026-12-17');await el('#bkSave').click();await el('#moneyForm').waitFor({state:'detached'});
-      await el('[data-s="flow"]').click();await el('#bookKind').selectOption('advance');await el('.bookscroll').getByText('200.25',{exact:true}).first().waitFor();
+      await el('[data-s="flow"]').click();await el('#bookKind').selectOption('advance');await el('.account-flow').filter({hasText:'超额留存 200.25'}).waitFor();
     });
     await check(`${width} 往来档案共用入口、切换和财务权限隔离`,page,async()=>{
       const path=base+'/staff/api/settlement';
@@ -420,6 +424,8 @@ try {
         assert.equal(await detail.count(),0);
         await el('#partnerName').fill('示例合作方甲有限公司');await el('#partnerContact').fill('财务甲');
         await el('#partnerInfo').fill('测试联系方式');await el('#partnerTerms').fill('每月对账');
+        assert.ok(await el('#partnerTax').evaluate(e=>e.required && e.validity.valueMissing));
+        await el('#partnerTax').fill('A12345678901234');
         await el('#bkSave').click();assert.ok(await el('#partnerConfirm').evaluate(c=>!c.validity.valid));
         await el('#partnerConfirm').check();await save();
         const b=await get(),id=b.partners[0].id;
@@ -428,14 +434,15 @@ try {
         await pending.filter({hasText:'财务甲'}).waitFor();await shot('partner-saved');
         assert.equal(new URL(page.url()).hash,'#customers/partners');
         await page.goto(staff+'#summary/client/C01');
-        await el('[data-post="advance"]').click();await el('#bkChannel').selectOption('agency');
+        await el('[data-post="payment"]').click();await el('#bkChannel').selectOption('agency');
         await el('#bkPartner').selectOption('id:'+id);assert.equal(await el('#partnerName').count(),0);
         await el('#bkEvidence').fill('DS-03');await el('#bkAmount').fill('200');await snapshot('partner-select');await save();
         await page.reload();await el('[data-post="invoice"]').click();await el('#issuerType').selectOption('partner');
         await el('#bkPartner').selectOption('id:'+id);assert.equal(await el('#issuer').isDisabled(),true);
         await el('#issuerType').selectOption('self');assert.equal(await el('#bkPartner').isDisabled(),true);
         await el('#issuerType').selectOption('partner');assert.equal(await el('#bkPartner').inputValue(),'id:'+id);
-        await el('#invoiceItem').fill('技术服务');await el('#invoiceEvidence').fill('PJ-03');await el('#lgAmt').fill('200');await el('#lgInvNo').fill('FP-03');await save();
+        await el('#taxCategory').selectOption('研发和技术服务');
+        assert.equal(await el('#invoiceItem,#invoiceEvidence').count(),0);await el('#lgAmt').fill('200');await el('#lgInvNo').fill('FP-03');await save();
         await el('[data-post="payment"]').click();await el('#bkChannel').selectOption('agency');await el('#partnerNew').click();
         await el('#partnerName').fill('示例科技有限公司');await el('#partnerDetails summary').click();await snapshot('partner-new');await el('#mCancel').click();
         await el('[data-post="payment"]').click();await el('#bkChannel').selectOption('agency');await el('#partnerNew').click();
@@ -443,10 +450,13 @@ try {
         assert.equal((await get()).partners.length,1);
         await archive();await el('#partnerSearch').fill('财务甲');assert.equal(await el('.partner-row').count(),1);
         await el('[data-edit-partner]').click();assert.equal(await el('#partnerInfo').inputValue(),'测试联系方式');
+        assert.equal(await el('#partnerTax').inputValue(),'A12345678901234');await el('#partnerTax').fill('');
+        await el('#bkSave').click();assert.ok(await el('#partnerTax').evaluate(e=>e.validity.valueMissing));
+        await el('#partnerTax').fill('A1234567890123456789');
         await el('#partnerName').fill('示例合作方甲（更名）');await save();
         await pending.filter({hasText:'更名'}).waitFor();assert.equal(await el('#partnerSearch').inputValue(),'财务甲');
         await toggle.click();assert.equal(await items.count(),4);
-        assert.match(await items.filter({hasText:'代收预付款'}).textContent(),/陈老师.*200 元.*尚未转回/);
+        assert.match(await items.filter({hasText:'陈老师'}).filter({hasText:'尚未转回'}).textContent(),/陈老师.*200 元.*尚未转回/);
         assert.match(await detail.innerText(),/FP-03/);await shot('partner-renamed');
         await toggle.click();assert.equal(await detail.count(),0);
         assert.equal(await el('#partnerSearch').inputValue(),'财务甲');assert.equal(page.url(),url);
@@ -460,7 +470,14 @@ try {
         await el('[data-agent]').filter({hasText:'更名'}).click();assert.equal(await el('.agency-lines:visible').count(),0);
         await el('[data-s="flow"]').click();await el('#bookKind').selectOption('agency');await el('#bookPartner').selectOption('id:'+id);
         assert.equal(await el('[data-ledger]').count(),2);
-        await archive();await el('#addPartner').click();await el('#partnerName').fill('示例合作方乙有限公司');await save();
+        await archive();await el('#addPartner').click();
+        await el('#partnerName').fill('   ');assert.ok(await el('#partnerName').evaluate(e=>!e.checkValidity()));
+        await el('#partnerName').fill('示例合作方乙有限公司');await el('#bkSave').click();
+        assert.ok(await el('#partnerTax').evaluate(e=>e.validity.valueMissing));
+        for(const value of ['12345678901234','12345678901234!']){
+          await el('#partnerTax').fill(value);assert.ok(await el('#partnerTax').evaluate(e=>e.validity.patternMismatch));
+        }
+        await el('#partnerTax').fill('B12345678901234567');await save();
         assert.equal(await el('#partnerSearch').inputValue(),'');
         assert.equal(await el('.partner-row').filter({hasText:'示例合作方乙有限公司'}).locator('[data-flow-partner]').count(),0);
         await el('.partner-row').filter({hasText:'待补档'}).locator('[data-edit-partner]').click();
@@ -473,22 +490,28 @@ try {
         assert.equal(await items.count(),1);assert.match(await items.innerText(),/许老师/);assert.equal(page.url(),url);
       }finally{accounts.close();}
     });
-    await check(`${width} 同名客户开票、换人更新抬头，不强制关联约价`,page,async()=>{
+    await check(`${width} 同名客户无合同开票、换人更新抬头与快速建档`,page,async()=>{
       await go('/staff/#invoices');await el('#bookKind').selectOption('');await el('[data-post="invoice"]').click();
-      assert.equal(await el('#lgCtr').count(),0);
+      assert.equal(await el('#lgCtr,#invoiceContract,#newInvoiceContract').count(),0);
       await el('#bkCustomer').selectOption('C01');assert.match(await el('#invoiceTitle').inputValue(),/示例单位一/);
       await el('#bkCustomer').selectOption('C02');assert.match(await el('#invoiceTitle').inputValue(),/示例单位二/);
-      await el('#issuerType').selectOption('partner');await el('#partnerName').fill('示例合作方');await el('#invoiceItem').fill('新增票面项目');
-      assert.equal(await el('#invoiceEvidence').evaluate(input=>input.required),false);
+      await el('#issuerType').selectOption('partner');await el('#partnerName').fill('示例合作方');
+      await el('#taxCategory').selectOption('咨询服务费');
+      assert.equal(await el('#invoiceEvidence,#invoiceItem').count(),0);
       await el('#lgAmt').fill('1500.33');await el('#lgAt').fill('2026-12-18');await el('#lgInvNo').fill('TEST-NEW');
+      await el('#bkSave').click();assert.ok(await el('#partnerTax').evaluate(e=>e.validity.valueMissing));
+      await el('#partnerTax').fill('C12345678901234567');
       await shot('invoice');await el('#bkSave').click();await el('.bookscroll').getByText(/TEST-NEW/).first().waitFor();
       const result=await (await page.request.get(base+'/staff/api/settlement')).json();
       assert.equal(result.clients.find(c=>c.customerId==='C02').issued,1500.33);
+      assert.equal(result.entries.find(e=>e.invNo==='TEST-NEW').taxCategory,'咨询服务费');
       assert.equal(result.clients.find(c=>c.customerId==='C01').issued,20000);
       await el('[data-post="invoice"]').click();await el('#bkCustomer').selectOption('C02');
-      assert.equal(await el('#invoiceItem').inputValue(),'新增票面项目');
-      await el('#bkCustomer').selectOption('C01');assert.notEqual(await el('#invoiceItem').inputValue(),'新增票面项目');
-      assert.equal(await el('#invoiceOptions option[value="新增票面项目"]').count(),1);await el('#mCancel').click();
+      assert.equal(await el('#invoiceItem').count(),0);
+      assert.equal(await el('#taxCategory').inputValue(),'');
+      await el('#bkCustomer').selectOption('C01');assert.match(await el('#invoiceTitle').inputValue(),/示例单位一/);
+      await el('#buyerPick').click();await el('#combop .ci').filter({hasText:'示例合作方'}).click();
+      assert.equal(await el('#titleTaxId').inputValue(),'C12345678901234567');await el('#mCancel').click();
     });
     await check(`${width} 约价档案不以约定额计算欠款`,page,async()=>{
       await go('/staff/#summary');await el('.book-menu summary').click();await el('#agreements').click();
@@ -502,6 +525,7 @@ try {
     await check(`${width} 代收默认结清、显式分次到账、尾款自动计损耗和日期筛选`,page,async()=>{
       await go('/staff/#summary');await el('[data-post="payment"][data-customer="C02"]').click();
       await el('#bkChannel').selectOption('agency');await el('#partnerNew').click();await el('#partnerName').fill('演示代收方');await el('#bkEvidence').fill('TEST-DS');
+      await el('#partnerTax').fill('D12345678901234567');
       await el('#bkAt').fill('2026-12-19');await el('#bkAmount').fill('2200');await el('#bkReceived').check();
       await el('#bkReturnAt').fill('2026-12-19');await el('#bkReturnAmount').fill('100');
       assert.equal(await el('#bkSettle').isChecked(),true);
@@ -540,11 +564,17 @@ try {
         assert.equal(await el('.ov-bar.business strong').innerText(),'69,400.00');
         assert.equal(await el('.ov-service strong').evaluateAll(list=>list.reduce((n,v)=>n+Number(v.textContent.replaceAll(',','')),0)),69400);
         assert.ok(Math.abs(await el('.ov-service span:last-child').evaluateAll(list=>list.reduce((n,v)=>n+parseFloat(v.textContent),0))-100)<0.05);
+        assert.equal(await el('.ov-bar.invoice strong').innerText(),'24,600.00');
+        await el('.ov-invoices [data-s="invoice"]').click();
         assert.equal(await el('.ov-item strong').evaluateAll(list=>list.reduce((sum,v)=>sum+Number(v.textContent.replaceAll(',','')),0)),44600);
         assert.ok(Math.abs(await el('.ov-item span:last-child').evaluateAll(list=>list.reduce((sum,v)=>sum+parseFloat(v.textContent),0))-100)<0.05);
-        await el('.ov-item').filter({hasText:'数据分析服务'}).click();
-        assert.match(await el('.ov-bills details[open]').innerText(),/DEMO-20261205/);
-        await el('.ov-service').filter({hasText:'纯生信'}).click();
+        assert.match(await el('.ov-bills .ov-caption').innerText(),/按税则号类别/);
+        const billGroup=el('.ov-bills details').filter({has:el('.ov-item').filter({hasText:'咨询服务费'})});
+        assert.equal(await billGroup.locator('.ov-item strong').innerText(),'3,200.00');
+        await billGroup.locator('.ov-item').click();
+        assert.match(await billGroup.innerText(),/DEMO-20261205/);assert.doesNotMatch(await billGroup.innerText(),/票面项目/);
+        await el('.ov-service').filter({hasText:'分析'}).click();
+        assert.match(await el('.ov-services details[open]').innerText(),/分析服务/);
         assert.equal(await el('.ov-services details[open] .ov-line').count(),2);
         await shot('overview-finance');
         await el('#ovFrom').fill('2026-12-15');await el('#ovTo').fill('2026-12-15');

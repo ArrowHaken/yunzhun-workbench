@@ -383,7 +383,7 @@ test('合作方资料仅财务可读写，销售提成和客户查询不返回�
   t.after(()=>{server.closeAllConnections();server.close();});
   const base='http://127.0.0.1:'+server.address().port;
   const send=area=>fetch(base+'/'+area+'/api/settlement/partner',{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({requestId:'partner-test-01',revision:0,partner:{name:'测试合作方',contactInfo:'内部对账联系方式',extra:'未授权字段'}})});
+    body:JSON.stringify({requestId:'partner-test-01',revision:0,partner:{name:'测试合作方',taxNo:'910000000000000001',contactInfo:'内部对账联系方式',extra:'未授权字段'}})});
   for(const role of ['customer','sales']){
     assert.equal((await send(role)).status,403);
     assert.equal((await fetch(base+'/'+role+'/api/settlement')).status,403);

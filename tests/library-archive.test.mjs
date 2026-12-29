@@ -11,8 +11,8 @@ const fixture=()=>({ORDERS:[{id:'o1',no:'A'},{id:'o2',no:'B'}],SAMPLES:[{id:'s1'
   LD:{a:{seq:{seqco:'甲方',orderG:'10.5'}},b:{},c:{}}});
 const post={revision:0,orderNo:'A',refs:['L1','L2'],vendor:'乙方',receivedAt:'2026-12-21',externalNo:'R1',
   fields:[{name:'回执号',value:'017',ref:'L2',unit:''}],files:[{ref:'',name:'原件.csv',data:'data:text/csv;base64,YSxiCg=='}]};
-function api(lab,dir){
-  const archive=libraryArchive({dir,getLab:()=>lab,readBody:req=>JSON.stringify(req.body),json:(res,code,data)=>Object.assign(res,{code,data})});
+function api(lab,dir,commitLab){
+  const archive=libraryArchive({dir,getLab:()=>lab,commitLab,readBody:req=>JSON.stringify(req.body),json:(res,code,data)=>Object.assign(res,{code,data})});
   const call=async (url,body,expected=200,viewer=staff)=>{
     const res={setHeader(){},writeHead(code,headers){Object.assign(this,{code,headers});},end(b){this.data=b;}};
     await archive({method:body?'POST':'GET',url:'/api/library-archive'+url,body,headers:{'content-type':'application/json'}},res,viewer);
@@ -143,6 +143,37 @@ test('禁止跨单、无效附件、错误编号和越权写入，失败不占�
   lab.LIBRARIES[2].no='L1';
   await call('',null,400);
 });
+test('台账按原单编号选择公司，不改数量、同单其他行、历史回件与送测流水',async()=>{
+  const lab=fixture(),call=api(lab,null,next=>Object.assign(lab,next));
+  const change={action:'setVendor',orderNo:'A',ref:'L1',vendor:'诺禾',revision:0,labRevision:0};
+  assert.deepEqual((await call('')).companies,['诺禾','瑞普基因','海普洛斯 · 华大']);
+  await api(lab)('',change,403);
+  await call('',change,403,{...staff,canWriteArchive:false});
+  await call('',change,403,{role:'sales',id:'s'});
+  for(const patch of [{vendor:'其他'},{ref:'L3'},{orderNo:'B'}])await call('',{...change,...patch},400);
+  for(const patch of [{revision:1},{labRevision:1},{labRevision:undefined}])await call('',{...change,...patch},409);
+  assert.deepEqual(await call('',change),{ok:true,revision:0,labRevision:1});
+  assert.deepEqual(lab.LD,{a:{seq:{seqco:'诺禾',orderG:'10.5'}},b:{},c:{}});
+  const get=async()=>(await call('?orderNo=A')).rows;
+  let [a,b]=await get();
+  assert.deepEqual([a.plannedVendor,a.remaining,a.sent,a.batches,b.plannedVendor],['诺禾',10.5,0,[],'']);
+  const batch={...change,action:'dispatch',amount:3,unit:'G'};
+  await call('',batch,409);
+  await call('',{...batch,labRevision:1});
+  await call('',{...change,labRevision:1},409);
+  await call('',{...change,revision:1,labRevision:1,vendor:'瑞普基因'});
+  await call('',{...post,revision:1});
+  [a,b]=await get();
+  assert.deepEqual([a.plannedVendor,a.remaining,a.batches.map(r=>r.vendor),b.plannedVendor,b.reportCount],['瑞普基因',7.5,['诺禾'],'',1]);
+  const update={...change,revision:2,labRevision:2};
+  lab.LIBRARIES[0].st={seq:{state:'已提交'}};
+  await call('',update,400);
+  lab.ORDERS[0].cancelled=true;
+  await call('',{...update,ref:'L2'},400);
+  assert.ok((await get()).every(r=>r.cancelled && !r.vendorEditable));
+  assert.equal(lab.rev,2);
+});
+
 test('分批登记按编号累计、拒绝超量，未填总量不代填',async()=>{
   const lab=fixture(),call=api(lab);
   const batch={action:'dispatch',orderNo:'A',vendor:'甲方',ref:'L1',amount:'0.125',revision:0};

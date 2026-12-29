@@ -36,7 +36,7 @@ async function run(width){
     await page.goto(origin+'/sales/');await $('.ord').first().waitFor();await change('许嘉宁');
   };
   const fits=async where=>{
-    const bad=await page.evaluate(()=>Array.from(document.querySelectorAll('html,.ord,.ord-family,.ord-origin,.ord-act,.invite-row,.pb-b,.pb-f,.plrow,.part-row,.quick-date,button,dialog[open],.entry-line'))
+    const bad=await page.evaluate(()=>Array.from(document.querySelectorAll('html,.ord,.ord-family,.ord-origin,.ord-act,.invite-row,.pb-b,.pb-f,.plrow,.part-row,#platRow,.quick-date,button,dialog[open],.entry-line'))
       .filter(e=>e.clientWidth && e.scrollWidth>e.clientWidth+1).map(e=>[e.id || e.className,e.clientWidth,e.scrollWidth]));
     assert.deepEqual(bad,[],`${width} ${where} ${JSON.stringify(bad)}`);
   };
@@ -45,7 +45,42 @@ async function run(width){
     const result=await response.json();assert.equal(result.ok,true,JSON.stringify(result));
     await $('#pbOk').waitFor({state:'detached'});await refresh();return result;
   };
+  const platforms=['Illumina X plus','Illumina NovaSeq 6000','华大','真迈'];
+  const platform=$('#plat2'),detailPlatform=$('#detailBody dt').filter({hasText:'测序平台'}).locator('+ dd');
+  async function checkPlatforms(){
+    const legacy=[['illumina','','illumina'],['novaseq','NovaSeq X Plus','NovaSeq X Plus'],
+      ['illumina','旧型号','illumina · 旧型号'],['Illumina X plus','NovaSeq X Plus','Illumina X plus'],
+      ['Illumina NovaSeq 6000','NovaSeq 6000','Illumina NovaSeq 6000']];
+    for(const [i,[platform,model]] of legacy.entries()){
+      store.orders.push({id:'platform-'+i,no:'HISTORY-'+i,customerId:'C01',salesId:'sales-demo',signed:true,data:{platform,model}});
+    }
+    await refresh();
+    for(const [i,[,,label]] of legacy.entries()){
+      await $('#ord-platform-'+i+' .ord-no').click();assert.equal(await detailPlatform.innerText(),label);
+      await page.keyboard.press('Escape');
+    }
+    await $('[data-sect=new]').click();await $('#list .item').first().click();await $('[data-mode=fill]').click();
+    assert.equal(await $('#model2,#platformModels').count(),0);
+    assert.deepEqual(await platform.evaluate(el=>Array.from(el.options).filter(o=>!o.disabled).map(o=>[o.text,o.value])),
+      platforms.map(name=>[name,name]));
+    await $('#kit2').selectOption('华大3端');assert.equal(await platform.inputValue(),'华大');
+    for(const name of [...platforms,'']){
+      await $('#kit2').selectOption('10X 5端 v2');assert.equal(await platform.inputValue(),'');
+      await $('#typePick button').first().click();await $('#speciesPick button').first().click();await $('#names input').fill('平台核对');
+      if(name===platforms[0]){
+        const before=posts.length;await $('#btnSubmit').click();await $('#plat2:focus').waitFor();
+        assert.match(await $('#toast').innerText(),/请选择测序平台/);assert.equal(posts.length,before);
+      }
+      await platform.selectOption(name || platforms[0]);await fits('平台 '+name);
+      if(!name){await $('#seqPick [data-v="不测序"]').click();assert.equal(await platform.isVisible(),false);}
+      await $('#btnSubmit').click();await $('#done.on').waitFor();
+      for(const row of [last('intake'),store.intakes.at(-1)])assert.deepEqual([row.seq,row.platform,row.model],[!!name,name,'']);
+      await $('#btnAgain').click();assert.equal(await platform.inputValue(),'');
+    }
+    console.log('PASS',width,'四项平台显示与提交一致、未选拦截、重填清空、不测序、历史平台与型号');
+  }
   try{
+    await launch();await checkPlatforms();
     await launch();
     const plan=$('.ord').filter({hasText:'PO-20261222-03'});
     await plan.locator('[data-act=report]').click();await $('#rpSent').click();
@@ -80,21 +115,23 @@ async function run(width){
     assert.equal(await $('#collect').inputValue(),yesterday);assert.equal(await $('#send').inputValue(),'');
     await $('#addr').fill('测试楼 101');
     await $('#visitUp').getByText('今天').click();await $('#typePick button').first().click();await $('#speciesPick button').first().click();
-    await $('#kit2').selectOption('10X 5端 v2+TCR+BCR');await $('#plat2').selectOption('novaseq');await $('#model2').fill('NovaSeq X Plus');
+    await platform.selectOption('Illumina X plus');await $('#kit2').selectOption('10X 5端 v2+TCR+BCR');
     assert.deepEqual(await $('[data-part]').evaluateAll(list=>list.map(e=>e.value)),['100','10','10']);
     await $('#amt1').fill('25');await $('#unit1').selectOption('M');
     await $('#seqPick [data-v="不测序"]').click();await $('#seqPick [data-v="测序"]').click();
+    assert.equal(await platform.inputValue(),'Illumina X plus');
     await $('#cnt').fill('3');const names=['甲-样本','乙-样本','丙-样本'];
     for(const [i,name] of names.entries())await $('#names input').nth(i).fill(name);
     await fits('文库与日期');await $('#btnSubmit').click();await $('#copyIntake').waitFor();
     const intake=store.intakes.at(-1);
     assert.equal(await $('#doneNo').innerText(),intake.no);assert.equal(intake.orderId,undefined);
-    assert.deepEqual([intake.send,intake.collect,intake.visitDate,intake.platform,intake.model,intake.readlen],['',yesterday,today,'novaseq','NovaSeq X Plus','150']);
+    assert.deepEqual([intake.send,intake.collect,intake.visitDate,intake.platform,intake.model,intake.readlen],['',yesterday,today,'Illumina X plus','','150']);
     assert.deepEqual(intake.parts.map(p=>[p.name,p.amount,p.unit]),[['主库','100','G'],['TCR','25','M'],['BCR','10','G']]);
     await $('#copyIntake').click();const link=new URL(await copied());
     assert.equal(link.origin,origin);assert.deepEqual(Object.fromEntries(link.searchParams),{code:customer.code,intakeId:intake.id});
     assert.ok(!posts.some(r=>r.url().endsWith('/convert')));
     await $('#btnAgain').click();await $('#kit2').selectOption('分析服务');
+    assert.equal(await platform.isVisible(),false);
     assert.equal(await $('#seqPick').isVisible(),false);assert.equal(await $('#amtRow').isVisible(),false);
     await $('#kit2').selectOption('10X 5端 v2');assert.equal(await $('#amtRow').isVisible(),true);
     await $('#kit2').selectOption('分析服务');await $('#typePick button').first().click();
@@ -135,6 +172,7 @@ async function run(width){
     assert.equal(unplanned.loadJudge.total,0);assert.deepEqual(unplanned.loadJudge.missing,[]);assert.equal(unplanned.canIssueProject,false);
     const premature=/缺少结果|0\/0|上机结果|计费数量|上机核对/;
     assert.doesNotMatch(await parent.innerText(),premature);await parent.locator('.ord-no').click();
+    assert.equal(await detailPlatform.innerText(),'Illumina X plus · PE150');
     assert.doesNotMatch(await $('#detailBody').innerText(),premature);await page.keyboard.press('Escape');
     await parent.getByText('补单价').click();assert.doesNotMatch(await $('.planbox').innerText(),premature);
     assert.equal(await $('#quoteReason').count(),0);await $('#quotePrice').fill('0');await $('#quoteSave').click();

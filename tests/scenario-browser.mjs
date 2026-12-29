@@ -204,7 +204,7 @@ async function check(width) {
     assert.ok(await $('[data-sh-key=addG]').isEditable());
     await back(); await status(trial,'add');
     await $('[data-open="lab-PO-1221-01"] .oc-open').click(); await stage(2);
-    await $('[data-review-order]').click();
+    await $('[data-rv-open]').click();
     await saveThrough($('[data-grade-review]'), b=>b.action==='grade_review');
     await $('.ok-rev').waitFor(); await $('[data-review-account]').click(); await $('#orderQuery').waitFor();
     assert.equal(await $('#railReview').count(),0);await status('PO-1221-01','load');

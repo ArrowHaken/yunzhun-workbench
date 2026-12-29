@@ -26,6 +26,8 @@
     "test:orders": "node tests/order-browser.mjs"
   },
   "dependencies": {
+    "jszip": "3.10.2",
+    "saxes": "5.0.1",
     "sharp": "0.35.6"
   },
   "devDependencies": {

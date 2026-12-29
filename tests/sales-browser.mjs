@@ -447,7 +447,8 @@ async function run(width,height){
     try{
       await original.goto((await copied()).split('\n').at(-1));
       await original.locator('#projectSignForm').waitFor();
-      const content=await original.locator('#projectSign').innerText();
+      await original.locator('.ps-extra summary').click();
+      const content=await original.locator('#projectSign').textContent();
       assert.match(content,/检测\/分析服务项目确认单.*送样单位.*追加测序.*肆仟元整.*4,000\.00.*甲方（送样方）签章.*乙方（收样方）签章/s);
       assert.doesNotMatch(content,/签名码|签认码/);assert.ok(content.includes(number) && content.includes(doc.providerDate));
       assert.ok(!content.includes(nextNumber));
@@ -510,7 +511,7 @@ async function run(width,height){
     await from.fill('2026-11-18');await to.fill('2026-12-21');
     const expected=mine.items.filter(r=>r.kind==='payment' && r.receivedAt>='2026-11-18' && r.receivedAt<='2026-12-21');
     assert.equal(await rows.count(),expected.length);
-    assert.doesNotMatch(await $('#mineResults').innerText(),/预付抵扣|已锁账|当月预计/);
+    assert.doesNotMatch(await $('#mineResults').innerText(),/余额抵扣|已锁账|当月预计/);
     const total=expected.reduce((n,r)=>n+Math.round(100*(r.estimate || 0)),0)/100;
     assert.equal(await $('.mine-totals b').first().innerText(),total.toLocaleString('zh-CN',{minimumFractionDigits:2}));
     assert.match(await november.locator('summary').innerText(),/已审核 · 未发放/);
@@ -532,7 +533,7 @@ async function run(width,height){
     await checkLayout('commission');
     await from.fill('2026-12-28');await $('#mineResults [role=alert]').waitFor();assert.equal(await rows.count(),0);
     await to.fill('2026-12-28');assert.equal(await rows.count(),1);
-    assert.match(await rows.innerText(),/2026-12-28 · 预付抵扣.*420\.00.*待审核 · 未发放/s);
+    assert.match(await rows.innerText(),/2026-12-28 · 余额抵扣.*420\.00.*待审核 · 未发放/s);
     await from.fill('2026-12-27');await to.fill('2026-12-27');await $('#mineResults').filter({hasText:'暂无提成记录'}).waitFor();
     await to.fill('');assert.equal(await rows.count(),2);
     await $('#mineAll').click();assert.equal(await rows.count(),mine.items.length);

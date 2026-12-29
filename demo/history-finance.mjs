@@ -31,7 +31,7 @@ function plan(orders){
     const invoiceAt=later(due(signed,[2,6,3,9,1,4,12,5][i%8]),lastInvoice.get(customerId) || '');
     if(recent!==1 && recent!==4){
       const invoice=add('invoice',invoiceAt,recent===3?Math.ceil(total*0.6):total,{
-        autoInvoiceContract:true,issuerType:'self',issuer:'云准',title:companyName,invoiceItem:o.serviceType==='纯生信'?'数据分析服务':'技术服务',
+        issuerType:'self',issuer:'云准',title:companyName,taxCategory:'研发和技术服务',invoiceItem:'技术服务',
         invNo:invoiceAt.replaceAll('-','')+String(6101+i)});
       if(invoice)lastInvoice.set(customerId,due(invoiceAt,1));
     }

@@ -56,9 +56,9 @@ export function projectDocument(store,order,context,displayNo){
   return {kind:'project',orderNo:order.no,displayNo,...terms,
     category:serviceCategory(service),customerContact:intake.agent || d.agent || order.customerName || d.custname,companyType:type,planNote,
     customerName:order.customerName || d.custname,companyName:order.companyName || d.custorg,
-    sendDate:d.senddate || d.send || d.visitDate || order.at,phone:intake.phone || d.phone || customer?.phone || customer?.phones?.[0] || '',
+    sendDate:d.senddate || d.send || intake.send || d.visitDate || intake.visitDate || order.at,phone:intake.phone || d.phone || customer?.phone || customer?.phones?.[0] || '',
     provider:'云准医药科技（广州）有限公司',serviceType:service,kit:d.kit || d.kittype || '',
-    libraryType:[...new Set((intake.parts || []).map(p=>p.name).filter(Boolean))].join('、'),
+    libraryType:[...new Set((intake.parts?.length?intake.parts:d.parts || []).map(p=>p.name).filter(Boolean))].join('、'),
     note:intake.authorRole==='customer'?intake.remark || '':'',
     samples:judge?.passed || (order.samples || []).map(s=>typeof s==='string'?s:s.name || s.sampleName || '')};
 }
@@ -156,7 +156,7 @@ export async function confirmationPreview(req,res,url,store,{json,readBody},loca
   const document={uppercaseYuan:uppercaseYuan(doc.total)};
   for(const name of ['orderNo','displayNo','total','quantity','unitPrice','customerName','companyName','sendDate','phone',
     'provider','serviceType','kit','libraryType','note','samples','companySeal','confirmationTemplate','providerPhone',
-    'providerDate','signedAt','signer','signature','companyType','customerContact','planNote','items'])if(doc[name]!=null)document[name]=doc[name];
+    'providerDate','signedAt','signer','signature','companyType','customerContact','planNote','items','paper'])if(doc[name]!=null)document[name]=doc[name];
   if(doc.sellerSignature){
     const {name,phone,signature}=doc.sellerSignature;
     document.sellerSignature={name,phone,signature};
@@ -187,7 +187,7 @@ export function orderSummary(o,labState,store,viewer,staffView){
   if(o.sign || o.signedVersions){
     o=structuredClone(o);
     for(const doc of [o.sign?.draft,o.sign?.snapshot,...(o.signedVersions || [])])if(doc){
-      delete doc.sellerSignature;delete doc.companySeal;delete doc.confirmationTemplate;delete doc.signature;delete doc.providerPhone;
+      delete doc.sellerSignature;delete doc.companySeal;delete doc.confirmationTemplate;delete doc.signature;delete doc.providerPhone;delete doc.paper;
       if(doc.kind==='project'){delete doc.phone;delete doc.note;delete doc.samples;}
     }
     delete o.signCode;

@@ -72,6 +72,9 @@ async function check(width){
     assert.equal(await p('input[data-k=kit]').inputValue(),service);
     await p('[data-qfor=send] button').first().click();
     await p('[data-k=type] button').first().click();await p('[data-k=species] button').first().click();
+    const platforms=['Illumina X plus','Illumina NovaSeq 6000','华大','真迈'];
+    assert.deepEqual(await p('.pick[data-k=platform] [data-v]').evaluateAll(els=>els.map(el=>el.dataset.v)),platforms);
+    await p('.pick[data-k=platform] [data-v="Illumina NovaSeq 6000"]').click();
     await p('#fCount').fill('3');
     await p('input[data-k=phone]').fill('00000000000');
     await p('input[data-k=remark]').fill('示例备注 <复核>');
@@ -82,8 +85,9 @@ async function check(width){
     await p('[data-name-in="1"]').fill(names[1]);await p('#bAct').click();await p('#cfOk').waitFor();
     assert.deepEqual(await pending(),filled);
     assert.deepEqual(await p('.cfsam-i .t').allTextContents(),names);
+    await p('.cf-document summary').click();
     const receipt=await p('#pager').innerText();
-    assert.match(receipt,/送样信息确认单.*不构成合同，不产生费用，无需签章/s);
+    assert.match(receipt,/送样信息确认单.*本单为送样登记凭证，不构成合同、不产生费用、无需签章/s);
     for(const text of ['南澜研究院','林书妍','00000000000','示例备注 <复核>','组学',service,'样本数量'])assert.ok(receipt.includes(text),text);
     assert.doesNotMatch(receipt,/7138|单价|合计|签名码|签署|￥/);
     assert.equal(await p('#pager canvas, #pager [data-act=sign]').count(),0);
@@ -98,6 +102,8 @@ async function check(width){
     const order=(await read('/sales/api/orders',seller2)).orders.find(o=>o.no===no);
     assert.equal(order.data.salesname,'周明远');assert.equal(order.data.custorg,'南澜研究院');
     assert.equal(order.data.custname,'林书妍');
+    assert.equal(order.data.platform,platforms[1]);
+    assert.equal((await read('/lab/api/state')).state.ORD[order.labOrderId].order.platform,platforms[1]);
     assert.equal(order.sampleCount,3);assert.deepEqual(order.samples.map(s=>s.name),names);
     assert.ok(!(await read('/sales/api/orders')).orders.some(o=>o.no===no));
     assert.equal(order.lifecycleLabel,'待收样');assert.ok(order.labOrderId);
@@ -110,11 +116,15 @@ async function check(width){
     await l('#orderQuery').fill(names[2]);assert.equal(await l('.ocord-row').count(),1);
     await incoming.locator('.oc-open').click();await l('.top-prog').waitFor();
     await l('#railBack').click();await l('#railPhotos').click();await l('#q').fill(no);
-    await l('#view .ord').filter({hasText:'缺收样图'}).click();assert.equal(await l('.sblk').count(),3);
+    assert.equal(await l('#nMiss').innerText(),'0');
+    await l('#view .ord[data-open="'+order.labOrderId+'"]').click();assert.equal(await l('.sblk').count(),3);
+    assert.equal(await l('.slot .lb').filter({hasText:'收样图（选填）'}).count(),3);
     for(const name of names)assert.ok((await l('#view').innerText()).includes(name));
     await portal.goto(url.href);await p('[data-open="'+order.id+'"]').waitFor();
     assert.equal(await p('#cuNew,#fCount').count(),0);
     assert.equal(await p('[data-open="'+order.id+'"]').count(),1);
+    await p('[data-open="'+order.id+'"]').click();await p('#pager').filter({hasText:platforms[1]}).waitFor();
+    await portal.goto(url.href);await p('[data-open="'+order.id+'"]').waitFor();
     assert.equal(await p('[data-open="lab-PO-1222-03"]').count(),0);
     await p('[data-open="lab-PO-1222-04"]').click();await p('#pager').filter({hasText:'NL-07-3'}).waitFor();
     await $('[data-sect=orders]').click();await $('#ord-'+order.id+' summary').click();

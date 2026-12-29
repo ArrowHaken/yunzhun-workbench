@@ -29,7 +29,8 @@ export function canChangeOrder(viewer,order) {
 // The pre-signing portal is a separate projection, never a spread of a staff record.
 export function customerOrder(viewer,o) {
   required(viewer?.role==='customer' && ownsOrder(viewer,o),'无权查看该订单');
-  const data=select(o.data || {},['custname','custorg','salesname','senddate','type','species','kit','amt']);
+  const data=select(o.data || {},['custname','custorg','salesname','senddate','type','species','kit','amt',
+    ...(viewer.scope==='customer'?['platform','model','readlen','noseq']:[])]);
   return {...select(o,['id','no','legacyNo','at','stage','stageLabel','lifecycleLabel','sampleCount','signed']),data,
     ...(viewer.scope==='customer' && o.serviceKind==='analysis' && o.parentOrderId?{analysisParentId:o.parentOrderId}:{}),
     lifecycleGroup:['todo','doing','done'].includes(o.lifecycleGroup)?o.lifecycleGroup:(o.stage==='completed' || o.archive?.at?'done':'doing'),
@@ -44,6 +45,7 @@ export function customerIntake(viewer,item) {
   return {...select(item,['id','no','at','customer','company','agent','phone','send','visit','addr','visitDate',
     'type','species','site','collect','ship','kit','seq','platform','model','readlen','sortHas','sort','sortNote','sales','count','status','orderId','confirmedAt']),
     ...(item.authorRole==='customer'?select(item,['remark']):{}),
+    ...(item.paper?.key==='intake' && item.paper.layout===1?{paper:structuredClone(item.paper)}:{}),
     names:(item.names || []).filter(x=>typeof x==='string'),parts:(item.parts || []).map(p=>select(p,['name','amount','unit']))};
 }
 
@@ -118,11 +120,22 @@ export function freezeSignature(order,document,signer,at,signature) {
   return structuredClone(snapshot);
 }
 
+// 网关的初始名单不含后来新建的档案。只在登记、核价时按当前档案补足，不改会话权限。
+function registrationCustomerIds(store,viewer) {
+  required(viewer?.id && viewer.role==='sales' && Array.isArray(viewer.customerIds),'未获邀约权限');
+  const ids=new Set(viewer.customerIds),seen=new Set();
+  for(const c of store.customers || []){
+    if(!c.id || c.disabled || c.deletedAt || seen.has(c.id))ids.delete(c.id);
+    else if(c.createdById===viewer.id && (c.pending===true || c.approvedAt))ids.add(c.id);
+    seen.add(c.id);
+  }
+  return ids;
+}
+
 // An invitation is a quote reference, never an alternative to customer login.
 export function saveInvite(store,viewer,body) {
   const {customerId,requestId}=body;
-  required(viewer?.id && viewer.role==='sales' && Array.isArray(viewer.customerIds) &&
-    viewer.customerIds.includes(customerId),'无权为该客户登记邀约');
+  required(registrationCustomerIds(store,viewer).has(customerId),'无权为该客户登记邀约');
   const customer=store.customers.find(c=>c.id===customerId && !c.deletedAt && !c.disabled);
   required(customer && typeof requestId==='string' && /^[\w-]{8,100}$/.test(requestId),'邀约编号或客户无效');
   const serviceName=clean(body.serviceName),unitPrice=clean(body.unitPrice);
@@ -141,13 +154,12 @@ export function saveInvite(store,viewer,body) {
 }
 
 export function listInvites(store,viewer) {
-  required(viewer?.id && viewer.role==='sales' && Array.isArray(viewer.customerIds),'未获邀约权限');
+  const customers=registrationCustomerIds(store,viewer);
   // Converted invitations keep their original quote and may still be marked 'filled'.
   const converted=new Set((store.orders || []).map(o=>o.inviteId).filter(Boolean));
   for(const item of store.intakes || []){
     if(item.inviteId && (item.orderId || item.confirmedAt || item.status==='converted'))converted.add(item.inviteId);
   }
-  const customers=new Set(viewer.customerIds);
   return (store.invites || []).filter(i=>i.id && i.salesId===viewer.id && customers.has(i.customerId) &&
     !i.revokedAt && !i.orderNo && !i.orderId && !converted.has(i.id) && ['saved','sent','filled'].includes(i.status))
     .reverse().map(i=>select(i,['id','at','customerId','customerName','company','serviceName','status','intakeNo']));
@@ -164,7 +176,7 @@ export function openInvite(store,customerId,inviteId) {
 
 export function confirmQuote(store,order,viewer,body) {
   required(canChangeOrder(viewer,order) && !order.sign?.token && !order.sign?.draft && order.no===body.orderNo &&
-    Array.isArray(viewer.customerIds) && viewer.customerIds.includes(order.customerId),'无报价确认权限');
+    registrationCustomerIds(store,viewer).has(order.customerId),'无报价确认权限');
   const invite=store.invites?.find(i=>i.id===order.inviteId && i.orderNo===order.no && !i.revokedAt &&
     i.customerId===order.customerId && i.salesId===viewer.id);
   const unitPrice=clean(body.unitPrice),reason=clean(body.reason);
@@ -217,7 +229,7 @@ export function intakeOnce(store,viewer,body,create) {
   const client=viewer.role==='customer'?viewer.customerId:content.customerId;
   required(client && (viewer.role!=='customer' || viewer.scope==='customer'),'无客户登记权限');
   if(viewer.role==='customer')required(typeof inviteId==='string' && inviteId,'请使用销售发来的下单链接');
-  if(viewer.role==='sales') required(viewer.customerIds?.includes(client),'客户不在本人负责范围');
+  if(viewer.role==='sales') required(registrationCustomerIds(store,viewer).has(client),'客户不在本人负责范围');
   for(const key of ['id','no','authorId','authorRole','orderId','confirmedAt','discardedAt','status','salesId','requestDigest','quotePending']) delete content[key];
   if(viewer.role==='customer') for(const key of ['unitPrice','price','contractId','signedAmount']) delete content[key];
   content.customerId=client;

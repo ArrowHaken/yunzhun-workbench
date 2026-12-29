@@ -8,6 +8,10 @@ const split = main.indexOf('seqdate');
 const first = main.slice(0, split);
 const second = [...seq.slice(0, seq.indexOf('addG')), ...main.slice(main.indexOf('addG'))];
 export const editorColumns = [first,second];
+export const identityColumns = [
+  {key:'ldate',label:'上机日期',w:108},
+  {key:'custname',label:'客户姓名',w:100}
+];
 const moved = main.slice(split).map((key, i) => ({key, from: split+i, to: second.indexOf(key), alias:seq.indexOf(key)}));
 const value = cell => String(cell?.v ?? '');
 
@@ -63,6 +67,52 @@ function remap(sheet, from, to) {
 
 function replacePair(payload, pair, a, b) {
   return {...payload, sheets:payload.sheets.map(s => s === pair.left ? a : s === pair.right ? b : s)};
+}
+
+// Only the connected editor has the two extra columns. Old clients, snapshots and
+// synchronization keep the same addresses. Never copy a display name back to OA.
+export function identityLayout(payload, rows, previous) {
+  const source = pair(payload);
+  check(source && source.left.id==='sheet-1' && source.right===payload.sheets[1]);
+  const read = Array.isArray(rows);
+  const byRef = read && new Map(rows.map(row=>[row.ref,row]));
+  const sheets=editorColumns.map((keys,i)=>{
+    const expanded=[keys[0],...identityColumns.map(c=>c.key),...keys.slice(1)];
+    const sheet=remap(payload.sheets[i],read?keys:expanded,read?expanded:keys);
+    const platform=keys.indexOf('plat'),display=expanded.indexOf('plat');
+    if(platform>=0){
+      // Widen only the original default; keep custom widths and old-client layout.
+      if(read && sheet.colWidths[display]===78)sheet.colWidths[display]=180;
+      if(!read && previous?.sheets[i]?.colWidths?.[platform]===78 && sheet.colWidths[platform]===180)sheet.colWidths[platform]=78;
+    }
+    // The grid formula engine accepts A1 references (including ranges).
+    for(const [pos,item] of Object.entries(sheet.cells)){
+      if(!value(item).startsWith('='))continue;
+      const v=item.v.replace(/"(?:[^"]|"")*"|\b([A-Za-z]+)(\d+)\b/g,(ref,letters,n)=>{
+        if(!letters)return ref;
+        const index=[...letters.toUpperCase()].reduce((k,ch)=>k*26+ch.charCodeAt(0)-64,0)-1;
+        if(!index || index>=(read?keys:expanded).length)return ref;
+        if(!read)check(index>identityColumns.length,'公式不能引用只读身份列');
+        let name='';
+        for(let col=index+(read?1:-1)*identityColumns.length+1;col;col=Math.floor((col-1)/26))
+          name=String.fromCharCode(65+(col-1)%26)+name;
+        return (letters===letters.toLowerCase()?name.toLowerCase():name)+n;
+      });
+      sheet.cells[pos]={...item,v};
+    }
+    if(read){
+      identityColumns.forEach((c,k)=>{sheet.colWidths[k+1]=c.w;});
+      for(const [ref,r] of rowIndex(sheet)){
+        const row=byRef.get(ref);
+        if(!row || row.loadExcluded)continue;
+        identityColumns.forEach(({key},k)=>{
+          if(row[key])sheet.cells[r+':'+(k+1)]={v:row[key]};
+        });
+      }
+    }
+    return sheet;
+  });
+  return replacePair(payload,source,...sheets);
 }
 
 export function editorLayout(payload) {

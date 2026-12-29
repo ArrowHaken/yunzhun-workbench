@@ -94,11 +94,11 @@ async function check(width,readOnly=false){
     await context.addCookies([{name:'ordinary',value:'ordinary-session',url:origin}]);
     await context.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
-      if(u.origin!==origin || (u.pathname!=='/customer/' && u.pathname!==endpoint)){
+      if(u.origin!==origin || !['/customer/','/customer/confirmation-forms.js',endpoint].includes(u.pathname)){
         unexpected.push(u.pathname);return route.abort();
       }
       const headers=await req.allHeaders();
-      if(headers.referer || u.pathname==='/customer/' && headers['x-view-token'])unexpected.push('extra credentials');
+      if(headers.referer || u.pathname!==endpoint && headers['x-view-token'])unexpected.push('extra credentials');
       if(u.pathname===endpoint){
         if(u.search || headers.cookie || headers['x-view-token']!==(invalid?'invalid':key))unexpected.push('wrong signing scope');
         if(req.method()==='GET')reads++;
@@ -133,7 +133,7 @@ async function check(width,readOnly=false){
       await page.goto(url.href);await $('#signStatus[data-state=readonly]').waitFor();await isolated();
     };
     const legacy={...document,serviceType:'旧项目',libraryType:'原建库类型',quantity:2,unitPrice:'6000.05',sellerSignature:null,companySeal:''};
-    for(const k of ['customerContact','companyType','planNote','items'])delete legacy[k];
+    for(const k of ['customerContact','companyType','planNote','items','paper'])delete legacy[k];
     await preview(legacy);
     assert.match(await $('.ps-parties').innerText(),/销售签名未上传.*公司电子章未上传/s);
     assert.deepEqual(await $('.ps-lines tbody td').allTextContents(),['1','旧项目','原建库类型','2','6,000.05','12,000.10','示例 <核对>']);
@@ -157,12 +157,17 @@ async function check(width,readOnly=false){
     await page.route(origin+endpoint,r=>r.abort(),{times:1});
     await page.goto(url.href);await $('#signRetry').click();
     await $('#signStatus').waitFor();await isolated();
-    const text=await $('#projectSign').innerText();
+    await $('.ps-extra summary').click();
+    const text=await $('#projectSign').textContent();
+    assert.equal(await $('.yz-confirmation .yz-lines th').count(),7);
+    assert.equal(await $('.yz-parties tr').count(),5);
+    assert.equal(await $('.yz-list [data-paragraph]').count(),6);
+    for(const n of [28,39,40,41,42,43,44,45])assert.equal(await $(`[data-paragraph="${n}"]`).textContent(),document.paper.lines[n]);
     for(const part of [document.displayNo,document.customerName,document.companyName,document.provider,document.sendDate,document.phone,
-      document.providerDate,'分析服务','6,000.05','￥12,000.10','人民币壹万贰仟元壹角','示例 <核对>','本机流程验证，不具有合同效力。'])assert.ok(text.includes(part),part);
+      document.providerDate,'分析服务','6,000.05','￥12,000.10','人民币（大写）壹万贰仟元壹角','示例 <核对>','本机流程验证，不具有合同效力。'])assert.ok(text.includes(part),part);
     assert.doesNotMatch(text,/签名码|专属码|更换后的模板|不应出现/);
     assert.deepEqual(await $('#signSamples span').allTextContents(),['A-1','B-2']);
-    const details=()=>$('.ps-info,.ps-lines,.ps-total,#signPlanNote,#signCustomerNote').allTextContents();
+    const details=()=>$('.ps-info,.yz-info,.yz-lines,.yz-list,#signPlanNote').allTextContents();
     const originalDetails=await details();
     assert.equal(await $('#signContact').textContent(),'送样联系人');
     assert.ok(document.companyType);assert.equal(await $('#signCompanyType').textContent(),document.companyType);
@@ -170,11 +175,11 @@ async function check(width,readOnly=false){
     if(readOnly){
       assert.equal(await $('#signStatus').getAttribute('data-state'),'readonly');
       assert.equal(await $('#sellerSignature,#companySeal').count(),2);
-      assert.equal(await $('form,canvas,button').count(),0);assert.equal(posts.length,0);
+      assert.equal(await $('form,canvas,button:not([data-print],[data-size])').count(),0);assert.equal(posts.length,0);
       await layout('readonly');return;
     }
-    assert.deepEqual(await $('.ps-items tbody td').allTextContents(),
-      ['1','分析','分析服务','1','6,000.05','6,000.05','2','测序','加测','1 G','6,000.05','6,000.05']);
+    assert.deepEqual(await $('.yz-lines tbody:first-of-type td').allTextContents(),
+      ['1','分析服务','','1','6,000.05','6,000.05','示例 <核对>','2','加测','','1 G','6,000.05','6,000.05','']);
     assert.ok(text.includes(document.providerPhone) && text.includes(document.sellerSignature.name));
     assert.equal(await $('#signNote').textContent(),document.confirmationTemplate.note);
     assert.equal(await $('#signNote b').count(),0);
@@ -222,17 +227,18 @@ async function check(width,readOnly=false){
     assert.equal(order().signedVersions.length,1);assert.ok(order().sign.snapshot.signature===png);
     if(stale){
       await stale.locator('#signSubmit').click();await stale.locator('#signStatus[data-state=signed]').waitFor();
-      assert.match(await stale.locator('.ps-parties').innerText(),/甲方经办人/);
+      assert.match(await stale.locator('.yz-party-ink').first().textContent(),/甲方经办人/);
       assert.equal(order().signedVersions.length,1);await stale.close();
     }
     await page.reload();await $('.ps-notice').filter({hasText:'完整签署链接'}).waitFor();await isolated();
     await page.goto(url.href+'&code=DEMO01&to=new&invite=ignored');await $('#customerSignature').waitFor();
     await isolated();assert.ok(await $('#customerSignature').getAttribute('src')===png);
     assert.deepEqual(await details(),originalDetails);
-    assert.equal(await $('form,canvas,button').count(),0);assert.match(await $('.ps-parties').innerText(),/甲方经办人/);
+    assert.equal(await $('form,canvas,button:not([data-print],[data-size])').count(),0);assert.match(await $('.yz-party-ink').first().textContent(),/甲方经办人/);
     assert.equal(await $('#signNote').textContent(),document.confirmationTemplate.note);
     assert.ok(await $('#companySeal').getAttribute('src')===document.companySeal);
     await layout('signed');
+    if(process.env.SHOTS && !touch)await page.pdf({path:process.env.SHOTS+'/signed.pdf',preferCSSPageSize:true,printBackground:true});
   }finally{await context.close();server.closeAllConnections();server.close();}
 }
 

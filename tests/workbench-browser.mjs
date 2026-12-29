@@ -51,14 +51,14 @@ async function test(width){
     await page.goto(origin+'/gridsheet/d/demo');await $('#yzSyncBtn:enabled').waitFor();
     await page.waitForFunction(()=>window.YZ?.read && window.YZ.currentRevision?.() && /^已保存/.test(document.querySelector('#saveText').textContent.trim()));
     const row=await page.evaluate(()=>Array.from({length:100},(_,i)=>i).find(i=>window.YZ.read(i,0)==='HX260004'));
-    assert.equal(typeof row,'number');assert.equal(await page.evaluate(r=>window.YZ.read(r,5),row),'SPRI');
-    const put=page.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith('/workbook'));
-    await page.evaluate(r=>window.YZ.write(r,6,'PC-AB'),row);assert.ok((await put).ok());
+    assert.equal(typeof row,'number');assert.equal(await page.evaluate(r=>window.YZ.read(r,7),row),'SPRI');
+    const put=page.waitForResponse(r=>r.request().method()==='PUT' && new URL(r.url()).pathname.endsWith('/workbook'));
+    await page.evaluate(r=>window.YZ.write(r,8,'PC-AB'),row);assert.ok((await put).ok());
     await page.waitForFunction(()=>/^已保存/.test(document.querySelector('#saveText').textContent.trim()));
     const synced=page.waitForResponse(r=>r.url().endsWith('/api/sync') && r.request().method()==='POST');
     await $('#yzSyncBtn').click();const d=await (await synced).json();assert.ok(d.ok,JSON.stringify(d));
     assert.ok(d.stats.pulled && d.stats.pushed,JSON.stringify(d));
-    await page.waitForFunction(r=>window.YZ.read(r,20)==='IP-MAY',row);
+    await page.waitForFunction(r=>window.YZ.read(r,22)==='IP-MAY',row);
     assert.equal((await api('/lab/api/state')).state.LD['ref-TEST-04'].lib.purlot,'PC-AB');
     await shot('synced');assert.deepEqual(issues,[]);console.log('PASS',width,'左侧切换、滚动位置、固定值、编号候选及双向手动同步');
   }catch(e){await shot('failed');console.error(width,page.url(),issues,await $('#yzSyncHint,#saveText,#toast').allTextContents());throw e;}

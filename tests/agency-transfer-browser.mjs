@@ -38,11 +38,16 @@ async function verify(browser,width,legacy=false){
     const body=posts.at(-1);assert.equal(body.transferMode,mode);
     assert.ok(!('fee' in body) && !('transferFee' in body));
   }
-  async function newPayment(id,partner,action='payment'){
-    await go('summary/client/'+id);await $(`[data-post="${action}"][data-customer="${id}"]`).click();
+  async function newPayment(id,partner){
+    await go('summary/client/'+id);await $(`[data-post="payment"][data-customer="${id}"]`).click();
     await $('#bkChannel').selectOption('agency');
-    if(!partner){await $('#partnerNew').click();await $('#partnerName').fill(newName);}
-    else await $('#bkPartner').selectOption('id:'+partner);
+    if(!partner){
+      await $('#partnerNew').click();await $('#partnerName').fill(newName);
+      assert.ok(await $('#partnerTax').isVisible());assert.ok(await $('#partnerTax').evaluate(e=>e.validity.valueMissing));
+      await $('#partnerTax').fill('913000000000000001');
+    }else{
+      await $('#bkPartner').selectOption('id:'+partner);assert.equal(await $('#partnerTax').count(),0);
+    }
     await $('#bkEvidence').fill('DS-'+id);await $('#bkAt').fill('2026-12-15');await $('#bkAmount').fill('7000');
   }
   try{
@@ -74,12 +79,13 @@ async function verify(browser,width,legacy=false){
       assert.deepEqual(store,original);assert.equal(posts.length,0);
       await $('#bkChannel').selectOption('direct');await save('payment');
       assert.equal(store.payments.at(-1).channel,'direct');await $('.account-flow').filter({hasText:'7,000.00'}).waitFor();
-      flag='true';await newPayment('C04','old','advance');await $('#bkReceived').check();
+      flag='true';await newPayment('C04','old');await $('#bkReceived').check();
       assert.match(await $('#bkLeft').innerText(),/新版财务服务/);assert.ok(await $('#bkSave').isDisabled());
-      await $('#bkReceived').uncheck();await save('advance');await $('[data-transfer]').waitFor();
-      assert.equal(store.advances.at(-1).channel,'agency');assert.equal((await read()).totals.agencyPending,7140);
-      await $('[data-post="invoice"]').click();await $('#newInvoiceContract').click();await $('#lgAmt').fill('7000');await $('#invoiceItem').fill('技术服务');
-      await $('#lgInvNo').fill('FP-OLD-001');await save('invoice');
+      await $('#bkReceived').uncheck();await save('payment');await $('[data-transfer]').waitFor();
+      assert.equal(store.payments.at(-1).channel,'agency');assert.equal((await read()).totals.agencyPending,7140);
+      assert.equal(store.advances.length,0);
+      await $('[data-post="invoice"]').click();await $('#lgAmt').fill('7000');
+      await $('#taxCategory').selectOption('研发和技术服务');await $('#lgInvNo').fill('FP-OLD-001');await save('invoice');
       await $('.account-flow').filter({hasText:'FP-OLD-001'}).waitFor();
       assert.equal(store.invoiceDocs.length,1);assert.equal(posts.length,3);
       assert.deepEqual(store.collectionTransfers,original.collectionTransfers);assert.deepEqual(errors,[]);
@@ -98,6 +104,7 @@ async function verify(browser,width,legacy=false){
     assert.equal(store.financeRevision,1);assert.equal(store.collectionTransfers.length,2);
 
     const partner=store.financePartners.find(p=>p.name===newName);
+    assert.equal(partner.taxNo,'913000000000000001');assert.equal(store.financePartners.find(p=>p.id==='old').taxNo,undefined);
     await newPayment('C04',partner.id);assert.equal(await $('#bkLeft').innerText(),'待转回 7,000.00 元');
     await save('payment',undefined);await $('[data-transfer]').click();
     assert.equal(await $('#trFee,#trReason,#trFeeOnly').count(),0);assert.ok(await $('#trSettle').isChecked());

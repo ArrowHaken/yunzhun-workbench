@@ -144,7 +144,7 @@ async function check(width){
       await $('#sheetTabs .sheet-tab').nth(i).click();
       await $(i?'#yzSeqBand':'#yzBand').waitFor();
       await $(`.yz-flt-col option:nth-child(${n+1}):last-child`).waitFor({state:'attached'});
-      await $('#yzFltCnt').filter({hasText:'2 / 47 行'}).waitFor();
+      await $('#yzFltCnt').filter({hasText:'2 / 126 行'}).waitFor();
       assert.equal(await $('.yz-band').count(),1);
       assert.equal(await $('#colHeaderTrack .col-head').count(),n);
       assert.ok(await $('#colHeaderTrack').evaluate((track,idx)=>{
@@ -259,7 +259,7 @@ async function check(width){
     assert.equal(await $('#tbody tr').count(),2);await checkLedger();await back(multi,'index-ledger');
     assert.equal(await search.inputValue(),'test-03');
     await row(multi).locator('[data-related=gridsheet]').click();
-    await $('#yzFltCnt').filter({hasText:'2 / 47 行'}).waitFor();
+    await $('#yzFltCnt').filter({hasText:'2 / 126 行'}).waitFor();
     assert.equal(await $('.yz-flt-q').inputValue(),multi);
     assert.deepEqual(await $('#yzFlt,.app-header,.header-actions,.doc-block').evaluateAll(els=>els.filter(el=>el.scrollWidth>el.clientWidth+2).map(e=>e.className)),[]);
     assert.equal(await $('.is-flt-hit[data-col="0"]').count(),2);

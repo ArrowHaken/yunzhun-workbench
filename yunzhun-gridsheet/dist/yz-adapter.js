@@ -19,9 +19,13 @@
 
   // The editor and the server project the same two legacy schemas by field key.
   var seqSchema = window.YZ_SEQ_SCHEMA;
+  var identity = window.YZ_IDENTITY_COLUMNS || [];
   for (const schema of [S,seqSchema]) {
+    const company=schema?.columns?.find(c=>c.key==='seqco');
+    if (company) company.options=['诺禾','瑞普基因','海普洛斯 · 华大'];
     const ref=schema?.columns?.find(c=>c.key==='seqno');
     if (ref) ref.label='文库编号';
+    if (ref && identity.length) schema.columns.splice(1,0,...identity.map(c=>({...c,group:'pre',readonly:true,identity:true})));
   }
   if (seqSchema?.columns && S.columns.some(c => c.group === 'seq')) {
     var original = new Map(S.columns.map(c => [c.key, c]));
@@ -30,7 +34,7 @@
       .map(c => c.pull && c.key !== 'seqno' && original.has(c.key) ? original.get(c.key) : c)
       .concat(S.columns.filter(c => c.group === 'add').map(c => extra.get(c.key) || c));
     var platform = seqSchema.columns.find(c => c.key === 'plat');
-    if (platform?.options) platform.options = [...new Set(platform.options.concat('NovaSeq','NovaSeq X Plus','NovaSeq 6000'))];
+    if (platform) platform.options = ['Illumina X plus','Illumina NovaSeq 6000','华大','真迈'];
     seqSchema.groups.add = S.groups.add;
     S.columns = S.columns.filter(c => c.group !== 'seq' && c.group !== 'add');
   }
@@ -50,8 +54,11 @@
     return String(t).trim();
   }
 
+  function isLinkedBook() {
+    return identity.length ? /\/d\/demo\/?$/.test(location.pathname) : currentTitle() === YZ_DOC_TITLE;
+  }
   function inScope() {
-    if (currentTitle() !== YZ_DOC_TITLE) return false;
+    if (!isLinkedBook()) return false;
     var active = document.querySelector('#sheetTabs .sheet-tab.is-active');
     return !active || active === document.querySelector('#sheetTabs .sheet-tab') || onSecondSheet();
   }
@@ -192,7 +199,7 @@
   // 给表格本体调用的钩子：返回非空字符串就表示拦下这次写入。
   // 只有扩增表才按这套规则拦，别的表列含义完全不同，不能套用。
   window.YZ = window.YZ || {};
-  window.YZ.isLinkedBook = function () { return currentTitle() === YZ_DOC_TITLE; };
+  window.YZ.isLinkedBook = isLinkedBook;
   window.YZ.check = function (r, c, v) {
     if (!inScope()) return null;
     var msg = check(c, v);
@@ -323,7 +330,12 @@
     if (track) {
       var start = vp.scrollLeft + g.width, end = vp.scrollLeft + vp.clientWidth;
       for (var band of track.children) {
-        if (band.classList.contains('yz-g-pre')) continue;
+        if (band.classList.contains('yz-g-pre')) {
+          // Only the reference stays pinned. Its group must not cover the next headers.
+          band.dataset.fullWidth ||= parseFloat(band.style.width);
+          band.style.width=Math.max(g.width,Number(band.dataset.fullWidth)-offset)+'px';
+          continue;
+        }
         var x = parseFloat(band.style.left), w = parseFloat(band.style.width);
         var l = Math.max(0, start - x), r = Math.max(0, x + w - end);
         band.style.paddingInline = Math.min(w,l) + 'px ' + Math.min(w,r) + 'px';
@@ -359,7 +371,7 @@
             : col.type === 'num' ? '数字'
             : col.type === 'select' ? '从清单选'
             : col.type === 'staff' ? '从人员名单选' : '文本';
-      h.title = full + '（' + t + '）';
+      h.title = full + '（' + (col.readonly?'只读':t) + '）';
     });
   }
 
@@ -582,6 +594,17 @@
 
     vp.addEventListener('scroll', syncScroll, { passive: true });
 
+    // Range deletes and clipboard writes bypass the editor's per-cell check.
+    function protectIdentity(e) {
+      if (!identity.length || !inScope() || e.target!==vp) return;
+      const cell=activeCell(), anchor=window.YZ.anchor?.() || cell;
+      if (!cell || Math.min(cell.c,anchor.c)>identity.length) return;
+      if (e.type==='keydown' && !['F2','Delete','Backspace'].includes(e.key) &&
+          (e.ctrlKey || e.metaKey || e.altKey || e.key.length!==1)) return;
+      e.preventDefault();e.stopImmediatePropagation();toast('身份信息由实验台带入，不能手改');
+    }
+    for (const type of ['keydown','paste','cut']) vp.addEventListener(type,protectIdentity,true);
+
     // The virtual grid hit-tests by scroll position, not by the painted cell.
     vp.addEventListener('pointerdown', function (e) {
       if (!inScope() || !vp.scrollLeft || e.button !== 0 || !window.YZ.moveTo) return;
@@ -598,7 +621,7 @@
     // 双击下拉类字段：直接给清单，不让手打
     vp.addEventListener('dblclick', function (e) {
       var p = cellAt(e.target);
-      if (inScope() && p && p.c === FREEZE_COL) {
+      if (inScope() && p && (p.c === FREEZE_COL || activeColumns()[p.c]?.identity)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
@@ -728,12 +751,11 @@
      「同时满足」。命中的行高亮，其余压暗；要看细节就摊开结果小表。
      不动单元格、不动行高，所以不会把数据搞乱，清除后立刻复原。 */
   var FLT = { q: '', rows: null, bar: null, ncol: 0, sig: '', conds: [], labels: [] };
-  // Projection only: editor addresses, selections, widths and the save payload
-  // always refer to the original 23/21 columns. Both tabs use the frozen ref.
+  // Extra search fields do not duplicate the columns already shown in the grid.
   var orderView=null,viewSignature='',showDispatchUnits=false;
   var viewFields=[['orderNo','订单号'],['runName','上机样本名'],['ldate','上机日期'],['kittype','试剂盒类型'],
     ['model','测序平台型号'],['partsText','各文库下单量'],['sentParts','分批送出'],['sent','累计已送'],
-    ['remaining','剩余'],['receivedG','分次收到（G）'],['receivedM','分次收到（M）']];
+    ['remaining','剩余'],['receivedG','分次收到（G）'],['receivedM','分次收到（M）']].filter(([key])=>!identity.some(c=>c.key===key));
   var dispatchKeys=['sentParts','sent','remaining'];
   function dispatchUnit(item){return item.unit || 'G';}
   // Legacy G-only exports retain numeric cells. Mixed books label each row;
@@ -1311,7 +1333,7 @@
       m.labels.forEach(function (lb,c) {
         var th = document.createElement('th');
         th.textContent = lb;
-        if(c>=FLT.nativeCount){th.className='yz-oa-field';th.title='OA 记录 · 只读';}
+        if(c>=FLT.nativeCount || (inScope() && activeColumns()[c]?.identity)){th.className='yz-oa-field';th.title='OA 记录 · 只读';}
         trh.appendChild(th);
       });
       thead.appendChild(trh);
@@ -1379,7 +1401,7 @@
             selB = { i: i, c: c };
             paintSel();
           });
-          if(c>=FLT.nativeCount){
+          if(c>=FLT.nativeCount || (inScope() && activeColumns()[c]?.readonly)){
             td.setAttribute('aria-readonly','true');td.title=v || 'OA 未登记';
             tr.appendChild(td);return;
           }
@@ -1838,8 +1860,11 @@
     document.body.classList.toggle('yz-flt-on', on);
     /* 非扩增表第一行是表头，永远保持清晰，不跟着压暗 */
     var headerRow = inScope() ? -1 : 0;
+    var cols=headerRow<0 && activeColumns();
     Array.prototype.forEach.call(cells, function (el) {
       var r = Number(el.dataset.row);
+      if(cols && cols[el.dataset.col]?.identity)el.setAttribute('aria-readonly','true');
+      else el.removeAttribute('aria-readonly');
       var dim = on && r !== headerRow && !FLT.rows.has(r);
       el.classList.toggle('is-flt-dim', dim);
       el.classList.toggle('is-flt-hit', on && FLT.rows.has(r));
@@ -1924,7 +1949,7 @@
       if(n)hint+=' · '+n+' 处冲突';
       if(locked)hint+=' · '+locked+' 处只读';
       btn.querySelector('.yz-sync-text').textContent='与实验台同步';
-      var places=(st.conflicts || []).map(function(c){return c.no+' · '+c.sheet+' 第 '+c.row+' 行第 '+c.col+' 列';});
+      var places=(st.conflicts || []).map(function(c){return c.no+' · '+c.sheet+' 第 '+c.row+' 行第 '+(c.col>1?c.col+identity.length:c.col)+' 列';});
       btn.title=[hint].concat(places).join('\n');
       syncHint(hint,n>0);return;
     }
@@ -2009,12 +2034,14 @@
       // 刷新会丢掉 /d/<id> 路由，人就被甩回首页了。
       var ok = d.revision===version.baseRevision;
       try {
-        if (!ok && docId && serial===editSerial && saved()) {
-          var w = await fetch(API + '/documents/' + encodeURIComponent(docId) + '/workbook',
+        if ((!ok || identity.length) && docId && serial===editSerial && saved()) {
+          var w = await fetch(API + '/documents/' + encodeURIComponent(docId) + '/workbook'+(identity.length?'?view=identity':''),
             { headers: { accept: 'application/json' } });
           if (w.ok) {
             var wb = await w.json();
             if (serial===editSerial && saved() && inScope() && wb.revision===d.revision && window.YZ.applyPayload) {
+              var activeId=document.querySelector('#sheetTabs .sheet-tab.is-active')?.dataset.sheetId;
+              if(wb.payload.sheets.some(s=>s.id===activeId))wb.payload.activeSheetId=activeId;
               ok = window.YZ.applyPayload(wb.payload, wb.revision);
               if (ok && linkedOrder) {linkedOrder.dirty=true;schedule();}
             }

@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import {demo} from './preview.mjs';
 import {exampleView,displayOrder} from '../demo/report-examples.mjs';
 import {reportTemplateAt} from '../yunzhun-staff-desk/templates.mjs';
+import {readReplacement} from '../yunzhun-staff-desk/forms.mjs';
 
 async function host(t){
   const server=demo({monthly:true}).listen(0,'127.0.0.1');
@@ -37,6 +38,42 @@ test('模板限定内勤写入，通知仅给销售，禁止覆盖并发编辑�
   assert.doesNotMatch(JSON.stringify(msgs),/companySeal|confirmationTemplate|data:image/);
 });
 
+test('Word 两张母版只给内勤，预览不落库，换错单与过期版本不可覆盖，恢复不改旧单',async t=>{
+  const {get,post,update}=await host(t);
+  const root='/staff/api/templates',load=async()=>await (await get(root)).json();
+  const original=await load();
+  const JSZip=createRequire(import.meta.url)('jszip');
+  for(const key of ['confirmation','intake']){
+    const download='/api/templates?download='+key;
+    for(const role of ['customer','sales'])assert.equal((await get('/'+role+download)).status,403);
+    const {editable,paper}=original.forms[key];
+    const file=await get('/staff'+download),buf=Buffer.from(await file.arrayBuffer());
+    assert.match(file.headers.get('content-type'),/wordprocessingml/);
+    const zip=await JSZip.loadAsync(buf);
+    assert.ok(!Object.keys(zip.files).some(name=>/docProps|media|comments|embeddings/.test(name)));
+    assert.deepEqual(await readReplacement(key,{docx:buf.toString('base64')}),editable.map(n=>paper.lines[n]));
+    assert.equal((await update('paper',{key:key==='intake'?'confirmation':'intake',docx:buf.toString('base64')},0)).status,400);
+    zip.file('word/document.xml',(await zip.file('word/document.xml').async('string')).replace('云准','另一家'));
+    assert.equal((await update('paper',{key,docx:await zip.generateAsync({type:'base64'})},0)).status,400);
+  }
+  const intake=original.forms.intake,issue=requestId=>post('/sales/api/intake',{requestId,customerId:'C01',count:1,names:['一号'],kit:'分析服务',paper:{lines:['外部输入']}});
+  const earlier=await (await issue('earlier-form')).json();assert.ok(earlier.id);
+  const text=intake.editable.map(n=>intake.paper.lines[n]);text[0]='新条文 A < B & C';
+  const value={key:'intake',text};
+  const preview=await (await post(root,{key:'paper',value,revision:0,preview:true})).json();
+  assert.equal(preview.paper.lines[31],text[0]);assert.deepEqual(await load(),original);
+  const revised=await (await update('paper',value,0)).json();assert.deepEqual(revised.forms.intake.paper,preview.paper);
+  assert.equal((await get(root+'?download=intake&revision=0')).status,409);
+  assert.equal((await update('paper',{key:'intake',restore:true},0)).status,409);
+  const later=await (await issue('later-form')).json();assert.ok(later.id);
+  assert.equal((await (await issue('earlier-form')).json()).id,earlier.id);
+  const restored=await (await update('paper',{key:'intake',restore:true},1)).json();
+  assert.equal(restored.forms.intake.paper.version,3);assert.deepEqual(restored.forms.intake.paper.lines,intake.paper.lines);
+  const {intakes}=await (await get('/staff/api/intakes')).json();
+  assert.deepEqual(intakes.find(r=>r.id===earlier.id).paper,intake.paper);
+  assert.deepEqual(intakes.find(r=>r.id===later.id).paper,preview.paper);
+});
+
 test('确认单发起时固定电子章和标题附注，重发、清章换版不改原件，无效链接和列表不可见',async t=>{
   const {get,post,update}=await host(t);
   const sharp=createRequire(import.meta.url)('sharp');
@@ -54,6 +91,10 @@ test('确认单发起时固定电子章和标题附注，重发、清章换版�
   assert.equal(first.document.total,4000);assert.equal(first.canSign,false);
   assert.equal((await update('companySeal','',2)).status,200);
   assert.equal((await update('confirmation',{title:'确认书第二版',note:''},3)).status,200);
+  const {editable,paper}= (await (await get('/staff/api/templates')).json()).forms.confirmation;
+  assert.deepEqual(first.document.paper,paper);
+  const text=editable.map(n=>paper.lines[n]);text[0]='新单条款';
+  assert.equal((await update('paper',{key:'confirmation',text},4)).status,200);
   assert.deepEqual(await link(),draft);assert.deepEqual(await render(token),first);
   for(const area of ['staff','sales','customer'])assert.doesNotMatch(await (await get('/'+area+'/api/orders')).text(),/data:image|companySeal|confirmationTemplate|确认书第一版/);
 });

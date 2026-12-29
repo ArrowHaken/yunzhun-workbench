@@ -15,6 +15,7 @@ async function check(width){
   const root='http://127.0.0.1:'+app.address().port;
   const page=await browser.newPage({viewport:{width,height:880},locale:'zh-CN'});
   const errors=[];
+  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.copied=s;}}}));
   page.on('pageerror',e=>errors.push(e.message));
   page.on('response',r=>{if(r.status()>=400)errors.push([r.url(),r.status()]);});
   page.setDefaultTimeout(6200);
@@ -29,10 +30,38 @@ async function check(width){
     await $('#orderQuery').fill(no);
     await row.locator('[data-related=index-ledger]').click();
     await target.waitFor();assert.equal(await $('#tbody tr').count(),2);
+    assert.equal(await $('.views button').filter({hasText:'OA 订单'}).count(),0);
+    const sibling=$(`#tbody tr[data-ref="${other}"]`);
+    const company=sibling.locator('.vendor select');
+    const names=['诺禾','瑞普基因','海普洛斯 · 华大'];
+    assert.deepEqual(await company.locator('option').allTextContents(),['选择公司',...names]);
+    assert.match(await sibling.locator('.vendor').innerText(),/云岚数据/);
+    await company.selectOption('诺禾');
+    await sibling.locator('.vendor small').waitFor({state:'detached'});
+    assert.deepEqual((await json('/register/api/library-archive?orderNo='+no)).rows.map(r=>[r.plannedVendor,r.sent]),[['云岚数据',0],['诺禾',0]]);
+    assert.equal(await $('#sentCount').isHidden(),true);
+    await $('[data-view=wait]').click();await $('#tabs [data-company=nuohe]').click();
+    await sibling.waitFor();assert.equal(await $('#tbody tr').count(),1);
+    await sibling.locator('input').check();assert.ok(await $('#markSent').isHidden());
+    await $('#copyForm').click();
+    const form=await $('body').evaluate(()=>window.copied.split('\t'));
+    assert.equal(form.length,19);assert.equal(form[5],other);assert.equal(form[11],'80');
+    await $('#clearSel').click();await $('#tabs [data-company=pending]').click();
+    assert.equal(await $('#tbody tr').count(),1);await target.waitFor();
+    await $('#tabs [data-company=all]').click();await $('[data-view=all]').click();
     for(const [i,amount] of [12,18].entries()){
-      await target.locator('.dispatch').click();await $('#dispatchAmount').fill(String(amount));await $('#dispatchSubmit').click();
+      await target.locator('.dispatch').click();await $('#dispatchVendor').selectOption(names[i]);
+      await $('#dispatchAmount').fill(String(amount));await $('#dispatchSubmit').click();
       await target.locator('summary').filter({hasText:`${i+1} 批`}).waitFor();
     }
+    await $('[data-view=sent]').click();assert.equal(await $('#tbody tr').count(),2);
+    for(const [id,n] of [['nuohe','12'],['ruipu','18']]){
+      await $(`#tabs [data-company=${id}]`).click();assert.equal(await $('#tbody tr').count(),1);
+      assert.equal(await target.locator('.g b').textContent(),n);
+    }
+    await $('[data-view=all]').click();assert.equal(await target.locator('.g b').textContent(),'50');
+    assert.ok(await $('html').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await screenshot(page,'combined');
     await back();await row.locator('[data-related=gridsheet]').click();
     await $('#yzFltCnt').filter({hasText:'2 / 47 行'}).waitFor();
     await $('[data-sheet-id="sheet-seq"]').first().click();await $('#yzFindReport').click();
@@ -42,6 +71,8 @@ async function check(width){
     await screenshot(page,'filter');await cell.click();
     await panel.locator('[data-new]').click();
     await panel.locator('[name=all]').check();
+    assert.equal(await panel.locator('[name=vendor]').inputValue(),'');
+    await panel.locator('[name=vendor]').fill('诺禾');
     await panel.locator('[name=externalNo]').fill('Q-123');
     for(const [i,id] of [ref,other].entries()){
       if(i)await panel.locator('[data-add]').click();
@@ -101,7 +132,7 @@ async function check(width){
     await page.goto(root+'/register/');await page.locator(`#tbody tr[data-ref="${other}"] .oa-report button`).filter({hasText:'查看报告'}).click();
     await page.locator('dialog.yz-library-archive article img').evaluate(el=>el.decode());
     assert.deepEqual(errors,[]);
-    console.log('PASS',width,'按单定位、分批登记、两编号共用报告、原件下载、图片归属、邮件档案切回保留筛选与详情、无目录加载');
+    console.log('PASS',width,'按单定位、三公司归类、跨公司分批、同单不串行、模板复制、报告和无目录回退');
   }catch(e){await screenshot(page,'error');console.error(errors);throw e;}
   finally{await page.close();app.closeAllConnections();app.close();}
 }

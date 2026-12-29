@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {businessDate,fen,settle} from '../yunzhun-staff-desk/settlement.mjs';
-import {book,record,workbook,financeAlerts} from '../yunzhun-staff-desk/finance.mjs';
+import {book,record,workbook,financeAlerts,customerBalance} from '../yunzhun-staff-desk/finance.mjs';
 import {openingTemplate,readOpening} from '../yunzhun-staff-desk/opening.mjs';
 
 const row={orderId:'o1',no:'PO-1',date:'2025-01-01',customerId:'a',signed:true,signedAmount:30000,
@@ -155,7 +155,7 @@ test('原单拆成多个展示行不能重复收款，独立收费项不沿用�
   const split=book(s,[{...row,rowKey:'line-one'},{...row,rowKey:'line-two'}]);
   assert.equal(split.totals.actualIncome,0);assert.equal(split.totals.unassigned,31000);
   assert.equal(split.review.filter(item=>item.reason.includes('签认主单')).length,2);
-  assert.match(split.review.at(-1).reason,/暂不转预付/);
+  assert.match(split.review.at(-1).reason,/暂不计入可用余额/);
   const b=book(s,[row,{...row,rowKey:'add',isExtra:true,separatelySigned:true,includedInParent:false,
     discount:0,signedAmount:3000,signedAt:'2025-01-12',actualStartedAt:null}]);
   assert.equal(b.totals.actualIncome,31000);
@@ -232,7 +232,8 @@ test('Excel 回读：总表、项目表、分配和余额与计算结果完全�
   const b=settle({rows:[row],entries:[payment,invoice]});
   const wb=new ExcelJS.Workbook();
   await wb.xlsx.load(await workbook(b,ExcelJS));
-  assert.equal(wb.worksheets.length,10);
+  assert.equal(wb.worksheets.length,12);
+  assert.deepEqual(wb.worksheets.slice(-2).map(x=>x.name),['代收结算票','已开票未回款']);
   for (const ws of wb.worksheets.slice(0,3)) {
     const column=ws.getRow(1).values.indexOf('应收');
     assert.equal(ws.getRow(2).getCell(column).value,b.totals.actualIncome);
@@ -267,11 +268,20 @@ test('授权后按单改挂，不改签认人或客户；历史票款不自动�
   post(s,'payment',{amount:100});assert.throws(()=>post(s,'reassign',b,admin),/未分配/);
 });
 
-test('没有签单的已复核客户可以预付，既不产生应收也不产生提成',()=>{
-  const s=store();s.orders=[];
-  assert.equal(book(s,source()).clients.find(c=>c.customerId==='b').count,0);
-  post(s,'advance',{customerId:'b',amount:5000});
-  const b=book(s,source());assert.deepEqual([b.totals.availableAdvance,b.totals.actualIncome,b.commissions.items.length],[5000,0,0]);
+test('首单签字前回款全额留存，之后只预留签认金额，历史单列收款仍兼容',()=>{
+  for(const action of ['payment','advance']){
+    const s=store();s.orders[0].sign=null;
+    const read=()=>book(s,[{orderId:'o1'}]);
+    const {id}=post(s,action,{amount:5000});
+    const first=read();
+    assert.deepEqual([first.totals.availableAdvance,first.totals.actualIncome,first.commissions.items.length],[5000,0,0]);
+    assert.equal(first.totals.received,5000);
+    if(action==='payment')assert.equal(s.advances,undefined);
+    s.orders[0].sign={signedAt:'2025-01-15',snapshot:{total:3200}};
+    const next=read();
+    assert.deepEqual([next.totals.received,next.totals.reserved,next.totals.availableAdvance,next.totals.tailUnpaid],[5000,3200,1800,0]);
+    assert.equal(next.reservations[0].entryId,id);assert.equal(next.entries.length,1);
+  }
 });
 
 test('签了几单算几单，按订单日从旧到新填，预留部分即使暂缓也不催收',()=>{
@@ -322,7 +332,7 @@ test('代收、跨客户预付款和合作开票共用档案；更名不改原�
   const partnerId=s.financePartners[0].id;
   assert.equal(s.payments[0].partnerId,partnerId);
   assert.equal(s.financePartners[0].taxNo,'91330100123456789A');
-  const doc={autoInvoiceContract:true,issuerType:'partner',partnerId,title:'单位',invoiceItem:'服务',invNo:'FP-01',evidence:'PJ-01'};
+  const doc={autoInvoiceContract:true,issuerType:'partner',partnerId,title:'单位',taxCategory:'咨询服务费',invoiceItem:'服务',invNo:'FP-01',evidence:'PJ-01'};
   post(s,'invoice',doc);
   const part=get().commissions.items[0];
   for(const operation of ['approve','lock'])post(s,'review',{month:part.month,operation,ids:[part.id]});
@@ -351,12 +361,16 @@ test('建档与记账一起成功或失败；重复、越权、无凭据和无�
   const cmd={partner,requestId:'partner-create-01'};
   const {id}=post(s,'partner',cmd);
   assert.deepEqual(post(s,'partner',cmd),{id,replayed:true});
-  const doc={autoInvoiceContract:true,issuerType:'partner',partnerId:id,title:'单位',invoiceItem:'服务',invNo:'FP-01',evidence:'PJ-01'};
+  const doc={autoInvoiceContract:true,issuerType:'partner',partnerId:id,title:'单位',taxCategory:'咨询服务费',invoiceItem:'服务',invNo:'FP-01',evidence:'PJ-01'};
   post(s,'invoice',doc);
   const before=structuredClone(s);
   assert.throws(()=>post(s,'partner',{partner:{name:'示例 公司(甲)'}}),/已建档/);
-  assert.throws(()=>post(s,'partner',{partner:{...partner,name:'新名'}}),/信用代码已用于/);
-  assert.throws(()=>post(s,'partner',{partner:{name:'新名',taxNo:'xx'}}),/信用代码应为/);
+  assert.throws(()=>post(s,'partner',{partner:{...partner,name:'新名'}}),/税号已用于/);
+  assert.throws(()=>post(s,'partner',{partner:{name:'新名',taxNo:'xx'}}),/税号应为/);
+  assert.throws(()=>post(s,'partner',{partner:{name:'新名'}}),/合作方税号/);
+  assert.throws(()=>post(s,'partner',{partnerId:id,partner:{name:'新名',taxNo:' '}}),/合作方税号/);
+  assert.throws(()=>post(s,'payment',{channel:'agency',partner:{name:'新名'},evidence:'DS-02'}),/合作方税号/);
+  assert.throws(()=>post(s,'invoice',{...doc,invNo:'FP-02',partnerId:'',partner:{name:'新名'}}),/合作方税号/);
   assert.throws(()=>post(s,'partner',{partner,partnerId:id,revision:0}),/账目已更新/);
   assert.throws(()=>post(s,'partner',{partner},{id:'other'}),/权限/);
   assert.throws(()=>post(s,'partner',{partner:{name:'   '}}),/全称/);
@@ -366,7 +380,7 @@ test('建档与记账一起成功或失败；重复、越权、无凭据和无�
   assert.throws(()=>post(s,'advance',{channel:'agency',partner:{name:'新公司'}}),/凭据/);
   assert.throws(()=>post(s,'invoice',{...doc,issuerType:'self'}),/不能关联/);
   assert.throws(()=>post(s,'invoice',{...doc,partner:{name:'新公司'}}),/已有合作方/);
-  assert.throws(()=>post(s,'invoice',{...doc,partnerId:'',partner:{name:'新公司'},issuer:'另一家'}),/不符/);
+  assert.throws(()=>post(s,'invoice',{...doc,partnerId:'',partner:{name:'新公司',taxNo:'910000000000000012'},issuer:'另一家'}),/不符/);
   assert.deepEqual(s,before);
 });
 
@@ -374,10 +388,10 @@ test('补档只关联核对过的历史代收和合作开票，保留原名，�
   const s=store(),get=()=>book(s,source());
   const data={channel:'agency',agent:'公司甲',evidence:'DS-01',amount:1000};
   post(s,'payment',data);post(s,'advance',{...data,agent:'公司甲分部'});
-  const doc={autoInvoiceContract:true,issuerType:'partner',issuer:data.agent,title:'单位',invoiceItem:'服务',invNo:'FP-01',evidence:'PJ-01'};
+  const doc={autoInvoiceContract:true,issuerType:'partner',issuer:data.agent,title:'单位',taxCategory:'咨询服务费',invoiceItem:'服务',invNo:'FP-01',evidence:'PJ-01'};
   post(s,'invoice',doc);post(s,'invoice',{...doc,issuerType:'self',invNo:'FP-02'});
   const original=structuredClone([s.payments,s.invoiceDocs,s.advances]),prior=get();
-  const body={partner:{name:'甲公司全称'},historyName:data.agent,historyCount:2};
+  const body={partner:{name:'甲公司全称',taxNo:'910000000000000010'},historyName:data.agent,historyCount:2};
   assert.throws(()=>post(s,'partner',{...body,historyCount:3}),/历史流水已变化/);
   const {id}=post(s,'partner',body);
   assert.deepEqual([s.payments,s.invoiceDocs,s.advances],original);
@@ -392,7 +406,7 @@ test('补档只关联核对过的历史代收和合作开票，保留原名，�
   assert.throws(()=>post(s,'partner',later),/历史流水已变化/);
 });
 
-test('超收沿用原凭据转预付，后续签名月审不重复到账，不能回填已消耗的余款',()=>{
+test('超收沿用原凭据留存余额，后续签名月审不重复到账，不能回填已消耗的余款',()=>{
   const s=store();s.orders[0].sign.snapshot.total=7000;
   const readRows=()=>s.orders.map((o,i)=>i?{orderId:o.id}:row);
   const get=()=>book(s,readRows());
@@ -407,6 +421,26 @@ test('超收沿用原凭据转预付，后续签名月审不重复到账，不�
   assert.deepEqual([b.totals.received,b.totals.paid,b.totals.advanceBalance,b.totals.reserved,b.totals.commission,b.totals.converted],[8000,7300,700,0,80.5,3000]);
   assert.throws(()=>record(s,readRows,'adjustment',{amount:0,customerId:'a',projectId:'o1',reason:'取消减款',revision:2,requestId:'invalid-change'},viewer),/抵扣与原回款/);
   assert.deepEqual(get().totals,b.totals);
+});
+
+test('一笔回款按顺序填两单，余额只给同一客户后续签单使用，客户页展示扣除预留后的可用额',()=>{
+  const s=store(),customer={id:'portal',role:'customer',scope:'customer',customerId:'a',canReadBalance:true};
+  s.orders[0].sign.snapshot.total=5000;
+  const order=(id,day,amount,customerId='a')=>({...s.orders[0],id,no:'PO-'+id,customerId,at:day,sign:{signedAt:day,snapshot:{total:amount}}});
+  s.orders.push(order('o2','2025-01-03',2000),order('o3','2025-01-05',600,'b'));
+  const rows=state=>state.orders.map(o=>({orderId:o.id})),read=()=>book(s,rows(s));
+  const receipt=record(s,rows,'payment',{at:'2025-01-06',amount:'10000.25',customerId:'a',requestId:'one-payment',revision:0},viewer);
+  assert.deepEqual(read().allocations.map(a=>[a.entryId,a.orderId,a.amount]),[[receipt.id,'o1',5000],[receipt.id,'o2',2000]]);
+  assert.deepEqual(customerBalance(read(),customer),{advanceBalance:3000.25});
+  assert.deepEqual(customerBalance(read(),{...customer,customerId:'b'}),{advanceBalance:0});
+  assert.deepEqual(customerBalance(read(),{...customer,scope:'order'}),{});
+  s.orders.push(order('o4','2025-02-04',2000));
+  const b=read();
+  assert.deepEqual([b.totals.received,b.totals.paid,b.totals.reserved,b.totals.availableAdvance,b.totals.tailUnpaid],[10000.25,7000,2000,1000.25,600]);
+  assert.deepEqual(customerBalance(b,customer),{advanceBalance:1000.25});
+  assert.equal(b.entries.length,1);assert.equal(b.reservations[0].entryId,receipt.id);
+  assert.equal(b.rows.find(p=>p.id==='o3').tailUnpaid,600);
+  assert.equal(s.advances,undefined);
 });
 
 test('先收后签，保留到账来源；同日显式预付优先预留，普通款只填净额',()=>{
@@ -439,7 +473,7 @@ test('同笔和后补到账均按原代收款结清，客户、单位、提成�
     const s=store(),read=()=>book(s,source());
     s.orders[0].sign.snapshot.total=9000;
     if(action==='advance')s.orders[0].sign.signedAt='2025-01-11';
-    const body={channel:'agency',partner:{name:'青禾联测（虚构）'},amount:'7000',evidence:'DS-07',requestId:'agency-payment-01',
+    const body={channel:'agency',partner:{name:'青禾联测（虚构）',taxNo:'910000000000000007'},amount:'7000',evidence:'DS-07',requestId:'agency-payment-01',
       ...(combined?{transferMode:'settle',transferAt:'2025-02-06',transferAmount:'6860'}:{})};
     const {id}=post(s,action,body);
     assert.equal(post(s,action,body).replayed,true);
@@ -502,7 +536,7 @@ test('历史分批保留原样，明确结清尾差只追加费用，不重复�
 
 test('分次按当前余额结清到分，显式费用不重复计；金额、日期、模式或版本错误整笔回滚',()=>{
   const s=store(),read=()=>book(s,source()).entries[0];
-  const body={channel:'agency',partner:{name:'代收方'},amount:'7000.10',evidence:'DS-09',transferMode:'settle',transferAt:'2025-01-13',transferAmount:'6860.09'};
+  const body={channel:'agency',partner:{name:'代收方',taxNo:'910000000000000009'},amount:'7000.10',evidence:'DS-09',transferMode:'settle',transferAt:'2025-01-13',transferAmount:'6860.09'};
   const original=structuredClone(s);
   for(const bad of [{channel:'direct'},{transferMode:'feeOnly'},{transferMode:'unknown'},{transferMode:null},{fee:0},{transferFee:140},
     {transferAmount:0},{transferAmount:'6860.091'},{transferAmount:'7000.11'},{transferAt:'2025-01-09'},{transferAt:undefined,transferAmount:undefined}]){
@@ -526,13 +560,14 @@ test('分次按当前余额结清到分，显式费用不重复计；金额、�
   assert.deepEqual([read().agencyFee,read().agencyPending,read().transfers[0].reason],[0,0,'']);
 });
 
-test('开票必须选或新建开票合同，不要求旧约价；合作方单据号选填，号码不可重复',()=>{
-  const s=store(),data={autoInvoiceContract:true,issuerType:'partner',issuer:'合作方',title:'测试单位',invoiceItem:'技术服务',invNo:'T-0001',evidence:'材料01'};
-  assert.throws(()=>post(s,'invoice',{...data,autoInvoiceContract:false}),/开票合同/);
+test('自开与代开免合同，不自动建合同；合作方单据号选填，号码不可重复',()=>{
+  const s=store(),data={issuerType:'partner',issuer:'合作方',title:'测试单位',taxCategory:'研发和技术服务',invoiceItem:'技术服务',invNo:'T-0001',evidence:'材料01'};
+  const contracts=structuredClone(s.invoiceContracts);
   post(s,'invoice',{...data,evidence:''});assert.throws(()=>post(s,'invoice',data),/已登记/);
   post(s,'invoice',{...data,invNo:'T-0002',issuerType:'self',issuer:'云准',evidence:''});
   const b=book(s,source());assert.equal(b.totals.issued,20000);assert.equal(b.rows[0].serviceType,row.serviceType);
   assert.equal(b.entries.find(e=>e.issuerType==='partner').invoiceItem,'技术服务');
+  assert.deepEqual(s.invoiceContracts,contracts);assert.ok(s.invoiceDocs.every(d=>!d.invoiceContractId && !d.invoiceContractSnapshot));
   assert.equal(b.totals.received,0);assert.equal(b.totals.tailUnpaid,28000);
 });
 
@@ -543,6 +578,9 @@ test('历史订单 Excel 聚合成期初，预开和预付余额可延续，不�
   const sheet=wb.worksheets[0];sheet.addRows([['a',2,5000,4000,6000,200,'A01-A02'],['a',1,1000,1000,1100,100,'A03']]);
   const file=async()=>({file:(await wb.xlsx.writeBuffer()).toString('base64')});
   const rows=await readOpening(await file(),ExcelJS),s=store(),data={rows,at:'2024-12-31',requestId:'opening-001'};
+  assert.equal(sheet.getCell('F1').value,'期初余额');
+  sheet.getCell('F1').value='期初预付余额';
+  assert.deepEqual(await readOpening(await file(),ExcelJS),rows);
   const result=post(s,'opening',data);assert.deepEqual(post(s,'opening',data),{id:result.id,replayed:true});
   const b=book(s,source()),c=b.clients[0];assert.equal(s.openingBalances.length,1);
   assert.deepEqual([c.count,c.openingPaid,c.openingIssued,c.openingAdvance,c.invoiced,c.issued,c.received,c.reserved],[4,5000,7100,300,7100,7100,0,300]);

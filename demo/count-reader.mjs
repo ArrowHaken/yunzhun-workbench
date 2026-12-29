@@ -48,16 +48,22 @@ const script=fileURLToPath(new URL('./count-worker.py',import.meta.url));
 // The workspace runs one recognition at a time. Keep the models warm for a
 // batch, but release the subprocess between sessions. No files or remote API.
 export function createCountReader(){
+  const read=createOcrReader();
+  return async bytes=>countValues(await read(bytes));
+}
+
+// Give each queue its own worker: receipts can be portrait and must not wait for lab jobs.
+export function createOcrReader({invoice=false}={}){
   let child,idle;
   function stop(){
     clearTimeout(idle);
     child?.kill();child=null;
   }
-  return function readCount(bytes){
+  return function readTokens(bytes){
     clearTimeout(idle);
     if(!child){
       const python=process.env.YZ_COUNT_PYTHON || (existsSync(local)?local:'python3');
-      child=spawn(python,['-I','-u',script],{stdio:['pipe','pipe','ignore']});
+      child=spawn(python,['-I','-u',script,...(invoice?['--invoice']:[])],{stdio:['pipe','pipe','ignore']});
       const proc=child;
       proc.on('close',()=>{if(proc===child)child=null;});
       proc.stdin.on('error',()=>proc.kill());
@@ -69,13 +75,14 @@ export function createCountReader(){
       function cleanup(){
         clearTimeout(timer);proc.off('error',fail);proc.off('close',fail);proc.stdout.off('data',data);
       }
-      function fail(){cleanup();stop();reject(Error('计数图识别失败'));}
+      function fail(){cleanup();stop();reject(Error(invoice?'发票识别失败':'计数图识别失败'));}
       function data(chunk){
         line+=chunk;
         if(line.length>100000)return fail();
         if(!line.includes('\n'))return;
         try{
-          const result=countValues(JSON.parse(line));
+          const result=JSON.parse(line);
+          if(!Array.isArray(result))return fail();
           cleanup();resolve(result);
           idle=setTimeout(stop,45000).unref();
           proc.unref();proc.stdin.unref();proc.stdout.unref();

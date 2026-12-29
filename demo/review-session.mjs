@@ -3,8 +3,11 @@ import {randomUUID,timingSafeEqual} from 'node:crypto';
 // Isolated workbench only. Never trust a role, account name, or signature supplied in a draft.
 export const reviewCookie=req=>/(?:^|;\s*)yz_review=([a-f0-9-]{36})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
 
-export function reviewSessions(operator,account,secure=false){
+export function reviewSessions(operator,account,secure=false,{previewDesk=false}={}){
   const enabled=!!(account?.id && account.name && account.id!==operator.id && account.password?.length>=12);
+  // The isolated preview has its own reviewer, never a login or a role on the lab session.
+  const desk=previewDesk===true && !account?.id && !account?.name && !account?.password
+    ? Object.freeze({ok:true,id:'preview-grade-desk',name:'评级审核',canReviewGrades:true}) : null;
   const sessions=new Map();
   let failures=0,resetAt=0;
   function current(req){
@@ -12,9 +15,11 @@ export function reviewSessions(operator,account,secure=false){
     if(!enabled || !expiresAt || expiresAt<=Date.now())return {...operator,canReviewGrades:false};
     return {ok:true,id:account.id,name:account.name,canReviewGrades:true,expiresAt};
   }
-  function profile(req){
+  function profile(req,showDesk=false){
     const {id,name,canReviewGrades,expiresAt}=current(req);
-    return {authenticated:true,viewer:{id,username:name,canReviewGrades,expiresAt,reviewLogin:enabled}};
+    const viewer={id,username:name,canReviewGrades,expiresAt,reviewLogin:enabled};
+    if(showDesk && desk)viewer.reviewDesk={id:desk.id,username:desk.name};
+    return {authenticated:true,viewer};
   }
   async function handle(req,res,readBody,json){
     const fail=(code,error)=>json(res,code,{ok:false,error});
@@ -38,5 +43,5 @@ export function reviewSessions(operator,account,secure=false){
     res.setHeader('set-cookie','yz_review='+token+'; Max-Age='+(token?ttl:0)+'; SameSite=Strict; HttpOnly'+(secure?'; Secure':''));
     return json(res,200,{ok:true});
   }
-  return {current,profile,handle};
+  return {current,profile,handle,desk};
 }

@@ -26,7 +26,7 @@ import { countQueue } from '../demo/count-queue.mjs';
 import { labStaff,sellers as demoSales,demoCustomers } from '../demo/roles.mjs';
 import { addFinanceExamples } from '../demo/finance-examples.mjs';
 import {previewClients,historyFields} from '../demo/history.mjs';
-import { handleDirectory } from '../demo/directory.mjs';
+import { directoryCustomer,handleDirectory } from '../demo/directory.mjs';
 import { libraryArchive } from '../demo/library-archive.mjs';
 import { mailInbox } from '../demo/mail-inbox.mjs';
 import {captureSubmissions} from '../demo/submissions.mjs';
@@ -118,7 +118,7 @@ export function staffFixtures(){
   s.advances=[entry('YF-1202',1,'02',3000),entry('YF-1211',6,'11',6000)];
   s.invoiceDocs=[1,2,3,5,7].map((n,i)=>({id:'FP-00'+n,invNo:'DEMO-2026120'+n,at:'2026-12-18',customerId:'C0'+n,
     amount:[5000,20000,7600,3200,8800][i],issuerType:n===2?'partner':'self',issuer:n===2?'示例合作方甲':'云准',
-    title:s.customers[n-1].company,invoiceItem:n===5?'数据分析服务':'技术服务',by:staff.name,evidence:'PJ-00'+n}));
+    title:s.customers[n-1].company,taxCategory:n===5?'咨询服务费':'研发和技术服务',invoiceItem:n===5?'数据分析服务':'技术服务',by:staff.name,evidence:'PJ-00'+n}));
   s.contracts=s.contracts.map((r,i)=>({...r,customer:s.customers[i].name}));
   s.openingBalances=[{id:'opening-07',customerId:'C07',at:'2026-11-30',count:8,amount:32000,paid:32000,issued:32000,advance:0,note:'历史订单 001 至 008',by:staff.name}];
   return s;
@@ -240,7 +240,7 @@ function page(res,source){
 }
 
 
-export function demo({monthly=false,accounts=false,lab=false,original=false,scenarios=original,persistence,initialRegister,initialLab,initialBooks,initialReports,initialPhotos,initialStore,checkpoint,liveUI=false,reportExamples=liveUI,financeExamples=true,readCount,archiveDir,reviewAccount,mailDir}={}){
+export function demo({monthly=false,accounts=false,lab=false,original=false,scenarios=original,persistence,initialRegister,initialLab,initialBooks,initialReports,initialPhotos,initialStore,checkpoint,liveUI=false,reportExamples=liveUI,financeExamples=true,readCount,archiveDir,reviewAccount,reviewDesk=true,mailDir}={}){
   if(original)lab=true;
   let chain=Promise.resolve();
   const serial=fn=>chain=chain.then(fn,fn);
@@ -305,10 +305,12 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
   if(original && scenarios && !initialStore)previewCustomers(memory,labState,clients);
   const sellers=[sales,{...sales,id:'sales-demo-b',name:'销售乙'}].map((s,i)=>
     original && scenarios ? {...s,name:demoSales[i].name,customerIds:clients.filter(c=>c.owner===i).map(c=>c.id)} : s);
-  if(original && scenarios && financeExamples && !initialStore)addFinanceExamples(memory,clients,sellers);
+  if(original && scenarios && financeExamples && !initialStore)addFinanceExamples(memory,clients,sellers,projectRows);
   if(initialLab)syncOrderRecords(memory,labState);
   const labName=original && scenarios?labStaff[0]:'实验员甲';
-  const reviewers=reviewSessions({ok:true,id:'lab-demo',name:labName},scenarios?reviewAccount:null);
+  const reviewers=reviewSessions({ok:true,id:'lab-demo',name:labName},scenarios?reviewAccount:null,false,{
+    previewDesk:reviewDesk && original && scenarios && !persistence && !archiveDir && !mailDir
+  });
   const reports=original && scenarios ? reportDesk({sellers,customers:clients,initialReports,readBody,json,readStore:()=>memory,getReportView(input){
     const view=reportExamples?exampleView(input):input;
     return {slots:view.slots,report:{...view.report,...reportTemplateAt(memory,input.order.reportFieldsOnly?null:input.order.reportSentAt)}};
@@ -340,7 +342,7 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
   }
   const register=registerRoute({dataset:original?'local-catalogue':'preview-v1',read:readStore,transaction,readBody,json});
   let inbox;
-  const archive=original && scenarios && libraryArchive({dir:archiveDir,allowPdf:!persistence,readBody,json,getLab:()=>labState,getSubmissions:()=>submissions,inboxStatus:()=>inbox?.status() ?? null});
+  const archive=original && scenarios && libraryArchive({dir:archiveDir,allowPdf:!persistence,readBody,json,getLab:()=>labState,commitLab:updateLab,getSubmissions:()=>submissions,inboxStatus:()=>inbox?.status() ?? null});
   if(mailDir && (!archive || !archiveDir))throw Error('收件需单独的持久档案目录');
   const getRecords=s=>s.previewRecords || {revision:0,data:{demo:[{id:'row-1',note:''}]}};
   const fields=original && scenarios || memory?.previewHistory?.version===1?historyFields:[{k:'note',n:'备注',g:'note',w:300}];
@@ -348,8 +350,8 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
   const recordsHandler=recordsRoute({products,read:()=>getRecords(readStore()),
     transaction:fn=>transaction(s=>fn(s.previewRecords=getRecords(s))),readBody,json});
   const displayOrderNo=o=>reports && /^PO-\d{4}-\d+$/.test(o.no)?'PO-2026'+o.no.slice(3):o.no;
-  // The HTTP fixture serializes all writes at the listener boundary.
-  const businessHost={readStore:()=>structuredClone(readStore()),writeStore,serial:fn=>fn(),projectRows,readBody,json,ExcelJS,
+  // Uploads only acquire the shared lock after OCR. Other writes are serialized at the listener.
+  const businessHost={readStore:()=>structuredClone(readStore()),writeStore,serial:fn=>fn(),serialImport:persistence?.serial || serial,projectRows,readBody,json,ExcelJS,
     onOrderConfirmed(store){
       if(!reports)return;
       const next=syncLabOrders(labState,store);
@@ -398,13 +400,17 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
     }
     if(photos && path.startsWith('/lab/api/photo') && await photos.handle(req,res,path,labState,saveLab))return;
     if(host && await host(req,res,path,ok,json))return;
-    if(original && path==='/lab/api/me')return ok(reviewers.profile(req));
+    if(original && path==='/lab/api/me')return ok(reviewers.profile(req,true));
     if(original && path==='/lab/api/review-session')return reviewers.handle(req,res,readBody,json);
-    if(original && path==='/lab/api/state'){
+    const desk=path==='/lab/api/review-desk';
+    if(desk && (!reviewers.desk || req.method!=='POST' || !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')))
+      return json(res,403,{ok:false,error:'未开放独立评审'});
+    if(original && (path==='/lab/api/state' || desk)){
       if(req.method==='GET')return ok({state:labState,rev:labState.rev,editor:labState.editor,updatedAt:labState.updatedAt,me:{id:reviewers.current(req).id}});
       if(req.method==='POST'){
         const body=JSON.parse(await readBody(req,2000000));
-        const viewer=reviewers.current(req);
+        if(desk && body.action!=='grade_review')return json(res,403,{ok:false,error:'仅限确认评级'});
+        const viewer=desk?reviewers.desk:reviewers.current(req);
         if(scenarios && body.action==='edit_samples'){
           const result=editSamples(labState,body,viewer,reports.snapshot());
           if(result.error)return json(res,409,{ok:false,error:result.error});
@@ -412,7 +418,7 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
         }
         if(body.baseState && body.baseState.rev!==labState.rev)return json(res,409,{ok:false,error:'version_conflict'});
         const review=body.action==='grade_review';
-        if(review && !viewer.canReviewGrades)return json(res,403,{ok:false,error:'请登录审核账号'});
+        if(review && !viewer.canReviewGrades)return json(res,403,{ok:false,error:'请进入评级审核'});
         if(review && body.rev!==labState.rev)return json(res,409,{ok:false,error:'记录已更新，请重新核对'});
         if(review && !mayReview(labState,labState.SAMPLES.find(s=>s.id===body.sampleId),viewer))return json(res,403,{ok:false,error:'当前账号不能审核这份样本'});
         const draft=review?reviewScenario(labState,body,viewer):previewDraft(labState,body,{viewer});
@@ -432,6 +438,9 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
     }
     if(path==='/mail-archive/mail-archive.js'){
       res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'});return res.end(loadSource('yunzhun-light-oa/mail-archive.js'));
+    }
+    if(path==='/staff/confirmation-forms.js' || path==='/customer/confirmation-forms.js'){
+      res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'});return res.end(loadSource('yunzhun-customer-view/confirmation-forms.js'));
     }
     if(path==='/staff/order-icons.svg' || path==='/mail-archive/order-icons.svg'){
       res.writeHead(200,{'content-type':'image/svg+xml'});return res.end(loadSource('yunzhun-light-oa/order-icons.svg'));
@@ -544,10 +553,10 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
       const customers=store.customers.filter(c=>area!=='sales' || viewer.customerIds.includes(c.id)).map(c=>{
         const groupId=c.groupId || (c.groupName?'demo-group-'+c.id:'');
         if(groupId && !groups.has(groupId))groups.set(groupId,{id:groupId,name:c.groupName,company:c.company});
-        return {...c,groupId,orderCount:counts.get(c.id) || 0};
+        return {...directoryCustomer(c),groupId,orderCount:counts.get(c.id) || 0};
       });
-      if(area==='sales' && reports)return ok({customers,demoIdentity:true,reportPreview:true,demoSellerIds:sellers.map(s=>s.id),
-        suggestedSeller:labState.ORD[labState.OID]?.order?.salesname,salesOptions:sellers.map(s=>s.name),portalUrl:origin+'/customer/'});
+      if(area==='sales')return ok({customers,demoIdentity:true,salesOptions:sellers.map(s=>s.name),portalUrl:origin+'/customer/',
+        ...(reports?{reportPreview:true,demoSellerIds:sellers.map(s=>s.id),suggestedSeller:labState.ORD[labState.OID]?.order?.salesname}:{})});
       return ok({customers,contracts:store.contracts,groups:[...groups.values()],invoiceContracts:store.invoiceContracts,
         invoices:[],orders:[],payments:[],demoIdentity:true,
         salesOptions:sellers.map(s=>s.name),portalUrl:origin+'/customer/'});
@@ -573,7 +582,9 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
   }
   const server=createServer((req,res)=>{
     const run=()=>handle(req,res).catch(e=>{if(!res.headersSent)json(res,409,{ok:false,error:e.message});else res.end();});
-    if(req.method==='GET' || (photos && req.method==='POST' && req.url.split('?')[0]==='/lab/api/photo-preview'))return run();
+    const path=req.url.split('?')[0];
+    if(req.method==='GET' || (req.method==='POST' && (path==='/staff/api/settlement/invoice-read' || path==='/staff/api/settlement/invoice-import' ||
+      (photos && path==='/lab/api/photo-preview'))))return run();
     if(persistence)return persistence.serial(run);
     serial(run);
   });
@@ -587,5 +598,6 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const accounts=process.argv.includes('--staff');
   const lab=process.argv.includes('--lab') || process.argv.includes('--fixture-lab');
   const original=process.argv.includes('--original') || process.argv.includes('--lab');
-  const app=demo({monthly:!accounts,accounts,lab,original,liveUI:process.argv.includes('--live-ui')});app.listen(Number(process.env.PORT || 8741),'127.0.0.1',()=>console.log('云准本机预览 http://127.0.0.1:'+app.address().port+(accounts?'/staff/#summary':'/console/#/lab-oa')));
+  const liveUI=process.argv.includes('--live-ui');
+  const app=demo({monthly:!accounts,accounts,lab,original,liveUI});app.listen(Number(process.env.PORT || 8741),'127.0.0.1',()=>console.log('云准本机预览 http://127.0.0.1:'+app.address().port+(accounts?'/staff/#summary':'/console/#/lab-oa')));
 }

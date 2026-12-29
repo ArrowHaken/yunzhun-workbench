@@ -1,5 +1,6 @@
 // Only the isolated workbook has two editable ends. Match identities, never row positions.
 import {editorColumns} from '../yunzhun-gridsheet/server/sheet-layout.mjs';
+import {labRules} from './lab-rules.mjs';
 
 const fixed=new Set(['cdnap','libp']);
 const localOnly=new Set(['seqno','qcReport','cdnat','libtotal',...fixed]);
@@ -7,6 +8,7 @@ const text=v=>String(v ?? '').trim();
 const canonical=(key,v)=>/date$/i.test(key)?text(v).replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'):text(v);
 const cell=(s,r,c)=>text(s.cells[r+':'+c]?.v);
 const put=(s,r,c,v)=>{const k=r+':'+c;s.cells[k]={...s.cells[k],v};};
+const demulColumn=editorColumns[0].indexOf('demul');
 const quantityKeys=['orderG','orderM'];
 const sequencingColumns=new Map(['plat','readlen',...quantityKeys].map(key=>[key,editorColumns[1].indexOf(key)]));
 const platforms=new Map([['illumina','illumina'],['novaseq','NovaSeq'],['nova','NovaSeq'],['华大','华大'],['真迈','真迈']]);
@@ -37,6 +39,12 @@ function oaCell(record,key){
   return trace && value && confirmed(trace)===value?trace:value;
 }
 
+function demulDefault(kit){
+  if(!kit)return '';
+  const matches=Object.entries(labRules().demulDefault || {}).filter(([key])=>kit.includes(key));
+  return matches.length===1?matches[0][1]:'';
+}
+
 function sequencingDefaults(info,lib,solo,seq){
   if(!info || info.noseq===true || info.noseq==='true' || info.seqmode==='不测序')return {};
   const platform=field(info.platform),length=/^(PE|SE)?([1-9]\d{0,3})$/i.exec(text(info.readlen));
@@ -48,7 +56,7 @@ function sequencingDefaults(info,lib,solo,seq){
   const name=field(lib.partName) || field(lib.type);
   const candidates=parts.some(p=>text(p.ref))?parts.filter(p=>text(p.ref)===text(lib.no)):
     name?parts.filter(p=>field(p.name)===name):!solo?[]:parts.length===1?parts:parts.filter(p=>field(p.name)==='主库');
-  const defaults={plat,readlen,model:field(seq.model) || field(info.model) || (/^NovaSeq (?:X Plus|6000)$/i.test(plat)?plat:''),
+  const defaults={plat,readlen,model:field(seq.model) || field(info.model) || (/^(?:NovaSeq (?:X Plus|6000)|Illumina (?:X plus|NovaSeq 6000))$/i.test(plat)?plat:''),
     partsText:parts.filter(p=>quantity(p.amount)).map(p=>[field(p.name),quantity(p.amount),field(p.unit)].filter(Boolean).join(' ')).join('；')};
   if(candidates.length===1 && !quantityKeys.some(key=>text(seq[key]))){
     const unit=field(candidates[0].unit).toUpperCase(),value=quantity(candidates[0].amount);
@@ -109,17 +117,18 @@ function registry(lab){
       sample.voided || lib.voided || lab.D?.[sample.id]?.voided);
     const batch=lab.ORD?.[order.id] || {},seq=lab.LD?.[lib.id]?.seq || {};
     const defaults=excluded?{}:sequencingDefaults(batch.order,lib,counts.get(lib.sid)===1,seq);
-    rows.set(no,{lib,locked,excluded,order,sample,batch,seq,defaults});
+    const kittype=field(lab.D?.[sample.id]?.load?.kittype2) || field(batch.load?.kittype2) || field(batch.order?.kittype);
+    rows.set(no,{lib,locked,excluded,order,sample,batch,seq,defaults,kittype});
   }
   return rows;
 }
 
-function viewRow(lab,{order,sample,batch,seq,defaults,excluded}){
+function viewRow(lab,{order,sample,batch,seq,defaults,excluded,kittype}){
   const load=lab.D?.[sample.id]?.load;
   const row={orderNo:text(order.no),runName:field(sample.runName),loadExcluded:excluded};
   if(excluded)return row;
   return {...row,ldate:canonical('ldate',text(load?.ldate) || batch.load?.ldate),
-    kittype:field(load?.kittype2) || field(batch.load?.kittype2) || field(batch.order?.kittype),
+    kittype,
     model:defaults.model || '',partsText:defaults.partsText || '',
     plat:text(seq.plat) || defaults.plat || '',readlen:text(seq.readlen) || defaults.readlen || '',
     orderG:text(seq.orderG) || defaults.orderG || '',orderM:text(seq.orderM) || defaults.orderM || '',
@@ -149,16 +158,24 @@ function unitConflict(sheet,r,seq){
 // checkpoint still require the explicit, revision-checked sync below.
 export function withSequencingDefaults(entry,lab){
   if(entry?.document?.id!=='demo' || lab?.previewScenarios!==1)return entry;
-  let rows,links;
-  try{rows=pair(entry.payload)[1];links=registry(lab);}
+  let first,rows,links,base;
+  try{[first,rows]=pair(entry.payload);links=registry(lab);base=new Map(entry.sync?.base || []);}
   catch{return entry;} // Keep a mismatched workbook readable for reconciliation.
   let result=entry;
   const oaRows=[];
   for(const [no,r] of rows){
     const link=links.get(no);
     if(!link)continue;
-    if(text(link.order.no))oaRows.push({ref:no,...viewRow(lab,link)});
+    if(text(link.order.no))oaRows.push({ref:no,...viewRow(lab,link),custname:link.excluded?'':field(link.batch.order?.custname)});
     if(link.locked)continue;
+    const row=first.get(no),grid=cell(entry.payload.sheets[0],row,demulColumn);
+    if(!grid || grid===base.get(no)?.autoDemul){
+      const value=text(lab.LD?.[link.lib.id]?.lib?.demul) || demulDefault(link.kittype);
+      if(value!==grid){
+        if(result===entry)result=structuredClone(entry);
+        put(result.payload.sheets[0],row,demulColumn,value);
+      }
+    }
     const defaults=rowDefaults(entry.payload.sheets[1],r,link.defaults);
     const conflict=unitConflict(entry.payload.sheets[1],r,link.seq);
     for(const [key,c] of sequencingColumns){
@@ -175,9 +192,13 @@ export function withSequencingDefaults(entry,lab){
 }
 export function initialCheckpoint(lab,payload){
   const rows=pair(payload),base=[];
-  for(const [no,{lib}] of registry(lab)){
+  for(const [no,{lib,locked,kittype}] of registry(lab)){
     if(!rows[0].has(no))continue;
     const record={};
+    // Mark an originally blank cell, never a prediction of what the user saw.
+    if(!locked && !text(lab.LD[lib.id]?.lib?.demul) && !cell(payload.sheets[0],rows[0].get(no),demulColumn) && demulDefault(kittype)){
+      record.autoDemul='';
+    }
     editorColumns.forEach((cols,i)=>cols.forEach((key,c)=>{
       if(localOnly.has(key))return;
       const [stage]=stages(i,c),v=oaCell(lab.LD[lib.id]?.[stage],key);
@@ -221,6 +242,20 @@ export function syncWorkbook(entry,source,request){
         }
         const [stage,step]=stages(i,c),prior=last[key] || '';
         const grid=canonical(key,cell(sheet,r,c)),oa=oaCell(lab.LD[lib.id]?.[stage],key);
+        if(key==='demul' && locked && !oa && grid===last.autoDemul)return;
+        if(key==='demul' && !locked){
+          // Only a blank or our own unchanged projection can follow a corrected source.
+          // Keep an unmarked historical value even if it happens to match the default.
+          const value=oa || demulDefault(link.kittype);
+          if(!grid || grid===last.autoDemul || (last.autoDemul!==undefined && grid===value)){
+            if(grid!==value){put(sheet,r,c,value);stats.pulled++;}
+            if(!oa && value)last.autoDemul=value;else delete last.autoDemul;
+            if(oa)last[key]=oa;else delete last[key];
+            return;
+          }
+          delete last.autoDemul;
+          if(!oa && !prior && grid===value){last[key]=grid;return;}
+        }
         // A displayed order default may also arrive in a whole-workbook save.
         // It is not an edit to the lab draft, even on a later sync.
         const fallback=stage==='seq' && defaults[key];
@@ -229,7 +264,7 @@ export function syncWorkbook(entry,source,request){
           last[key]=fallback;return;
         }
         if(grid===oa){if(oa)last[key]=oa;else delete last[key];return;}
-        if(!oa && prior===grid && sequencingColumns.has(key))return;
+        if(!oa && prior===grid && (sequencingColumns.has(key) || key==='demul'))return;
         // An empty value never erases the other side. Once both sides differ from the
         // checkpoint neither wins, even when the new values arrived on different days.
         if(!grid || (oa && grid===prior)){

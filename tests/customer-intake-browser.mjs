@@ -58,6 +58,10 @@ async function check(width){
     assert.ok(projected && !('unitPrice' in projected) && !('remark' in projected));
     assert.equal(page.url(),base);assert.equal(await $('#cfEdit').textContent(),'返回列表');
     assert.deepEqual(await $('.cfsam-i .t').allTextContents(),['A-1','B-2']);
+    assert.equal(await $('.yz-intake .yz-lines th').count(),8);
+    assert.deepEqual(await $('.yz-lines tbody td:nth-child(6)').allTextContents(),['','']);
+    assert.equal(await $('.yz-list [data-paragraph]').count(),5);
+    if(process.env.SHOTS && width>1000)await page.pdf({path:process.env.SHOTS+'/intake.pdf',preferCSSPageSize:true,printBackground:true});
     const direct=await receipt();
     assert.equal(direct.登记编号,second.no);assert.equal(direct.送样日期,today);assert.equal(direct.样本采集日期,yesterday);
     assert.equal(direct.上门日期,undefined);assert.equal(direct.送样人,fields.agent);assert.equal(direct.运输方式,fields.ship);
@@ -97,7 +101,8 @@ async function check(width){
     await visit('不上门');assert.equal(await date('send'),today);await visit('上门');
     await $('input[data-k=addr]').fill('校区 2 号楼 <东门>');await $('input[data-k=phone]').fill(fields.phone);
     await $('[data-k=type] button').first().click();await $('[data-k=species] button').first().click();
-    await $('select[data-sel=ship]').selectOption(fields.ship);await $('[data-k=seqMode] [data-v="不测序"]').click();
+    await $('select[data-sel=ship]').selectOption(fields.ship);
+    assert.equal(await $('[data-k=seqMode]').count(),0,'分析服务无需再选不测序');
     await $('[data-name-in="0"]').fill('C-3');await $('input[data-k=remark]').fill('客户备注 <确认>');
     assert.equal(await quick('collect','昨天').getAttribute('aria-pressed'),'true');
     await $('[data-pick=collect]').click();await $('#calPanel.on').waitFor();

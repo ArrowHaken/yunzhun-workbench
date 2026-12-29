@@ -56,7 +56,8 @@ async function verify(page,origin,book,width){
   assert.equal(await rows.count(),book.companies.length);
   assert.deepEqual(await summary(),amounts(book.totals));
   assert.match(await header.innerText(),/5 家单位.*2 户单位待核[\s\S]*9 位客户 · 18 单/);
-  assert.equal(await $('.account-quick [data-post]').count(),3);
+  assert.deepEqual(await $('.account-quick [data-post]').allTextContents(),['开票','记回款']);
+  assert.ok(await $('#openInvoiceImport').isVisible());
   for(const r of book.companies){
     assert.deepEqual(await rowAmounts(unit(r.orgKey)),amounts(r),r.orgKey);
     assert.equal(await unit(r.orgKey).locator('td').nth(1).textContent(),r.count+' 单');
@@ -94,7 +95,8 @@ async function verify(page,origin,book,width){
   await $('[data-client="C01"]').click();await $('#backAccounts').click();assert.deepEqual(await summary(),hai);
   await rows.first().locator('[data-projects]').click();await $('#backSummary').click();await $('#backUnits').waitFor();
   assert.deepEqual(await summary(),hai);
-  for(const action of ['payment','invoice','advance']){
+  assert.equal(await $('[data-post="advance"]').count(),0);
+  for(const action of ['payment','invoice']){
     await $(`.account-units [data-customer="C02"][data-post="${action}"]`).click();
     assert.equal(await $('#bkCustomer').inputValue(),'C02');await $('#mX').click();
   }

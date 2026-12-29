@@ -29,7 +29,7 @@ function priorLedger(){
   post(s,'payment','2026-11-07',{customerId,amount:6000,note:'人工回款'});
   const ids=read(s).commissions.items.map(r=>r.id);
   for(const operation of ['approve','lock'])post(s,'review','2026-12-02',{operation,month:'2026-11',ids});
-  post(s,'invoice','2026-12-03',{customerId,autoInvoiceContract:true,issuerType:'self',issuer:'云准',title:c.company,invoiceItem:'技术服务',invNo:'MAN-01',amount:14000});
+  post(s,'invoice','2026-12-03',{customerId,autoInvoiceContract:true,issuerType:'self',issuer:'云准',title:c.company,taxCategory:'研发和技术服务',invoiceItem:'技术服务',invNo:'MAN-01',amount:14000});
   post(s,'advance','2026-12-01',{customerId,amount:1000});
   for(let i=0;i<7;i++)post(s,'payment',plus('2026-12-03',i),{customerId,amount:1000});
   const current=()=>read(s).commissions.items.filter(r=>r.month==='2026-12');

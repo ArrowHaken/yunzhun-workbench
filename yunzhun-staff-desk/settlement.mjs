@@ -49,6 +49,14 @@ export function analysisOnly(row) {
     ['纯生信','纯生信分析','生信分析','分析服务'].includes(text(row.serviceType))));
 }
 
+// 展示优先用签认分项。旧简称只在报表中替换，不能改动提成凭据的原始服务名。
+export function serviceName(serviceType,items){
+  if(items?.length)return [...new Set(items.map(i=>serviceName(i.serviceType)))].join('、');
+  const name=text(serviceType);
+  if(name==='纯生信' || name==='纯生信分析')return '分析服务';
+  return name==='普通测序'?'测序服务':name;
+}
+
 function category(value,service,kind){
   const key=text(value).toLowerCase();
   if(['实验','experiment','lab'].includes(key))return '实验';
@@ -85,7 +93,7 @@ function serviceItems(row,contract,net){
 
 export function commission(row, amount, at, advanceAt) {
   const pending = reason => ({rate:null, commission:null, reason});
-  if (advanceAt && advanceAt < newPlan && at >= newPlan) return pending('跨方案预付款，费率待核');
+  if (advanceAt && advanceAt < newPlan && at >= newPlan) return pending('跨方案余额抵扣，费率待核');
   if (at < newPlan) return pending('2024 年及以前，沿用原方案');
   let bp;
   if (analysisOnly(row)) bp = 500;
@@ -206,11 +214,11 @@ export function settle({rows, entries, deductions = [], customers = [], issues =
       opening:true,readOnly:true,by:o.by,note:'期初预开票余额'});
     c.projects.push(p);projects.set(id,p);
     if(advance)openingFunds.push({id:'balance:'+id,customerId:cid,at:date,kind:'advance',amount:o.advance,
-      opening:true,readOnly:true,by:o.by,note:'期初预付余额'});
+      opening:true,readOnly:true,by:o.by,note:'期初余额'});
   }
   for (const c of accounts.values()) c.projects.sort(projectOrder);
 
-  const events = [], eventKeys = new Set(), seenRefs = new Map();
+  const events = [], eventKeys = new Set(), seenRefs = new Map(), invoices = new Map();
   const primary = new Set(entries.filter(e=>!e.legacy && !e.voided).map(fingerprint));
   for (const e of [...openingFunds,...entries]) {
     const cid = text(e.customerId), id = text(e.id), date = businessDate(e.at);
@@ -238,7 +246,10 @@ export function settle({rows, entries, deductions = [], customers = [], issues =
     const evt = {id,date,no:'',amount,remaining:amount,kind,source:e,customerId:cid,allocations:[],
       reserved:0,converted:0,redeemed:0,transfers:[],netReceived:0,agencyFee:0,agencyPending:0};
     events.push(evt);
-    if(kind==='invoice'){ if(!e.opening)add(c,{issued:amount},['issued']); continue; }
+    if(kind==='invoice'){
+      if(!e.opening)add(c,{issued:amount},['issued']);
+      invoices.set(id,evt);evt.invoiceDue=0;continue;
+    }
     if(payments.has(id))throw Error('收款流水编号重复：'+id);
     payments.set(id,evt);
     if(e.opening)continue;
@@ -285,7 +296,7 @@ export function settle({rows, entries, deductions = [], customers = [], issues =
     if (!d.id || used.has(d.id) || !p || p.source.opening || !e || !at || !text(d.by) || at < e.date || !amount ||
         (e.kind==='payment' && !(businessDate(p.source.signedAt)>e.date)) ||
         p.customerId !== e.customerId || d.customerId !== p.customerId || amount > e.remaining ||
-        amount > p.actualIncome-p.paid) throw new Error('预付抵扣记录冲突：'+text(d.id));
+        amount > p.actualIncome-p.paid) throw new Error('余额抵扣记录冲突：'+text(d.id));
     used.add(d.id);
     apply(p,e,amount,{...d,at});
   }
@@ -329,11 +340,11 @@ export function settle({rows, entries, deductions = [], customers = [], issues =
       if(need>0)apply(p,e,Math.min(need,e.remaining));
     }
     if(e.redeemed && (toCheck.has(e.customerId) || c.projects.some(p=>(p.source.opening?p.date:p.source.signedAt)<=e.date && p.actualIncome>p.paid+p.reserved)))
-      throw Error('已确认抵扣与原回款可转预付金额冲突：'+e.id);
+      throw Error('已确认抵扣与原回款可留存余额冲突：'+e.id);
     if(invoice)c.preissued+=e.remaining;
     else if(e.remaining && toCheck.has(e.customerId)){
       c.unassigned+=e.remaining;
-      reject(e.id,'项目归属待核，余款暂不转预付',e.customerId);
+      reject(e.id,'项目归属待核，余款暂不计入可用余额',e.customerId);
     }else{
       e.converted=e.remaining+e.redeemed;
       c.converted+=e.converted;fund(e);
@@ -365,7 +376,15 @@ export function settle({rows, entries, deductions = [], customers = [], issues =
       p.tailUnpaid=p.bookUnpaid-p.reserved;
       p.uninvoiced=p.actualIncome-p.invoiced;
       p.invoicedUnpaid=Math.max(0,p.invoiced-p.paid-p.reserved);
-      const service = p.serviceType;
+      // 先覆盖同一项目最早的票。预付已预留的部分不再催收；期初已开额先于新增发票。
+      let covered=Math.max(0,p.paid+p.reserved-p.openingIssued);
+      for(const part of p.allocations){
+        if(part.kind!=='invoice')continue;
+        const amount=fen(part.amount),used=Math.min(covered,amount);
+        invoices.get(part.entryId).invoiceDue+=amount-used;
+        covered-=used;
+      }
+      const service = serviceName(p.serviceType,p.source.serviceItems);
       if (!c.services.has(service)) c.services.set(service,{...totals(projectFields),customerId:c.customerId,
         name:c.name,company:c.company,companyId:c.companyId,group:c.group,serviceType:service,ids:[],pending:0,
         ...(c.billingGroupId?{billingGroupId:c.billingGroupId}:{})});
@@ -383,7 +402,7 @@ export function settle({rows, entries, deductions = [], customers = [], issues =
       detail.push({...source,...output(values,projectFields),rowKey:p.id,company:c.company,custName:c.name,
         payAllocated:yuan(p.paid),payUnallocated:yuan(p.tailUnpaid),payOver:0,invOver:0,
         payState:!p.bookUnpaid?'paid':!p.tailUnpaid?'reserved':p.paid || p.reserved?'partial':'none',invState:!p.uninvoiced?'invoiced':p.invoiced?'partial':'none',
-        payNote:'已抵预付 '+yuan(p.advanceUsed)+' 元，待抵扣 '+yuan(p.reserved)+' 元',commissionRate:rates.size===1?cash[0].rate:null,
+        payNote:'已用余额抵扣 '+yuan(p.advanceUsed)+' 元，待抵扣 '+yuan(p.reserved)+' 元',commissionRate:rates.size===1?cash[0].rate:null,
         commissionBasis:cash.map(a=>a.at+' '+a.amount+' 元 · '+(a.reason || a.rate+'%')).join('\n')});
     }
     for (const g of c.services.values()) groups.push(output(g,projectFields));
@@ -406,6 +425,7 @@ export function settle({rows, entries, deductions = [], customers = [], issues =
     totals:output(total,allFields),entries:events.reverse().map(e=>({...e.source,at:e.date,amount:yuan(e.amount),
       remaining:yuan(e.remaining),reserved:yuan(e.reserved),converted:yuan(e.converted),netReceived:yuan(e.netReceived),
       agencyFee:yuan(e.agencyFee),agencyPending:yuan(e.agencyPending),transfers:e.transfers,
+      ...(e.kind==='invoice'?{invoiceDue:yuan(e.invoiceDue)}:{}),
       allocations:e.allocations,customerName:accounts.get(e.customerId).name,
       company:accounts.get(e.customerId).company}))};
 }

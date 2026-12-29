@@ -553,7 +553,7 @@
   function slotHtml(sl, i){
     var h = '<div class="slot">' +
       '<div class="slot-h">' +
-        '<span class="lb">' + esc(sl.label) + '</span>' +
+        '<span class="lb">' + esc(sl.label) + (sl.field==='recvimg'?'（选填）':'') + '</span>' +
         (OPEN.archived && !sl.file ? '<span class="hint">未上传</span>' : '') +
         (sl.file ? '<span class="ok">已上传'+(sl.field==='countimg'?'<span class="read-state" role="status" data-read-slot="'+i+'"></span>':'')+'</span>' : '') +
       '</div>';
@@ -571,9 +571,7 @@
     return h + '</div>';
   }
 
-  /* 按阶段排，不按样本排。
-     实验员是一次把所有样本的「收样图」拍完，再统一进解离；
-     按样本排列的话，每换一个样本都要重新滑一遍全流程。 */
+  /* 按阶段排，切换样本时不必重新滑一遍全流程。 */
   /* 当前选中的环节。上传完刷新时保持不动，
      否则刚传完一张就被弹到别的阶段，人会以为传丢了。 */
   var CUR_STAGE = "";
@@ -617,6 +615,7 @@
       var miss=items.filter(function(x){return x.sl.due && !x.sl.file;}).length;
       var uploaded=items.filter(function(x){return x.sl.file;}).length;
       var text=uploaded===items.length?'已齐':o.archived?uploaded+'/'+items.length:miss?'缺 '+miss:'待开始';
+      if(st.k==='recv')text=uploaded?'已传 '+uploaded+' 张':'选填';
       return '<button class="stab' + (st.k === CUR_STAGE ? " on" : "") +
         '" type="button" data-st="' + st.k + '">' +
         esc(st.name) +
@@ -907,7 +906,7 @@
         if (OPEN && (OPEN.receipts || []).concat(OPEN.samples).includes(hit.sm)) {
           hit.sl.file=file;hit.sl.url=file?'api/photo/'+encodeURIComponent(file):'';
           hit.sl.countRead=j.countRead;
-          if(file)hit.sl.due=true;
+          if(file && hit.sl.field!=='recvimg')hit.sl.due=true;
           var rows=(OPEN.receipts || []).concat(OPEN.samples);
           hit.sm.missing=hit.sm.slots.filter(sl=>sl.due && !sl.file).length;
           OPEN.missing=rows.reduce((n,sm)=>n+sm.missing,0);

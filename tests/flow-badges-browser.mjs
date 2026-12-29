@@ -9,7 +9,8 @@ const partner='示例代收方',longName='示例财务结算服务有限公司�
 function example(){
   const s=staffFixtures();
   const base={customerId:'C06',at:'2026-12-18',by:'内勤甲',amount:3000};
-  s.invoiceDocs.push({...base,id:'bill',invNo:'FP-0001',issuer:'云准',title:'示例医科大学',invoiceItem:'技术服务费',invContractNo:'HT-0001'});
+  s.invoiceDocs.push({...base,id:'bill',invNo:'FP-0001',issuer:'云准',title:'示例医科大学',invoiceItem:'技术服务费',
+    contractId:'ctr-old',invoiceContractId:'ic-old',invContractNo:'HT-0001'});
   s.payments.push({...base,id:'cash',channel:'direct',method:'银行转账',amount:1000},
     {...base,id:'collect',channel:'agency',agent:partner,method:'银行转账',evidence:'DS-0001',note:'原凭据'});
   Object.assign(s.advances.find(e=>e.customerId==='C06'),{customerId:'C03',agent:longName,channel:'agency'});
@@ -43,7 +44,9 @@ async function verify(browser,origin,width){
     assert.equal(await byKind('直收',scope).locator('.cash').innerText(),'1,000.00');
     assert.equal(await byKind('代收',scope).locator('.flow-badge + small').innerText(),partner);
     assert.match(await byKind('代收',scope).innerText(),/待转回 3,000\.00/);
-    assert.match(await byKind('发票',scope).innerText(),/FP-0001 · 云准[\s\S]*技术服务费[\s\S]*HT-0001/);
+    assert.match(await byKind('发票',scope).innerText(),/FP-0001 · 销方 云准[\s\S]*购方 示例医科大学[\s\S]*税则号类别：未登记[\s\S]*HT-0001/);
+    assert.doesNotMatch(await byKind('发票',scope).innerText(),/技术服务费/);
+    assert.equal(await byKind('发票',scope).locator('[data-edit-bill],[data-delete-bill]').count(),0);
     assert.equal(await byKind('代收',scope).locator('[data-transfer]').count(),1);
     assert.equal(await scope.locator('[data-transfer]').count(),1);
     assert.equal(await scope.locator('[data-ledger]').count(),3);
@@ -68,6 +71,10 @@ async function verify(browser,origin,width){
       await byKind(kind).locator('[data-ledger]').click();
       assert.equal(await $('#modal .modal-h .flow-badge').innerText(),kind);
       if(kind==='代收')assert.match(await $('.ledger-facts').innerText(),/DS-0001/);
+      if(kind==='发票'){
+        assert.match(await $('#modal').innerText(),/税则号类别\s*未登记/);
+        assert.match(await $('.ledger-facts').first().innerText(),/开票合同\s*HT-0001/);
+      }
       await $('#modal summary').click();
       assert.equal(await $('#modal details .flow-badge').innerText(),kind);await $('#mX').click();
     }
@@ -79,12 +86,15 @@ async function verify(browser,origin,width){
     assert.equal(await byKind('直收',byClient('C03')).locator('[data-edit-bill],[data-delete-bill]').count(),2);
     assert.match(await byKind('代收',byClient('C04')).innerText(),/待转回 4,600\.00/);
     await $('#bookKind').selectOption('advance');
-    assert.match(await byKind('直收',byClient('C05')).innerText(),/转预付 1,800\.00/);
-    assert.equal(await byKind('代收预付款').locator('.flow-badge+small').innerText(),longName);
-    assert.equal(await byKind('直收预付款').locator('[data-redeem]').count(),1);
-    await byKind('直收预付款').locator('[data-ledger]').click();await $('#modal summary').click();
-    assert.equal(await $('#modal details .flow-badge').innerText(),'预付抵扣');await $('#mX').click();
+    assert.match(await byKind('直收',byClient('C05')).innerText(),/超额留存 1,800\.00/);
+    assert.equal(await byKind('代收余额').locator('.flow-badge+small').innerText(),longName);
+    assert.equal(await byKind('直收余额').locator('[data-redeem]').count(),1);
+    await byKind('直收余额').locator('[data-ledger]').click();await $('#modal summary').click();
+    assert.equal(await $('#modal details .flow-badge').innerText(),'余额抵扣');await $('#mX').click();
     assert.equal(await byKind('期初余额').count(),1);await fit('advance');
+    await $('#bookKind').selectOption('payment');
+    for(const label of ['代收余额','直收余额','直收','代收'])assert.ok(await byKind(label).count());
+    assert.equal(await byKind('发票').count(),0);
     await $('#bookKind').selectOption('invoice');assert.equal(await byKind('期初预开').count(),1);
     await $('#bookKind').selectOption('pending');await byClient('C06').locator('[data-transfer]').click();
     assert.match(await $('#moneyForm').innerText(),/示例代收方[\s\S]*待转回 3,000 元/);await $('#mCancel').click();
@@ -93,7 +103,7 @@ async function verify(browser,origin,width){
     const tail=$('#view tbody tr').filter({hasText:'尾差转损耗'});
     assert.match(await tail.innerText(),/2026-12-20[\s\S]*1,000\.00[\s\S]*尾差结清/);
     await fit('transfer');assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
-    console.log('PASS',width,'客户详情、对账明细、票款流水、预付、期初及转回类别');
+    console.log('PASS',width,'客户详情、对账明细、票款流水、余额、期初及转回类别');
   }finally{await page.close();}
 }
 

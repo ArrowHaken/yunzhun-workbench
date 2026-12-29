@@ -73,9 +73,10 @@ async function check(width){
     const orders=await needs();
     assert.equal(orders.length,23);assert.equal(orders.reduce((n,o)=>n+o.sampleCount,0),47);
     assert.equal(orders.find(o=>o.no==='PO-20261223-03').sampleCount,6);
-    assert.ok(orders.every(o=>o.samples.every(s=>s.slots[0].field==='recvimg' && s.slots[0].due)));
+    assert.ok(orders.every(o=>o.samples.every(s=>s.slots[0].field==='recvimg' && !s.slots[0].due)));
     const multi='PO-1222-01',sid='entry-TEST-22';
-    assert.equal(orders.find(o=>o.legacyNo===multi).missing,2);
+    const receiptOrder=orders.find(o=>o.legacyNo===multi);
+    assert.deepEqual([receiptOrder.missing,receiptOrder.total],[0,0]);
     const legacy=structuredClone(start),oldText='旧留档-23.jpg';
     legacy.D['entry-TEST-23'].recv.recvimg=oldText;
     legacy.D['entry-TEST-09'].dissoc.countimg='PH-261224-03';
@@ -86,14 +87,19 @@ async function check(width){
     await page.route('**/lab/api/photo-needs',r=>r.abort('failed'),{times:1});
     await $('#railPhotos').click();await $('#retry').waitFor();assert.match(await $('#view').innerText(),/订单读取失败/);
     await $('#retry').click();await row(multi).waitFor();
-    assert.equal(await $('#nAll').innerText(),'23');assert.equal(await $('#nMiss').innerText(),'22');
+    assert.equal(await $('#nAll').innerText(),'23');assert.equal(await $('#nMiss').innerText(),'16');
     await shot('list');
     await $('#q').fill(multi);assert.equal(await $('#view .ord-no').innerText(),'PO-20261222-01');await $('#q').fill('');
     await row('PO-1215-04').click();assert.equal(await $('[data-up]').count(),0);await $('#back').click();
     await $('#q').fill('KD-22-A');assert.equal(await $('#view .ord').count(),1);
     await $('#q').fill('HX260022');assert.equal(await $('#view .ord').count(),1);
+    assert.equal(await $('#nMiss').innerText(),'0');
+    await $('#seg [data-f=miss]').click();assert.equal(await row(multi).count(),0);
+    await $('#seg [data-f=all]').click();
     await row(multi).click();await $('.stab.on[data-st=recv]').waitFor();
     assert.equal(await $('.sblk').count(),2);
+    assert.equal(await $('[data-st=recv] i').innerText(),'选填');
+    assert.deepEqual(await $('.slot .lb').allTextContents(),['收样图（选填）','收样图（选填）']);
     const first=$('.sblk').first(),second=$('.sblk').last();
     const a=await photo('#146851'),b=await photo('#876799');
     await link(async()=>{
@@ -101,6 +107,9 @@ async function check(width){
       const opened=page.waitForEvent('filechooser');await first.locator('[data-up]').click();await (await opened).setFiles(a);
     });
     await imgOK(first.locator('img'));assert.equal(await second.locator('img').count(),0);
+    assert.equal(await $('[data-st=recv] i').innerText(),'已传 1 张');
+    const one=(await needs()).find(o=>o.legacyNo===multi);
+    assert.deepEqual([one.total,one.missing,...one.samples.map(s=>s.missing)],[0,0,0,0]);
     await shot('attached');
     const firstFile=(await state()).D[sid].recv.recvimg__t;
     assert.equal((await state()).D['entry-TEST-23'].recv.recvimg__t,undefined);
@@ -119,6 +128,7 @@ async function check(width){
     await row(multi).click();page.once('dialog',d=>d.accept());
     assert.deepEqual((await state()).SAMPLES,start.SAMPLES);
     await link(()=>second.locator('[data-del]').click());
+    assert.equal(await $('[data-st=recv] i').innerText(),'已传 1 张');
     assert.equal((await state()).D['entry-TEST-23'].recv.recvimg__t,undefined);
     assert.equal((await state()).D[sid].recv.recvimg__t,changed);
     await page.reload();await openForm(multi);
@@ -139,7 +149,8 @@ async function check(width){
     await $('#bcDone').click();await back();
     await $('#railPhotos').click();await row(multi).filter({hasText:'当前已齐'}).waitFor();
     await row(multi).click();await imgOK(second.locator('img'));await $('#back').click();
-    await row('PO-1221-01').click();
+    await row('PO-1221-01').click();assert.equal(await $('.stab.on').getAttribute('data-st'),'dissoc');
+    await $('.stab[data-st=recv]').click();
     await link(()=>first.locator('input[data-up]').first().setInputFiles(a));
     assert.equal(await $('.stab.on').getAttribute('data-st'),'recv');
     await $('#back').click();await $('#back').click();await openForm('PO-1221-01');
@@ -233,6 +244,45 @@ async function check(width){
     await buttonOnly(batchSlot('gem','entry-TEST-17'));assert.equal(await $('[data-photo-stage=sort]').count(),0);await $('#bcDone').click();
     assert.deepEqual(await get('/staff/api/settlement'),finance);assert.deepEqual(errors,[]);
     console.log('PASS',width,'六类照片位仅显示上传或换图按钮，批量预览与分选图归属正确，旧文字、备注和读数保留');
+
+    for(const [no,count,attach] of [['PO-TEST-01',1,false],['PO-1223-01',4,false],['PO-1223-02',3,true]]){
+      const ids=start.SAMPLES.filter(s=>s.oid==='lab-'+no).map(s=>s.id);
+      assert.equal(ids.length,count);
+      await back();await openForm(no);
+      const field=$('.pg.on [data-field=recvimg]');
+      assert.equal(await field.locator('.lb .t').innerText(),'收样图（选填）');
+      assert.equal(await field.getAttribute('data-required'),'0');assert.equal(await field.locator('.rq').count(),0);
+      if(count>1){
+        await $('[data-batch-sk=recv]').click();
+        assert.equal(await $('#bcTables th').filter({hasText:'收样图（选填）'}).count(),1);
+        assert.equal(await $('#bcTables [data-photo-key=recvimg] .pbtn2').count(),count);
+        if(attach){
+          const target=batchSlot('recvimg',ids[1]);
+          await selectPhoto(target,a);await imgOK(target.locator('img'));
+          assert.equal(await $('#bcTables [data-photo-key=recvimg] img').count(),1);
+          await shot('optional-batch');
+        }
+        await $('#bcDone').click();
+      }
+      await $('[data-savestage]').click();await $('#toast.on').filter({hasText:'草稿已保存'}).waitFor();
+      const files=s=>ids.map(id=>s.D[id].recv.recvimg__t || '');
+      const draft=files(await state());
+      if(attach)assert.match(draft[1],/^local-/);
+      assert.deepEqual(draft,ids.map((id,i)=>attach && i===1?draft[1]:''));
+      await $('[data-donestage]:enabled').click();
+      assert.equal(await $('#shOk').innerText(),'确认');assert.equal(await $('#shIn .miss').count(),0);
+      await $('#shOk').click();await $('#toast.on').filter({hasText:'已确认 '+count+' 个样品'}).waitFor();
+      await page.reload();await openForm(no);
+      assert.equal(await $('.ro-tbl th').filter({hasText:'收样图（选填）'}).count(),1);
+      assert.equal(await $('.ro-tbl [data-photo-key=recvimg] img').count(),Number(attach));
+      const result=await state();assert.deepEqual(files(result),draft);
+      assert.ok(ids.every(id=>result.SAMPLES.find(s=>s.id===id).st.recv.state==='已提交'));
+      const checked=(await needs()).find(o=>o.id==='lab-'+no);
+      assert.deepEqual(checked.samples.map(s=>s.slots.find(p=>p.field==='recvimg').file),draft);
+      assert.ok(checked.samples.every(s=>s.slots.find(p=>p.field==='recvimg').due===false));
+    }
+    assert.deepEqual(errors,[]);
+    console.log('PASS',width,'收样图选填：单份和四份零图、三份仅第二份一张，草稿、确认、刷新和清单归属一致');
   } catch(e){
     console.error('页面',width,errors,(await $('body').innerText().catch(()=>'')).slice(0,280));
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/photo-failed-'+width+'.png'});

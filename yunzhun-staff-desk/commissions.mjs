@@ -220,14 +220,14 @@ export async function commissionWorkbook(ledger,rows,ExcelJS,month=''){
     ws.getRow(1).font={bold:true,color:{argb:'FF155541'}};
     ws.autoFilter={from:'A1',to:{row:1,column:ws.columns.length}};
   }
-  sheet(month?'销售月结':'销售汇总',{month:'所属月',sales:'销售',salesId:'销售编号',count:'笔数',base:'计提基数',ordinary:'回款提成（含代收）',advance:'预付抵扣提成',
+  sheet(month?'销售月结':'销售汇总',{month:'所属月',sales:'销售',salesId:'销售编号',count:'笔数',base:'计提基数',ordinary:'回款提成（含代收）',advance:'余额抵扣提成',
     estimated:'预计合计（含已确认）',confirmed:'已确认提成',pending:'未确认笔数',held:'其中暂缓',blocked:'其中待核对',locked:'月结状态',
     unpaid:'已确认未发放',paid:'已发放'},summary);
   sheet('逐笔明细',{month:'所属月',sales:'销售',salesId:'销售编号',customer:'客户',company:'单位',no:'订单号',serviceType:'服务',signNo:'确认单号',
     signedAt:'签名日',actualStartedAt:'收样入库日',receivedAt:'到账日',deductedAt:'实际抵扣日',kind:'类别',amount:'计提基数',rate:'比例（%）',
     estimate:'预计提成',confirmed:'已确认提成',status:'审核状态',by:'复核人',reviewedAt:'操作日',reason:'待核原因',comment:'暂缓原因',entryId:'原流水',deductionId:'抵扣编号',agent:'代收公司',
     payout:'发放状态',paidAt:'发放日期',paidBy:'发放登记人',paidRecordedAt:'登记时间',payBatchId:'发放批次',payNote:'发放凭据或备注'},
-    rows.map(r=>({...r,kind:r.kind==='advance'?'预付抵扣':r.agent?'代收回款':'普通回款',confirmed:r.status==='confirmed'?r.estimate:null,
+    rows.map(r=>({...r,kind:r.kind==='advance'?'余额抵扣':r.agent?'代收回款':'直收回款',confirmed:r.status==='confirmed'?r.estimate:null,
       payout:r.paidAt?'已发放/归档':r.status==='confirmed'?'已确认未发放':'未发放',
       reviewedAt:businessDate(r.reviewedAt),status:stateNames[r.status],reason:r.paymentIssue || r.reason})));
   sheet('操作记录',{month:'所属月',at:'操作日',by:'操作人',action:'操作',count:'笔数',refs:'确认单或订单号',reason:'原因或凭据',estimate:'提成金额',paidAt:'发放日期',batchId:'操作批次'},

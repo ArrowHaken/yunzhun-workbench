@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {extname} from 'node:path';
 import {sellers,demoCustomers} from './roles.mjs';
 import {projectKey} from './project-confirmation.mjs';
-import {reviewCookie} from './review-session.mjs';
+import {directoryCustomer} from './directory.mjs';
 
 const read=name=>readFileSync(new URL(name,import.meta.url));
 const types={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.html':'text/html'};
@@ -54,6 +54,7 @@ export function demoGateway(appId,{staff=18831,customer=18832,origin='https://ar
       if(p==='/api/apps')return send(res,200,{ok:true,apps,version});
       if(p==='/health')return send(res,200,{ok:true,app:appId,version});
       if(p==='/apps.js')return send(res,200,'export const APPS='+JSON.stringify(apps)+';export const appById=id=>APPS.find(a=>a.id===id)||null;', 'text/javascript; charset=utf-8');
+      if(p==='/app/lab-oa-demo/review.html' && staticFile('/app/lab-oa-demo/',res))return;
       const path=p.replace(/^(\/app\/gridsheet-demo\/)d\/[\w-]+\/?$/,'$1');
       if(staticFile(path,res))return;
     }else if((req.headers.origin && ![origin,'https://artifact.catsco.cn'].includes(req.headers.origin)) || req.headers['sec-fetch-site']==='cross-site'){
@@ -67,11 +68,6 @@ export function demoGateway(appId,{staff=18831,customer=18832,origin='https://ar
     if(!rel.startsWith('/api/') && !['/sign.html','/intake.html'].includes(rel))return status(res,404,'没有这个页面');
     // Derive all demo roles here; never forward a browser-supplied identity or a live cookie.
     const headers={};
-    const reviewLogin=id==='lab-oa-demo' && rel==='/api/review-session';
-    if(reviewLogin || (id==='lab-oa-demo' && ['/api/me','/api/state','/api/order-record'].includes(rel))){
-      const token=reviewCookie(req);
-      if(token)headers.cookie='yz_review='+token;
-    }
     for(const key of ['content-type','content-length','accept','x-view-token','range','x-directory-revision'])if(req.headers[key])headers[key]=req.headers[key];
     let port=staff,role='staff',user={id:'staff-demo',name:'内勤'},target=rel,body,allowed;
     if(id==='lab-oa-demo')target='/workspace/lab'+rel;
@@ -111,7 +107,7 @@ export function demoGateway(appId,{staff=18831,customer=18832,origin='https://ar
         if(code===200 && (rel==='/api/ct/list' || rel.endsWith('/sign-link') || (role==='sales' && rel==='/api/orders'))){
           const data=JSON.parse(await collect(reply,16000000));
           if(rel==='/api/ct/list'){
-            const clients=(data.customers || []).map(c=>({...c,portalUrl:portal,portalLink:c.code?portal+'?code='+encodeURIComponent(c.code):''}));
+            const clients=(data.customers || []).map(c=>({...directoryCustomer(c),portalUrl:portal,portalLink:c.code?portal+'?code='+encodeURIComponent(c.code):''}));
             if(role==='sales')return send(res,code,{ok:data.ok,customers:clients.filter(c=>!c.deletedAt && !c.disabled &&
               (allowed.includes(c.id) || c.createdById===user.id)),
               demoIdentity:true,reportPreview:true,suggestedSeller:data.suggestedSeller,portalUrl:portal,
@@ -126,7 +122,6 @@ export function demoGateway(appId,{staff=18831,customer=18832,origin='https://ar
           return send(res,code,data);
         }
         const out={'cache-control':'no-store','x-content-type-options':'nosniff'};
-        if(reviewLogin && code===200 && reply.headers['set-cookie']?.[0]?.startsWith('yz_review='))out['set-cookie']=reply.headers['set-cookie'][0];
         for(const k of ['content-type','content-length','content-disposition','content-range','accept-ranges'])if(reply.headers[k])out[k]=reply.headers[k];
         res.writeHead(code,out);reply.on('error',fail).pipe(res);
       } catch { fail(); }

@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {randomUUID} from 'node:crypto';
-import {editorLayout} from '../yunzhun-gridsheet/server/sheet-layout.mjs';
+import {editorLayout,identityColumns,identityLayout} from '../yunzhun-gridsheet/server/sheet-layout.mjs';
 import {COLUMN_KEYS} from '../yunzhun-gridsheet/server/yz-columns.mjs';
 import {SEQ_COLUMN_KEYS} from '../yunzhun-gridsheet/server/yz-seq-columns.mjs';
 import {labStaff,partners} from './roles.mjs';
@@ -189,12 +189,17 @@ export function workbookApi(books,readBody,connection){
     const match=/^\/gridsheet\/api\/(documents|import)(?:\/([\w-]+)(\/workbook)?)?$/.exec(path);
     if(!match)return error(404,'本机不连接外部服务');
     const [,resource,id,workbook]=match;
+    const identity=connection && id==='demo' && workbook && new URL(req.url || '/', 'http://localhost').searchParams.get('view')==='identity';
     const entry=books.get(id);
     if(id && !entry)return error(404,'找不到这份本机表格');
     if(req.method==='GET'){
       if(!id)return ok({documents:Array.from(books.values(),b=>b.document).sort((a,b)=>b.updatedAt-a.updatedAt)});
       if(!workbook)return ok({document:entry.document});
       const view=connection && id==='demo'?withSequencingDefaults(entry,connection.get()):entry;
+      if(identity){
+        try{return ok({...view,payload:identityLayout(view.payload,view.oaRows || []),revision:entry.document.revision});}
+        catch(e){return error(409,e.message);}
+      }
       return ok({...view,revision:entry.document.revision});
     }
     if(req.method==='DELETE' && id && !workbook){books.delete(id);return deleted();}
@@ -213,6 +218,9 @@ export function workbookApi(books,readBody,connection){
     if(req.method!=='PUT' || !workbook)return error(405,'本机不支持此操作');
     if(body.baseRevision!==entry.document.revision)return error(409,'其他窗口已更改本机表格，请重新打开');
     if(!Array.isArray(body.payload?.sheets) || !body.payload.sheets.length)return error(400,'工作表为空');
+    if(identity){
+      try{body.payload=identityLayout(body.payload,undefined,entry.payload);}catch(e){return error(409,e.message);}
+    }
     if(id==='demo' && entry.payload.sheets.some((s,i)=>i<2 && (body.payload.sheets[i]?.id!==s.id || body.payload.sheets[i].colCount!==s.colCount)))
       return error(409,'工作表列结构已变化，请重新打开本机预览');
     if(connection && id==='demo'){
@@ -254,14 +262,22 @@ export function originalHost(root, rows, policy,readBody,{liveUI=false,initialBo
     }).observe(document.documentElement,{childList:true,subtree:true});
   </script>`;
   files.set('/lab/',files.get('/lab/').replace('</head>',previewOnly+'</head>'));
+  if(scenarios)files.set('/lab/review.html',files.get('/lab/'));
   const grid='yunzhun-gridsheet/dist/';
   const html=source(grid+'index.html').replaceAll('/yunzhun-gridsheet','/gridsheet')
     .replace('自动保存到服务端','仅保存在本机预览').replaceAll('="./','="/gridsheet/');
-  files.set('/gridsheet/',html);
+  files.set('/gridsheet/',connection?html.replace('<head>',`<head><script>window.YZ_IDENTITY_COLUMNS=${JSON.stringify(identityColumns)}</script>`):html);
   for(const [,asset] of html.matchAll(/(?:src|href)="\/gridsheet\/(assets\/[\w-]+\.(?:js|css|svg))"/g)){
     // Expose the revision of the workbook actually displayed, not a newer server revision.
-    files.set('/gridsheet/'+asset,source(grid+asset).replace('window.YZ.applyPayload=function',
-      'window.YZ.currentRevision=()=>w.state.revision;window.YZ.applyPayload=function'));
+    let content=source(grid+asset).replace('window.YZ.applyPayload=function',
+      'window.YZ.currentRevision=()=>w.state.revision;window.YZ.anchor=()=>w.state.anchorCell;window.YZ.applyPayload=function');
+    if(connection && asset.endsWith('.js')){
+      // Opt in on open, save and unload. The shared minified editor is read-only.
+      const endpoint='/api/documents/${encodeURIComponent(e)}/workbook';
+      if(content.split(endpoint).length!==4)throw Error('云表编辑器版本不匹配，请核对工作簿读写接口');
+      content=content.replaceAll(endpoint,endpoint+'${e==="demo"?"?view=identity":""}');
+    }
+    files.set('/gridsheet/'+asset,content);
   }
   bindLocal('/gridsheet/yz-adapter.js',()=>local(grid+'yz-adapter.js').replaceAll('/yunzhun-gridsheet','/gridsheet'));
   bindLocal('/gridsheet/yz-navigation.css',()=>local(grid+'yz-navigation.css'));

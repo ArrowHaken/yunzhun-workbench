@@ -735,7 +735,7 @@ body table :is(input,select){min-height:34px}
     <section class="ct-finance" id="icdFinance" aria-labelledby="icdFinanceTitle" tabindex="-1">
       <h2 id="icdFinanceTitle">开票记录<span class="ct-record-count" id="icdInvoiceCount"></span></h2>
       <div class="card">
-        <div class="scroll"><table class="ct-service"><thead><tr><th>日期</th><th>项目合同</th><th>发票号</th><th>发票抬头</th><th>金额（元）</th></tr></thead><tbody id="icdInvoiceRows"></tbody></table></div>
+        <div class="scroll"><table class="ct-service"><thead><tr><th>日期</th><th>项目合同</th><th>发票号</th><th>购方</th><th>税则号类别</th><th>金额（元）</th></tr></thead><tbody id="icdInvoiceRows"></tbody></table></div>
       </div>
       <div class="card" id="icdThird" hidden>
         <h3>第三方开票及到款</h3>
@@ -1231,14 +1231,17 @@ body table :is(input,select){min-height:34px}
     if(pendingLoad) return pendingLoad;
     pendingLoad = fetch('api/ct/list').then(function (r) { return r.json(); }).then(async function (j) {
       if (!j.ok) throw new Error('读取失败');
-      if(!Array.isArray(j.invoiceDocs)){
-        j.invoiceDocs=[];
-        if(j.invoiceContracts?.length){
-          var ledger=await fetch('api/settlement').then(function(r){return r.json();});
-          if(!ledger.ok || !Array.isArray(ledger.entries))throw Error('开票流水未载入');
-          j.invoiceDocs=ledger.entries.filter(function(e){return e.kind==='invoice' && !e.opening && e.invoiceContractId;});
+      if(j.invoiceContracts?.length && (!Array.isArray(j.invoiceDocs) || j.invoiceDocs.some(d=>!d.taxCategory) || j.invoiceContracts.some(c=>c.purpose==='collection'))){
+        var ledger=await fetch('api/settlement').then(function(r){return r.json();});
+        if(!ledger.ok || !Array.isArray(ledger.entries))throw Error('开票流水未载入');
+        var docs=new Map((j.invoiceDocs || []).map(d=>[d.id,d]));
+        for(const e of ledger.entries){
+          const doc=e.kind==='invoice' && !e.opening?e:e.collectionInvoice;
+          if(doc?.invoiceContractId)docs.set(doc.id,{...docs.get(doc.id),...doc});
         }
+        j.invoiceDocs=Array.from(docs.values());
       }
+      if(!Array.isArray(j.invoiceDocs))j.invoiceDocs=[];
       S = j;
       loadedAt = Date.now();
       renderCustomers();
@@ -2092,7 +2095,7 @@ body table :is(input,select){min-height:34px}
         };
         linkTd.appendChild(b);
       });
-      if (!linkTd.childNodes.length) linkTd.textContent = '—';
+      if (!linkTd.childNodes.length) linkTd.textContent = ic.purpose==='collection'?'代收结算':'—';
       tr.appendChild(linkTd);
 
       var actCell = document.createElement('td');
@@ -2100,7 +2103,7 @@ body table :is(input,select){min-height:34px}
       var editButton = document.createElement('button');
       editButton.type = 'button'; editButton.className = 'ghost'; editButton.textContent = '编辑';
       editButton.onclick = function(e){ e.stopPropagation(); openICForm(ic); };
-      if(!ic.billingGroupId)actCell.appendChild(editButton);
+      if(!ic.billingGroupId && ic.purpose!=='collection')actCell.appendChild(editButton);
 
       var delButton = document.createElement('button');
       delButton.type = 'button'; delButton.className = 'ghost del'; delButton.textContent = '删除';
@@ -2118,7 +2121,7 @@ body table :is(input,select){min-height:34px}
           })
           .catch(function(err){ say(el('icMsg'), err.message, false); });
       };
-      if(!ic.billingGroupId)actCell.appendChild(delButton);
+      if(!ic.billingGroupId && ic.purpose!=='collection')actCell.appendChild(delButton);
       tr.appendChild(actCell);
       el('icBody').appendChild(tr);
     });
@@ -2147,21 +2150,21 @@ body table :is(input,select){min-height:34px}
 
     el('icdTitle').textContent = ic.no || '未编号';
     el('icdSub').textContent = icCustomerLabel(ic.customerId);
-    el('icdEdit').hidden=!!ic.billingGroupId;
+    el('icdEdit').hidden=!!ic.billingGroupId || ic.purpose==='collection';
     var icTotal = ic.total == null || ic.total === '' ? null : Number(ic.total);
     var icInvoiced = icAmount(ic);
     var tp = ic.thirdParty || {};
     renderPairs('icdMeta', [['合同总额', amount(icTotal)], ['已开票', money(icInvoiced)],
       ['未开票', amount(icTotal == null ? null : icTotal - icInvoiced)]], 'ct-money-row');
     renderPairs('icdBasics', [['开票合同号', ic.no], ['客户', icCustomerLabel(ic.customerId)],
-      ['发票抬头', ic.title], ['税号', ic.taxNo], ['开票单位', ic.company || '云准医药科技（广州）有限公司'],
+      ['购方', ic.title], ['税号', ic.taxNo], ['销方', ic.issuer || ic.company || '云准医药科技（广州）有限公司'],
       ['有无第三方', (ic.issuerType==='partner' || tp.on) ? '有' : '无'], ['备注', ic.note, true]]);
     filesBox(ic.files || [], el('icdFiles'));
     var invs = icInvoices(ic);
     el('icdInvoiceCount').textContent = invs.length + ' 笔';
-    renderICRecords('icdInvoiceRows', 5, invs.map(function (x) {
+    renderICRecords('icdInvoiceRows', 6, invs.map(function (x) {
       var c = S.contracts.find(function (c) { return c.id === x.contractId; });
-      return [x.at, c ? c.no : '—', x.invNo, x.title, amount(x.amount)];
+      return [x.at, c ? c.no : '—', x.invNo, x.title, x.taxCategory || '未登记', amount(x.amount)];
     }), '本合同暂无开票记录');
 
     var box = el('icdLinks');
@@ -2169,7 +2172,7 @@ body table :is(input,select){min-height:34px}
     var ids = ic.contractIds || [];
     if (!ids.length) {
       box.className = 'muted';
-      box.textContent = '还没关联项目合同';
+      box.textContent = ic.purpose==='collection'?'代收结算 · 原流水 '+ic.paymentId:'还没关联项目合同';
     } else {
       box.className = '';
       ids.forEach(function(cid){

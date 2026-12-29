@@ -1,6 +1,6 @@
 import {businessDate,fen} from './settlement.mjs';
 
-const columns=['客户编号','历史订单数','历史应收','历史已结算','历史已开票','期初预付余额','原始单号或备注'];
+const columns=['客户编号','历史订单数','历史应收','历史已结算','历史已开票','期初余额','原始单号或备注'];
 const keys=['customerId','count','amount','paid','issued','advance','note'];
 const amounts=keys.slice(2,6);
 const trim=v=>String(v??'').trim();
@@ -38,7 +38,7 @@ export async function readOpening(body,ExcelJS){
       lines.push(cells);
     });
   }else lines=String(body.text??'').split(/\r?\n/).map(line=>line.split('\t'));
-  const header=columns.every((label,i)=>trim(lines[0]?.[i])===label);
+  const header=columns.every((label,i)=>trim(lines[0]?.[i])===label || (i===5 && trim(lines[0]?.[i])==='期初预付余额'));
   if(body.file && !header)throw Error('表头不符，请使用历史订单模板');
   return lines.flatMap((line,i)=>{
     if((!i && header) || !line.some(trim))return [];
@@ -71,7 +71,7 @@ export function openingGroups(rows,at,today,book){
       g[key]+=line[key];
       if(g[key]>=1e13)fail('客户合计金额过大');
     }
-    if(line.paid>line.amount)fail('已结算不能超过历史应收，超收部分须计入预付余额');
+    if(line.paid>line.amount)fail('已结算不能超过历史应收，超收部分须计入期初余额');
     if(!Number(r.count) && (line.amount || line.issued || !line.advance))fail('请核对历史订单数');
     if(note)g.note+=(g.note?'；':'')+note;
   }

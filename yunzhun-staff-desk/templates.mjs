@@ -1,3 +1,5 @@
+import {formKeys,formLibrary,nextForm,readReplacement,wordFile} from './forms.mjs';
+
 // Legal and contact details belong to the document, not to the notification link.
 const defaults={
   confirmation:{title:'检测/分析服务项目确认单',note:'请核对服务项目、数量和金额，确认无误后签署。'},
@@ -46,13 +48,28 @@ export async function templateRoute(host,req,res,path,viewer,validateImage){
     return send(200,{revision,messages:{invite:items.invite,report:items.reportMessage,sign:items.sign}});
   }
   if(!viewer?.id || viewer.role!=='staff' || viewer.canManageTemplates!==true)return fail(403,'无模板管理权限');
-  if(req.method==='GET')return send(200,templateLibrary(await readStore()));
+  const library=store=>({...templateLibrary(store),forms:formLibrary(store)});
+  if(req.method==='GET'){
+    const store=await readStore(),params=new URL(req.url,'http://localhost').searchParams;
+    if(!params.has('download'))return send(200,library(store));
+    const key=params.get('download');
+    if(!formKeys.includes(key))return fail(400,'没有这个单据模板');
+    if(params.has('revision') && params.get('revision')!==String(store.documentTemplates?.revision || 0))return fail(409,'模板已被更新，请刷新核对');
+    const {file,bytes}=await wordFile(store,key);
+    res.writeHead(200,{'content-type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'content-disposition':`attachment; filename*=UTF-8''${encodeURIComponent(file)}`,'content-length':bytes.length});
+    res.end(bytes);return true;
+  }
   if(req.method!=='POST')return fail(405,'不支持此操作');
   if(!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))return fail(415,'请求格式不正确');
-  let key,value,revision;
-  try{({key,value,revision}=JSON.parse(await readBody(req,485000)));}catch{return fail(400,'模板格式或大小不正确');}
+  let key,value,revision,preview;
+  try{({key,value,revision,preview}=JSON.parse(await readBody(req,485000)));}catch{return fail(400,'模板格式或大小不正确');}
   if(typeof key!=='string' || !Number.isSafeInteger(revision))return fail(400,'请重新载入模板');
-  if(key==='companySeal'){
+  const form=key==='paper' && formKeys.includes(value?.key)?value.key:null;
+  if(preview!==undefined && (!form || preview!==true))return fail(400,'请核对预览内容');
+  if(form){
+    try{value=await readReplacement(form,value);}catch{return fail(400,'请使用对应的空白 Word 模板，仅修改说明或条款，每段 1 至 500 字。');}
+  }else if(key==='companySeal'){
     if(!await validateImage(value))return fail(400,'请选择 350 KB 以内的 PNG、JPEG 或 WebP 图片');
   }else{
     try{value=parseValue(key,value);}catch(e){return fail(400,e.message);}
@@ -60,12 +77,19 @@ export async function templateRoute(host,req,res,path,viewer,validateImage){
   return serial(async()=>{
     const store=structuredClone(await readStore()),lib=templateLibrary(store);
     if(lib.revision!==revision)return fail(409,'模板已被更新，请刷新后核对');
-    const config=store.documentTemplates ??= {},at=new Date().toISOString();
-    if(key==='companySeal')(store.seals ??= {}).companySeal=value;
-    else config[key]=value;
-    (config.updated ??= {})[key]={at,by:viewer.name || viewer.id};
+    const config=store.documentTemplates ??= {},updated={at:new Date().toISOString(),by:viewer.name || viewer.id};
+    if(form){
+      const paper=nextForm(store,form,value);
+      if(preview)return send(200,{paper});
+      if(JSON.stringify(paper.lines)===JSON.stringify(formLibrary(store)[form].paper.lines))return send(200,library(store));
+      (config.forms ??= {})[form]={version:paper.version,text:value,updated};
+    }else{
+      if(key==='companySeal')(store.seals ??= {}).companySeal=value;
+      else config[key]=value;
+      (config.updated ??= {})[key]=updated;
+    }
     config.revision=revision+1;
     await writeStore(store);
-    return send(200,templateLibrary(store));
+    return send(200,library(store));
   });
 }

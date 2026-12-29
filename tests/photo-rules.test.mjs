@@ -8,10 +8,27 @@ const photos=photoPreview({json:(res,status,data)=>Object.assign(res,{status,...
 const state=sort=>({rev:1,ORDERS:[{id:'o',no:'QA',planRequired:true}],ORD:{o:{order:{sort}}},LOADPLAN:[],
   SAMPLES:['A','B'].map(id=>({oid:'o',id,name:id,st:{recv:{state:'已提交'}}})),D:{A:{},B:{}},
   LIBRARIES:[{sid:'A',id:'1',no:'L1'},{sid:'B',id:'2',no:'L2'}],LD:{}});
-async function list(data){
+async function photoOrder(data){
   const res={};await photos.handle({method:'GET'},res,'/lab/api/photo-needs',data);
-  return res.orders[0].samples;
+  return res.orders[0];
 }
+const list=async data=>(await photoOrder(data)).samples;
+
+test('收样图选填：零张、一张和历史文件都不计入缺图',async()=>{
+  const data=state('无');
+  data.D.B.recv={recvimg:'旧留档-23.jpg'};
+  for(const saved of [false,true]){
+    if(saved)data.sampleLists={o:{received:[{id:'A'},{id:'B'}],removed:{}}};
+    for(const ref of ['',file]){
+      data.D.A.recv=ref?{recvimg__t:ref}:{};
+      const {samples,receipts,missing,total}=await photoOrder(data);
+      const slots=(saved?receipts:samples).flatMap(s=>s.slots.filter(p=>p.field==='recvimg'));
+      assert.deepEqual(slots.map(p=>[p.file,p.due]),[[ref,false],['',false]]);
+      assert.deepEqual([missing,total,...samples.map(s=>s.missing)],[4,4,2,2]);
+      assert.ok(receipts.every(s=>s.missing===0));
+    }
+  }
+});
 
 test('分选图按方式显示；磁珠仅可内部留档，改为流式不串图，其他及无不展示历史图',async()=>{
   const data=state('磁珠分选');data.D.A.sort={beadimg__t:file};

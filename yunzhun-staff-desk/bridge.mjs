@@ -1,6 +1,7 @@
 import {financeRoutes} from './finance.mjs';
 import {businessDate} from './settlement.mjs';
 import {templateRoute,templateLibrary} from './templates.mjs';
+import {formSnapshot} from './forms.mjs';
 import {addService,setServiceItems,deleteReason,removeAddition} from './services.mjs';
 import {createRequire} from 'node:module';
 import {signatureDocument,customerIntake,confirmOnce,confirmQuote,intakeOnce,listInvites,ownsOrder,requestSignature,saveInvite,saveReceipt} from './operations.mjs';
@@ -64,7 +65,8 @@ export function businessRoutes(host){
     }
     if(/^\/api\/settlement(?:\/|$)/.test(path)){
       const act=()=>finance(req,res,path,viewer);
-      await (req.method==='GET'?act():serial(act));return true;
+      const recognition=req.method==='POST' && ['/api/settlement/invoice-read','/api/settlement/invoice-import'].includes(path);
+      await (req.method==='GET' || recognition?act():serial(act));return true;
     }
     const invitePath=path==='/api/invites';
     if(invitePath){
@@ -105,7 +107,12 @@ export function businessRoutes(host){
           const invite=saveInvite(store,viewer,b);
           result={inviteId:invite.id,customerId:invite.customerId};
         }else if(register){
-          const item=intakeOnce(store,viewer,b,data=>host.createIntake(store,viewer,data));
+          delete b.paper;
+          const item=intakeOnce(store,viewer,b,data=>{
+            const created=host.createIntake(store,viewer,data);
+            if(created)created.paper=formSnapshot(store,'intake');
+            return created;
+          });
           result={id:item.id,no:item.no,...(viewer.role==='customer'?{intake:customerIntake(viewer,item)}:{})};
         }else if(discard){
           const i=store.intakes.find(x=>x.id===b.id && x.authorId===viewer.id && x.customerId===viewer.customerId);
@@ -152,7 +159,7 @@ export function businessRoutes(host){
                 const missing=[!sellerSignature.signature && '销售签名',!sellerSignature.phone && '销售电话',!items.companySeal && '公司电子章'].filter(Boolean);
                 if(missing.length)return respond(409,{ok:false,error:'签署前请补齐：'+missing.join('、')});
               }
-              document={...base,sellerSignature,providerPhone:sellerSignature.phone,
+              document={...base,paper:formSnapshot(store,'confirmation'),sellerSignature,providerPhone:sellerSignature.phone,
                 providerDate:base.providerDate || businessDate(new Date().toISOString()),
                 confirmationTemplate:items.confirmation,companySeal:items.companySeal};
             }

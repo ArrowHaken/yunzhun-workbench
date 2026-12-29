@@ -14,7 +14,7 @@ export function estimateRate(order,payDate) {
     (order.data?.serviceOnly==='analysis'?'分析服务':'');
   const result=commission({actualStartedAt:labStartOf(order),serviceType,
     pureAnalysis:snapshot?.pureAnalysis ?? order.pureAnalysis,mixed:snapshot?.mixed ?? order.mixed},10000,date);
-  return {rate:result.rate,label:result.reason || (result.rate===5?'纯生信':`按实际开工日计 ${result.rate}%`)};
+  return {rate:result.rate,label:result.reason || (result.rate===5?'分析服务':`按实际开工日计 ${result.rate}%`)};
 }
 
 // The sales revision identifies the notice. The workspace revision is a separate lock.

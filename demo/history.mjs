@@ -82,7 +82,7 @@ function projects(store,lab,clients){
     const kit=pure?serviceType:['10X 3端 v4（GEMX）','10X 5端 v3（GEMX）','10X 3端 v3.1'][i%3];
     const names=Array.from({length:quantity},(_,j)=>[c.id.slice(1),key,String.fromCharCode(65+j)].join('-'));
     const info=pure?{}:{type:'细胞悬液',species:'人',site:'培养细胞',lab:i%3?'滨江实验室':'科创园实验室',
-      platform:'NovaSeq X Plus',readlen:'150',ship:'冰袋/碎冰',parts:[{name:'主库',amount:String([50,80,100][i%3]),unit:'G'}]};
+      platform:'Illumina X plus',readlen:'150',ship:'冰袋/碎冰',parts:[{name:'主库',amount:String([50,80,100][i%3]),unit:'G'}]};
     const intake={...info,id:intakeId,no:'IK-'+date+'-'+two(seq-1),at,send:at,customerId:c.id,customer:c.name,company:c.company,
       salesId:seller.id,sales:seller.name,agent:c.agent,kit,seq:!pure,names,count:quantity,orderId:id,status:'converted',
       authorRole:'customer',authorId:'visitor-'+c.id,confirmedAt:at+'T01:00:00Z'};
@@ -111,7 +111,7 @@ function openInvites(store,clients){
       if(!j)continue;
       intakeOnce(store,{role:'customer',scope:'customer',id:'visitor-'+c.id,customerId:c.id},
         {inviteId:invite.id,requestId:'intake-'+c.id,at,send:'2026-12-24',agent:c.agent,kit,type:'细胞悬液',seq:true,
-          platform:'NovaSeq X Plus',readlen:'150',species:'人',names:['J-01','J-02'],count:2},
+          platform:'Illumina X plus',readlen:'150',species:'人',names:['J-01','J-02'],count:2},
         body=>({...body,id:'IK-open-'+c.id,no:'IK-20261223-'+(10+index),customer:c.name,company:c.company}));
     }
   }

@@ -13,7 +13,7 @@ export function labRules(){
   for(const file of ['fields.js','grade.js'])new Function('window',readFileSync(resolve(dir,file),'utf8'))(ui);
   const rules=new Map(ui.FIELDS.seqRules.map(rule=>[rule.k,rule]));
   const prefixes=new Set([...rules.values()].flatMap(rule=>rule.pre));
-  return cached={rules,prefixes,grade:ui.GRADE};
+  return cached={rules,prefixes,grade:ui.GRADE,demulDefault:ui.FIELDS.demulDefault};
 }
 
 // One sequence across kit types. A removed sample can still be restored with its old numbers.

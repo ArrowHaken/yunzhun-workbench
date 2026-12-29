@@ -33,6 +33,8 @@
   translate:var(--yz-offset,0px) 0;z-index:4;box-shadow:inset -1px 0 #bfcedf,3px 0 5px -4px #39546d
 }
 .yz-on #gridShell .col-head[data-col="0"]{background:#dae7f6;color:#1c3f63;font-weight:700}
+.yz-on #gridShell .col-head:is([data-yz-label="上机日期"],[data-yz-label="客户姓名"],[data-yz-seq-label="上机日期"],[data-yz-seq-label="客户姓名"]){color:#305772;background:#e6eff8}
+.yz-on #cellsLayer .cell[aria-readonly="true"]:not(.is-search-match,.is-search-current){color:#32536b;background:#f3f7fb;font-variant-numeric:tabular-nums}
 .yz-on #cellsLayer .cell[data-col="0"]{padding-inline:3px;font-size:11px;background:#eef4fb}
 .yz-on #cellsLayer .cell[data-col="0"].is-search-match{background:#fdf3d2}
 .yz-on #cellsLayer .cell[data-col="0"].is-search-current{background:#fbe6a4}

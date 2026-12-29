@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {preparePlan} from './feedback-flow.mjs';
 import {fixedValues,initialCheckpoint,sequencingView,syncWorkbook,withSequencingDefaults} from '../demo/sheet-sync.mjs';
-import {editorColumns} from '../yunzhun-gridsheet/server/sheet-layout.mjs';
+import {editorColumns,identityLayout} from '../yunzhun-gridsheet/server/sheet-layout.mjs';
 
 function fixtures(){
   const lab={previewScenarios:1,rev:12,ORDERS:[{id:'O'}],SAMPLES:[{id:'S',oid:'O'}],D:{S:{}},
@@ -15,6 +15,91 @@ function fixtures(){
   return {lab,book:{document:{id:'demo',revision:6},payload,sync:initialCheckpoint(lab,payload)}};
 }
 const sync=({lab,book})=>syncWorkbook(book,lab,{baseRevision:book.document.revision,documentId:'demo'});
+const demulCol=editorColumns[0].indexOf('demul');
+function demul(book,ref){
+  const {cells}=book.payload.sheets[0];
+  const id=Object.keys(cells).find(k=>k.endsWith(':0') && cells[k].v===ref);
+  return id && cells[id.split(':')[0]+':'+demulCol]?.v;
+}
+
+test('破乳方式按编号取本行、整批、订单的已登记类型，错序、多库、未选及归档互不串值',()=>{
+  const {lab,book}=fixtures();
+  lab.ORD={O:{order:{kittype:'登记 10X',noseq:true},load:{kittype2:'已核 华大 甲'}}};
+  lab.SAMPLES.push({id:'T',oid:'O',sourceSampleId:'S'});
+  lab.D.T={load:{kittype2:'已核 10X 乙'}};lab.LIBRARIES[1].sid='T';
+  lab.LIBRARIES.push({id:'c',sid:'S',no:'C'});
+  book.payload.sheets[0].cells['0:'+demulCol]={v:' ',s:{bold:true}};
+  const before=structuredClone({lab,book}),opened=withSequencingDefaults(book,lab);
+  assert.deepEqual({lab,book},before);assert.deepEqual(opened.sync,book.sync);
+  assert.deepEqual(opened.payload.sheets[0].cells['0:'+demulCol],{v:'MGI',s:{bold:true}});
+  assert.deepEqual(['A','B','C'].map(ref=>demul(opened,ref)),['MGI','10X',undefined]);
+  const first=sync({lab,book});
+  assert.deepEqual(['A','B','C'].map(ref=>demul(first.book,ref)),['MGI','10X','MGI']);
+  assert.deepEqual(first.lab,lab);assert.equal(first.summary.stats.added,1);assert.equal(first.summary.stats.pulled,3);
+  assert.equal(sync(first).summary.stats.pulled,0);
+  first.lab.ORDERS[0].arch={at:'2026-12-01'};
+  assert.equal(sync(first).summary.stats.locked,0);
+  first.book.payload.sheets[0].cells['0:'+demulCol].v='10X';
+  const blocked=sync(first);assert.equal(blocked.summary.stats.locked,1);assert.deepEqual(blocked.lab,first.lab);
+  lab.ORD.O.load.kittype2='';lab.SAMPLES[1].loadExcluded=true;
+  assert.deepEqual(['A','B'].map(ref=>demul(withSequencingDefaults(book,lab),ref)),['10X',undefined]);
+  for(const kittype of ['','未知','华大 / 10X','=10X']){
+    lab.ORD.O.order={kittype,platform:'华大',noseq:true};
+    assert.equal(demul(withSequencingDefaults(book,lab),'A'),' ');
+    assert.equal(sync({lab,book}).summary.stats.pulled,0);
+  }
+  lab.ORD.O.order={kittype:'10X'};lab.ORDERS[0].arch={at:'2026-12-01'};
+  assert.equal(withSequencingDefaults(book,lab),book);assert.equal(sync({lab,book}).summary.stats.pulled,0);
+});
+
+test('破乳方式仅更新未动过的自动值，保留同值旧格、人工修订、提交锁和双方冲突',()=>{
+  const {lab,book}=fixtures();
+  lab.ORD={O:{order:{kittype:'10X'}}};
+  const b='4:'+demulCol;
+  book.payload.sheets[0].cells[b]={v:'10X'};
+  book.sync=initialCheckpoint(lab,book.payload);
+  const saved=sync({lab,book:withSequencingDefaults(book,lab)});
+  assert.deepEqual(saved.lab,lab);assert.equal(saved.summary.stats.pulled,0);
+  saved.lab.ORD.O.order.kittype='修订 华大';
+  const view=withSequencingDefaults(saved.book,saved.lab),changed=sync(saved);
+  for(const result of [view,changed.book])assert.deepEqual(['A','B'].map(ref=>demul(result,ref)),['MGI','10X']);
+  assert.equal(changed.summary.stats.pulled,1);assert.deepEqual(changed.lab,saved.lab);
+  const roundtrip=sync({lab:saved.lab,book:view});
+  roundtrip.lab.ORD.O.order.kittype='未知';
+  const unmatched=sync(roundtrip);
+  assert.equal(demul(unmatched.book,'A'),'');assert.equal(demul(unmatched.book,'B'),'10X');
+  assert.deepEqual(unmatched.lab,roundtrip.lab);
+  changed.lab.LD.a.lib.demul='10X';
+  const checked=sync(changed);assert.equal(demul(checked.book,'A'),'10X');
+  assert.equal(demul(withSequencingDefaults(changed.book,changed.lab),'A'),'10X');
+  checked.book.payload.sheets[0].cells['0:'+demulCol].v='MGI';
+  const manual=sync(checked);assert.equal(manual.summary.stats.pushed,1);assert.equal(manual.lab.LD.a.lib.demul,'MGI');
+  checked.lab.LIBRARIES[0].st.amplification={state:'已提交'};
+  assert.equal(sync(checked).summary.stats.locked,1);
+  checked.lab.LIBRARIES[0].st={};checked.lab.LD.a.lib.demul='旧值';
+  const conflict=sync(checked);
+  assert.deepEqual(conflict.summary.conflicts.map(c=>[c.no,c.key]),[['A','demul']]);
+  assert.equal(demul(conflict.book,'A'),'MGI');assert.equal(conflict.lab.LD.a.lib.demul,'旧值');
+});
+
+test('云表身份列跟随编号而非行序，公式、选区与列宽往返不变，身份值不写回',()=>{
+  const {book:{payload}}=fixtures();
+  const [first,second]=payload.sheets;
+  first.cells['0:15']={v:'=SUM(C1:D1)+G1'};first.colWidths={0:84,1:123,6:157};
+  first.selection={r:0,c:0,ar:1,ac:6};second.colWidths={};
+  const before=structuredClone(payload);
+  const view=identityLayout(payload,[{ref:'A',ldate:'2026-12-11',custname:'甲'},{ref:'B',custname:'乙'}]);
+  const [a,b]=view.sheets;
+  assert.deepEqual([a.colCount,b.colCount],[25,23]);
+  assert.deepEqual([a.cells['0:1'].v,b.cells['4:1'].v],['2026-12-11','2026-12-11']);
+  assert.deepEqual([a.cells['4:2'].v,b.cells['0:2'].v],['乙','乙']);
+  assert.equal(a.cells['4:1'],undefined);assert.equal(b.cells['0:1'],undefined);
+  assert.equal(a.cells['0:17'].v,'=SUM(E1:F1)+I1');assert.equal(a.colWidths[8],157);assert.equal(a.selection.ac,8);
+  a.cells['0:1']={v:'1900-01-01'};b.cells['0:2']={v:'丙'};
+  assert.deepEqual(identityLayout(view),before);assert.deepEqual(payload,before);
+  a.cells['0:17'].v='=C1';assert.throws(()=>identityLayout(view),/只读身份列/);
+  assert.throws(()=>identityLayout(payload),/列结构/);
+});
 test('按编号而非行序双向同步，保留格式，重复同步不增加数据版本',()=>{
   const input=fixtures();
   input.lab.LD.a.lib.purlot='PC-X';input.book.payload.sheets[1].cells['0:7'].v='SQ-Y';
@@ -210,10 +295,13 @@ test('隔离流程：客户邀约自填与销售代填分别确认，重名多�
   const before=await api(path),manual=baseRevision=>api('/gridsheet/api/sync',{documentId:'demo',baseRevision});
   const {stats}=await manual(before.revision),after=await api(path);
   const row=(book,no)=>Object.entries(book.payload.sheets[1].cells).find(([k,v])=>k.endsWith(':0') && v.v===no)?.[0].split(':')[0];
-  let existing=0,filled=0;
+  let existing=0,filled=0,demulFilled=0;
   for(const lib of state.LIBRARIES){
     const r=row(before,lib.no);if(r===undefined)continue;
     const sid=state.SAMPLES.find(s=>s.id===lib.sid),info=state.ORD[sid.oid].order;
+    const archived=state.ORDERS.find(o=>o.id===sid.oid).arch;
+    assert.ok(info.kittype.includes('10X'));assert.equal(state.LD[lib.id]?.lib?.demul,undefined);
+    if(!archived)demulFilled++;
     const checked=state.LD[lib.id]?.seq?.orderG;
     if(checked)existing++;
     else{
@@ -221,13 +309,14 @@ test('隔离流程：客户邀约自填与销售代填分别确认，重名多�
       assert.equal(state.LD[lib.id]?.seq?.orderM,undefined);filled++;
     }
     for(const book of [before,after]){
+      assert.equal(demul(book,lib.no),archived?undefined:'10X',lib.no);
       const cells=book.payload.sheets[1].cells,at=row(book,lib.no);
       assert.equal(cells[at+':8'].v,checked || info.parts[0].amount,lib.no);
       assert.equal(cells[at+':9'],undefined);
     }
   }
   assert.deepEqual({existing,filled},{existing:11,filled:36});
-  assert.equal(stats.added,4);assert.equal(stats.pulled,4*2+filled);assert.equal(stats.pushed,0);
+  assert.equal(stats.added,4);assert.equal(stats.pulled,stats.added*3+filled+demulFilled);assert.equal(stats.pushed,0);
   let example;
   for(const [receipt,values] of [[customer,['NovaSeq','PE100']],[sales,['华大','PE150']]]){
     assert.ok(receipt.orderId);
@@ -238,6 +327,7 @@ test('隔离流程：客户邀约自填与销售代填分别确认，重名多�
     const libs=state.LIBRARIES.filter(l=>ids.has(l.sid));assert.equal(libs.length,2);
     for(const lib of libs){
       assert.equal(row(before,lib.no),undefined);
+      assert.equal(demul(after,lib.no),'10X');
       assert.deepEqual(seqValues(after,row(after,lib.no)),values);
       example??=lib;
     }
@@ -270,16 +360,27 @@ test('隔离流程：客户邀约自填与销售代填分别确认，重名多�
   for(const id of newIds)await preparePlan(api,id,[1,1]);
   const full=(await api('/lab/api/state')).state,views=sequencingView(full);
   const pulled=await manual(merged.revision),newBook=await api(path);
-  assert.equal(pulled.stats.added,4);assert.equal(pulled.stats.pulled,12);assert.equal(pulled.stats.pushed,0);
+  assert.equal(pulled.stats.added,4);assert.equal(pulled.stats.pulled,pulled.stats.added*4);assert.equal(pulled.stats.pushed,0);
   for(const id of newIds){
     const order=full.ORDERS.find(o=>o.sourceOrderId===id);
     assert.equal(full.ORD[order.id].order.model,details.model);assert.deepEqual(full.ORD[order.id].order.parts,details.parts);
     const lines=[...views].filter(([,v])=>v.orderNo===order.no);assert.equal(lines.length,2);
     for(const [ref,v] of lines){
       const r=row(newBook,ref),cells=newBook.payload.sheets[1].cells;
+      assert.equal(demul(newBook,ref),'10X');
       assert.equal(v.partsText,'主库 45.5 G；附库 450 M');assert.equal(v.model,details.model);
       assert.deepEqual(seqValues(newBook,r),['illumina','PE150']);assert.equal(cells[r+':8'].v,'45.5');assert.equal(cells[r+':9'],undefined);
     }
   }
+  assert.deepEqual((await api('/lab/api/state')).state,full);
+  const display=await api(path+'?view=identity');
+  assert.deepEqual(display.payload.sheets.map(s=>s.colCount),[25,23]);
+  const first=display.payload.sheets[0],ref=first.cells['0:0'].v;
+  const owner=display.oaRows.find(row=>row.ref===ref).custname;
+  assert.ok(owner);assert.equal(first.cells['0:2'].v,owner);
+  first.cells['0:2']={v:'外部更改'};
+  await api(path+'?view=identity',{baseRevision:display.revision,payload:display.payload},{},'PUT');
+  assert.equal((await api(path+'?view=identity')).payload.sheets[0].cells['0:2'].v,owner);
+  assert.deepEqual((await api(path)).payload,newBook.payload);
   assert.deepEqual((await api('/lab/api/state')).state,full);
 });

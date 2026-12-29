@@ -77,9 +77,9 @@ function orderPhotos(state){
         if(stage==='sort' && field!==sortField(sort))continue;
         if(stage==='load' && !file && !sample.st?.load?.state &&
           (order.planRequired ? !hasPlan : !hasPlan && sample.st?.dissoc?.review?.state!=='passed'))continue;
-        const due=stage==='recv' || !!file || !!sample.st?.[stage] ||
+        const due=field!=='recvimg' && (!!file || !!sample.st?.[stage] ||
           (stage==='dissoc' && sample.st?.recv?.state==='已提交') || stage==='load' ||
-          (stage==='sort' && field==='sortimg' && sample.st?.recv?.state==='已提交');
+          (stage==='sort' && field==='sortimg' && sample.st?.recv?.state==='已提交'));
         const countRead=field==='countimg' && file && photoReading(state,sample,file,archived);
         slots.push({stage,field,label,file,due,url:!file?'':file.startsWith('data:image/')?file:'api/photo/'+encodeURIComponent(file),
           ...(countRead?{countRead}:{})});

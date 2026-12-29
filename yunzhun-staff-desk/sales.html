@@ -110,6 +110,8 @@
   .f:last-child{margin-bottom:0}
   .frow{display:flex;gap:10px}
   .frow > .f{flex:1;min-width:0}
+  @media(min-width:401px){#platRow>.f:first-child{flex:2}}
+  #plat2:invalid{color:var(--mut)}
 
   .picks{display:flex;flex-wrap:wrap;gap:7px}
   .picks button{
@@ -616,7 +618,7 @@ SOFTWARE. -->
         <input class="inp" id="ncName" type="text" required autocomplete="off"></div>
       <div class="frow">
         <div class="f"><label for="ncCo">单位</label>
-          <input class="inp" id="ncCo" type="text" required placeholder="单位全称" autocomplete="off"></div>
+          <input class="inp" id="ncCo" type="text" placeholder="选填，可后补" autocomplete="off"></div>
         <div class="f"><label for="ncPhone">电话</label>
           <input class="inp" id="ncPhone" type="tel" placeholder="选填"></div>
       </div>
@@ -699,11 +701,8 @@ SOFTWARE. -->
         <div class="picks" id="seqPick"></div>
       </div>
       <div class="frow" id="platRow" style="display:none">
-        <div class="f"><label for="plat2">测序平台</label>
-          <select class="inp" id="plat2"><option value="illumina">Illumina</option><option value="novaseq">NovaSeq</option><option>华大</option><option>真迈</option></select></div>
-        <div class="f"><label for="model2">平台型号</label>
-          <input class="inp" id="model2" list="platformModels" maxlength="80" placeholder="选填">
-          <datalist id="platformModels"><option value="NovaSeq X Plus"></option><option value="NovaSeq 6000"></option></datalist></div>
+        <div class="f"><label class="req" for="plat2">测序平台</label>
+          <select class="inp" id="plat2" required><option value="" disabled hidden selected>请选择测序平台</option></select></div>
         <div class="f"><label for="read2">测序读长</label>
           <select class="inp" id="read2"><option value="150">PE150</option><option value="100">PE100</option></select></div>
       </div>
@@ -954,6 +953,9 @@ SOFTWARE. -->
      一执行就抛 TypeError，整段初始化全断 ——
      销售名单、客户列表、试剂盒下拉同时变空，看着像数据丢了。 */
 
+  var orderPlatforms=['Illumina X plus','Illumina NovaSeq 6000','华大','真迈'];
+  orderPlatforms.forEach(name=>$('plat2').add(new Option(name,name)));
+
   // 与客户登记共用文库名称及计量单位。切换试剂盒时只沿用同名文库的手填值。
   function readParts(){
     return Array.from($('seqParts').children,row=>({name:row.dataset.name,
@@ -961,7 +963,8 @@ SOFTWARE. -->
   }
   function applyKitDefaults(kit){
     var rule=SEQ_RULES[kit],prev=new Map(Array.from($('seqParts').children,row=>[row.dataset.name,row]));
-    if(!$('plat2').dataset.edited)$('plat2').value=rule?.p || 'illumina';
+    // 旧规则的 illumina 只表示大类，不能替销售选定型号。
+    if(!$('plat2').dataset.edited)$('plat2').value=orderPlatforms.includes(rule?.p)?rule.p:'';
     if(!$('read2').dataset.edited)$('read2').value=rule?.r || '150';
     var parts=['主库',...kit.split('+').slice(1).map(s=>s.trim()).filter(Boolean)];
     $('seqParts').replaceChildren(...parts.map(function(name,i){
@@ -1067,6 +1070,18 @@ SOFTWARE. -->
   function sellerId(){
     return demoIdentity ? demoSellerIds[SALES.indexOf(ME)] : SALES_ID;
   }
+  // 仅隔离工作台在本标签页记住已选的销售 ID，不缓存客户、链接或登录身份。
+  var previewSellerKey='yz.sales.preview:'+location.pathname;
+  function rememberPreviewSeller(){
+    if(!demoIdentity || !sellerId())return;
+    try{sessionStorage.setItem(previewSellerKey,sellerId());}catch{}
+  }
+  function previewSeller(suggested){
+    var saved;
+    try{saved=sessionStorage.getItem(previewSellerKey);}catch{}
+    var index=saved?demoSellerIds.indexOf(saved):-1;
+    return SALES[index] || (SALES.includes(suggested)?suggested:SALES[0]);
+  }
   function sellerLabel(name){
     if(!name)return '未选';
     if(/^(sales[-_]|demo[-_]|test[-_])|@/i.test(name))return '销售人员';
@@ -1093,6 +1108,7 @@ SOFTWARE. -->
           refreshCustomers(b.getAttribute('data-n'));
         }
         ME = b.getAttribute("data-n");
+        rememberPreviewSeller();
         renderSay();
         paintWho();
         var pop = $("whopop");
@@ -1393,7 +1409,7 @@ SOFTWARE. -->
             if(r.locked)facts.push(['所属月',r.month+' · 已锁账']);
             if(r.reason)facts.push(['待核原因',String(r.reason).replace(/(?:实际)?开工日/g,'入库日')]);
             var status=Object.hasOwn(labels,r.status)?r.status:'blocked';
-            return '<details><summary><span><b>'+esc(r.customer)+' · '+esc(r.serviceType)+'</b><small>'+esc(r.day || '日期待核')+' · '+(adv?'预付抵扣':'普通回款')+
+            return '<details><summary><span><b>'+esc(r.customer)+' · '+esc(r.serviceType)+'</b><small>'+esc(r.day || '日期待核')+' · '+(adv?'余额抵扣':'回款')+
               '</small></span><span class="mine-value"><b>'+(r.estimate==null?'待核':cash(r.estimate))+'</b><small><span class="'+status+'">'+labels[status]+'</span> · '+
               (r.paidAt?'<span class="paid">已发放</span>':'未发放')+'</small></span></summary>'+
               '<dl>'+facts.map(function(f){return '<dt>'+esc(f[0])+'</dt><dd>'+esc(f[1] || '未记录')+'</dd>';}).join('')+'</dl></details>';
@@ -1466,18 +1482,20 @@ SOFTWARE. -->
     if (busy()) return;
     var name = String($("ncName").value || "").trim();
     var co = String($("ncCo").value || "").trim();
-    var ph = String($("ncPhone").value || "").replace(/\D/g, "").slice(0, 11);
+    var ph = $("ncPhone").value.replace(/[\s()+-]/g, '');
     if(!name) return toast("填客户姓名", true);
-    if(!co) return toast("请填写单位全称", true);
+    if(ph && !/^\d{6,15}$/.test(ph)){
+      $('ncPhone').focus();return toast('联系电话应为 6 至 15 位数字',true);
+    }
     /* 建临时档要记「谁建的」：内勤审核时得知道找哪个销售问情况。
        没选销售就建，等于把一条无主的档案塞进待审队列。 */
     if(!ME) return toast("先在上面选你是哪位销售", true);
-    /* 同名同单位已经有档了就别再建一个：两条档案会把订单拆到两处，
-       客户自己也会在客户页里看到半张单。 */
-    var dup = CUST.filter(function(c){
+    // 缺单位时不能仅凭姓名认人。相同临时档的重试由服务端按创建人及完整资料去重。
+    var matches = CUST.filter(function(c){
       return String(c.name || "").trim() === name &&
-        String(c.company || "").trim() === co;
-    })[0];
+        String(c.company || "").trim() === co && (!ph || c.phones?.includes(ph));
+    });
+    var dup = co && matches.length===1 && matches[0];
     if(dup){
       if(PICK && PICK.id !== dup.id) resetDraft();
       PICK = dup; syncPicked(); drawList(); renderSay();
@@ -1495,11 +1513,16 @@ SOFTWARE. -->
         phones: ph ? [ph] : [],
         pending: true, createdBy: ME,
       }),
-    }).then(function(r){ return r.json(); })
-      .then(function(j){
-        if(!j?.ok || !j.customer?.id) throw new Error(j?.error || "未能建立临时档案");
+    }).then(registrationResult)
+      .then(async function(j){
+        if(!j.customer?.id) throw new Error("未能建立临时档案");
         var c = j.customer;
         ++directoryVersion;
+        if(!c.code){
+          // 有的宿主只在本人名单里返回客户码，只按刚建好的档案 ID 补读。
+          try{c=(await readCustomers(inviteHeaders())).find(x=>x.id===c.id) || c;}catch{}
+        }
+        rememberPreviewSeller();
         if(PICK && PICK.id !== c.id) resetDraft();
         CUST=[c,...CUST.filter(item=>item.id!==c.id)];
         PICK = c;                 /* 建完直接选中，接着就能发链接 */
@@ -1507,10 +1530,11 @@ SOFTWARE. -->
         ["ncName","ncCo","ncPhone"].forEach(function(id){ if($(id)) $(id).value = ""; });
         $("q").value = "";
         syncPicked(); drawList(); renderSay();
-        toast(c.code?'已建临时档，等内勤审核归属':'临时档已保存，客户码待核对',!c.code);
+        toast(c.code?'已建临时档，可直接发登记链接或代填':'临时档已保存，未取得客户码，请刷新后重试',!c.code);
         loadOrders();
       })
       .catch(function(e){
+        if(!co && e.registration && e.message.includes('单位'))$('ncCo').focus();
         toast(e.message || "建立失败", true);
       })
       .then(function(){
@@ -1520,34 +1544,43 @@ SOFTWARE. -->
 
   /* ---------- 读客户 ---------- */
   var directoryVersion = 0;
+  function customerList(rows){
+    // 在截取前 40 人之前优先展示刚建的临时档，正式客户保持原有顺序。
+    function recent(c){return c.pending ? Date.parse(c.pendingAt || c.at) || 1 : 0;}
+    return rows.filter(c=>c?.id && !c.disabled && !c.deletedAt).sort((a,b)=>recent(b)-recent(a));
+  }
+  async function readCustomers(headers){
+    var r=await fetch('api/ct/list',{credentials:'include',cache:'no-store',headers});
+    var j=r.ok && await r.json();
+    if(!j?.ok || !Array.isArray(j.customers))throw Error();
+    return customerList(j.customers);
+  }
   function refreshCustomers(seller) {
     if (!demoIdentity || !demoSellerIds.length) return drawList();
     var version = ++directoryVersion;
     CUST = [];
     $('list').textContent = '正在读取客户…';
-    fetch('api/ct/list',{credentials:'include',cache:'no-store',headers:seller===SALES[1]?{'x-demo-seller':'2'}:{}})
-      .then(function(r){ if(!r.ok)throw Error(); return r.json(); })
-      .then(function(j){
+    readCustomers(seller===SALES[1]?{'x-demo-seller':'2'}:{})
+      .then(function(rows){
         if (version !== directoryVersion || seller !== ME) return;
-        if (!j.ok || !Array.isArray(j.customers)) throw Error();
-        CUST = j.customers; drawList();
+        CUST = rows; drawList();
         if(orderScope==='invites')drawOrders(false);
       }).catch(function(){if(version===directoryVersion)$('list').textContent='客户名单读取失败，请刷新重试';});
   }
-  fetch("api/ct/list", { credentials: "include" })
+  fetch("api/ct/list", { credentials: "include", cache:'no-store' })
     .then(function (r) { return r.json(); })
     .then(function (j) {
-      demoIdentity = (location.hostname==='127.0.0.1' || document.documentElement.hasAttribute('data-isolated-demo')) && j && j.demoIdentity===true;
+      demoIdentity = (location.hostname==='127.0.0.1' || document.documentElement.hasAttribute('data-isolated-demo')) && j && j.demoIdentity===true && !j.salesIdentity;
       if(!j || !j.ok || (!demoIdentity && (!j.salesIdentity || !j.salesId))) {
         $('list').textContent='未取得销售身份，请重新登录工作台。';return;
       }
-      CUST = j.customers || [];
+      CUST = customerList(j.customers || []);
       if (demoIdentity && Array.isArray(j.salesOptions) && j.salesOptions.length) {
         SALES = j.salesOptions.slice();
         demoSellerIds = Array.isArray(j.demoSellerIds) ? j.demoSellerIds : [];
         $('who').disabled=false; drawSales();
         if (j.reportPreview && location.hash!=='#commission') {
-          ME = SALES.includes(j.suggestedSeller) ? j.suggestedSeller : SALES[0];
+          ME = previewSeller(j.suggestedSeller);
           $('whopop').hidden=true;
           Array.from($('salesPick').children).forEach(function(b){b.classList.toggle('on',b.dataset.n===ME);});
           if (j.portalUrl) PORTAL = j.portalUrl;
@@ -1573,6 +1606,10 @@ SOFTWARE. -->
     })
     .catch(function () { $("list").innerHTML = '<div class="none">客户名单读不到，刷新试试</div>'; });
 
+  function customerLabel(c){
+    var phone=String(c.phones?.[0] || '');
+    return c.company || (c.pending?'单位待补'+(phone?' · 尾号 '+phone.slice(-4):''):'');
+  }
   function drawList() {
     var q = String($("q").value || "").trim().toLowerCase();
     var rows = CUST.filter(function (c) {
@@ -1590,7 +1627,7 @@ SOFTWARE. -->
       var on = PICK && PICK.id === c.id ? " on" : "";
       return '<button type="button" class="item' + on + '" data-id="' + esc(c.id) + '">' +
         '<span class="nm">' + esc(c.name) + "</span>" +
-        '<span class="co">' + esc(c.company || "") + "</span></button>";
+        '<span class="co">' + esc(customerLabel(c)) + "</span></button>";
     }).join("");
     Array.prototype.forEach.call($("list").querySelectorAll(".item"), function (it) {
       it.onclick = function () {
@@ -1610,7 +1647,7 @@ SOFTWARE. -->
     $('q').hidden=$('btnNewCu').parentElement.hidden=$('newcuForm').hidden=!!PICK;
     if (!PICK) { box.classList.remove("on"); $("list").style.display = ""; return; }
     $("pkName").textContent = PICK.name || "";
-    $("pkCo").textContent = PICK.company || "";
+    $("pkCo").textContent = [customerLabel(PICK),!PICK.code && '客户码缺失，请刷新核对'].filter(Boolean).join(' · ');
     box.classList.add("on");
     $("list").style.display = "none";
   }
@@ -1719,7 +1756,7 @@ SOFTWARE. -->
       notices.delete(area);area.oninput=null;area.value='';area.removeAttribute('aria-busy');
       $('btnCopy').disabled=registeringInvite;
     }
-    if (!ok || !inviteDraft || inviteDraft.key !== key) inviteDraft = ok ? {key:key,customerId:PICK.id,requestId:crypto.randomUUID()} : null;
+    if (!ok || !inviteDraft || inviteDraft.key !== key) inviteDraft = ok ? {key:key,customerId:PICK.id,requestId:registrationId()} : null;
     var id = inviteDraft && inviteDraft.id;
     $("sayBox").style.display = ok ? "" : "none";
     $('btnOpen').hidden = $('btnNextInvite').hidden = !id;
@@ -1738,7 +1775,7 @@ SOFTWARE. -->
   $("btnCopy").onclick = function () {
     if (!ME) return toast("先选你是哪位销售", true);
     if (!PICK) return toast("先从上面选一个客户", true);
-    if (!PICK.code) return toast("这位客户还没有专属码，先让内勤建一次档案", true);
+    if (!PICK.code) return toast("未取得客户码，请刷新后重试", true);
     renderSay();
     var ta = $("say"), btn = this, draft = inviteDraft;
     if ($("price1").value.trim() && !priceVal()) return toast("请核对服务单价", true);
@@ -1752,7 +1789,7 @@ SOFTWARE. -->
       function manual() { ta.focus(); ta.select(); toast("已登记，文字已选中，请手动复制"); }
       if (!navigator.clipboard || !navigator.clipboard.writeText) return manual();
       return navigator.clipboard.writeText(text).then(function () { toast("已登记并复制"); }, manual);
-    }).catch(function () { toast("登记未确认，未复制。请先核对待转单", true); })
+    }).catch(function (e) { toast(e.registration ? '未复制链接：'+e.message : '登记未确认，未复制。请先核对待转单',true,4000); })
       .finally(function () { registeringInvite=btn.disabled=false; });
   };
 
@@ -2148,6 +2185,16 @@ SOFTWARE. -->
   setInterval(refreshOrderLists,60000);
   document.addEventListener('visibilitychange',refreshOrderLists);
 
+  function platformInfo(d){
+    var platform=String(d.platform || '').trim(),model=String(d.model || '').trim();
+    var p=platform.toLowerCase(),m=model.toLowerCase();
+    // 旧单只合并已记录的重复名称，不从品牌推断型号。
+    if(p && m){
+      if(p===m || p.endsWith(' '+m) || (p==='illumina x plus' && m==='novaseq x plus'))model='';
+      else if(m.startsWith(p+' '))platform='';
+    }
+    return [platform,model,d.readlen && String(d.readlen).replace(/^(?!PE)/i,'PE')].filter(Boolean).join(' · ');
+  }
   function showOrder(row){
     var o=row.order,d=o.data || {},sign=o.sign || {},snapshot=sign.snapshot || {},archive=o.archive || {};
     var dialog=$('orderDetail'),facts=[['订单号',o.no],['订单日期',row.date],['服务',row.service],
@@ -2155,7 +2202,7 @@ SOFTWARE. -->
       ['送样日期',orderDate(d.senddate || d.send)],['上门日期',orderDate(d.visitDate)],['运输方式',d.ship],
       ['入库日',orderDate(o.actualStartedAt)],['备注',d.remark]];
     if(!d.noseq){
-      facts.push(['测序平台',[d.platform,d.model,d.readlen && String(d.readlen).replace(/^(?!PE)/i,'PE')].filter(Boolean).join(' · ')],
+      facts.push(['测序平台',platformInfo(d)],
         ['测序量',(d.parts || []).map(p=>[p.name,p.amount,p.unit].join(' ')).join('、')]);
     }
     if(o.parentOrderNo)facts.push(['原订单',o.parentOrderNo]);
@@ -2716,20 +2763,32 @@ SOFTWARE. -->
     return demoIdentity && ME===SALES[1] ? {'x-demo-seller':'2'} : {};
   }
   function salesHeaders(){return Object.assign({'content-type':'application/json'},inviteHeaders());}
+  function registrationId(){
+    // 旧版浏览器没有 randomUUID；重试仍沿用同一份草稿的请求编号。
+    return crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  async function registrationResult(response){
+    var j=await response.json();
+    if(!response.ok || !j?.ok){
+      var error=Error(typeof j?.error==='string' && j.error || '登记未确认，请刷新核对');
+      error.registration=true;throw error;
+    }
+    return j;
+  }
   function postInvite(draft) {
     if (!ME || !PICK || !draft) return Promise.reject(Error());
     var customerId=PICK.id;
     return fetch("api/invites", {
       method: "POST", credentials: "include",
-      headers: Object.assign({ "content-type": "application/json" },inviteHeaders()),
+      headers: salesHeaders(),
       body: JSON.stringify({
         customerId: customerId, requestId: draft.requestId,
         unitPrice: priceVal(),
         serviceName: String($("kit").value || "").trim(),
       }),
-    }).then(function (r) { if (!r.ok) throw Error(); return r.json(); })
+    }).then(registrationResult)
       .then(function (j) {
-        if (!j || !j.ok || !j.inviteId || j.customerId!==customerId || (draft.id && draft.id!==j.inviteId)) throw Error();
+        if (!j.inviteId || j.customerId!==customerId || (draft.id && draft.id!==j.inviteId)) throw Error();
         loadInvites();return j.inviteId;
       });
   }
@@ -2746,7 +2805,8 @@ SOFTWARE. -->
   picks("seqPick", ["测序", "不测序"], "", function (v) {
     SEQ = v;
     $("amtRow").style.display = (v === "测序") ? "" : "none";
-    if($("platRow")) $("platRow").style.display = (v === "测序") ? "" : "none";
+    $('platRow').style.display = v==='测序' ? '' : 'none';
+    $('plat2').disabled = v!=='测序';
   });
   picks("sortPick", ["无", "有"], "无", function (v) {
     SORT = v;
@@ -2826,9 +2886,15 @@ SOFTWARE. -->
     var names = NAMES.map(function (v) { return String(v || "").trim(); }).filter(Boolean);
     if (!ME) return toast("先选你是哪位销售", true);
     if (!PICK) return toast("先从上面选一个客户", true);
+    if (PICK.pending && !PICK.code) return toast('未取得客户码，无法发核对链接，请刷新后重试',true);
     if (!TYPE) return toast("选样本类型", true);
     if (!SPECIES_V) return toast("选物种", true);
     if (!SEQ) return toast("选是否测序", true);
+    var platform=SEQ==='测序'?$('plat2').value:'';
+    if(SEQ==='测序' && !orderPlatforms.includes(platform)){
+      $('plat2').focus();
+      return toast('请选择测序平台',true);
+    }
     var parts=SEQ==='测序'?readParts().filter(part=>part.amount):[];
     if(SEQ==='测序' && !parts.length)return toast('填预计测序量',true);
     var invalid=parts.find(part=>!/^\d+(\.\d+)?$/.test(part.amount) || !(Number(part.amount)>0 && Number.isFinite(Number(part.amount))));
@@ -2874,8 +2940,8 @@ SOFTWARE. -->
         return cur || want || "";
       })(),
       kit: String($("kit2").value || "").trim(),
-      platform: SEQ === "测序" ? String($("plat2").value || "illumina") : "",
-      model: SEQ === '测序' ? $('model2').value.trim() : '',
+      platform: platform,
+      model: '',
       readlen: SEQ === "测序" ? String(($("read2") || {}).value || "150") : "",
       unitPrice: priceVal(),
       seq: SEQ === "测序",
@@ -2888,19 +2954,17 @@ SOFTWARE. -->
       remark: String($("remarkF").value || "").trim(),
     };
 
-    var btn = this;
-    btn.disabled = true; btn.textContent = "提交中…";
-
     var requestKey = JSON.stringify(body);
-    if (!submission || submission.key !== requestKey) submission = {key:requestKey, requestId:crypto.randomUUID()};
-    var attempt = submission,customer=PICK;
+    if (!submission || submission.key !== requestKey) submission = {key:requestKey, requestId:registrationId()};
+    var attempt = submission,customer=PICK,btn=this;
+    btn.disabled = true; btn.textContent = "提交中…";
     fetch("api/intake", {
       method: "POST", credentials: "include",
       headers: salesHeaders(),
       body: JSON.stringify(Object.assign({}, body, {requestId:attempt.requestId})),
-    }).then(function (r) { return r.json(); })
+    }).then(registrationResult)
       .then(function (j) {
-        if(!j?.ok || !j.id || (j.customerId && j.customerId!==customer.id))throw Error(j?.error || '登记未保存');
+        if(!j.id || (j.customerId && j.customerId!==customer.id))throw Error('登记未保存');
         if(attempt!==submission || customer!==PICK || ME!==body.sales)return;
         submission = null;
         $('doneNo').textContent=j.no || '';

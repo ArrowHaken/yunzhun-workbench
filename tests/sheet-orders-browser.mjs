@@ -75,29 +75,59 @@ async function check(width){
 
     const {state}=await api('/lab/api/state'),lib=state.LIBRARIES.find(l=>l.no===ref);
     const sample=state.SAMPLES.find(s=>s.id===lib.sid),batch=state.ORD[sample.oid];
-    batch.order.model='NovaSeq X Plus';batch.order.parts=[{name:'主库',amount:'80',unit:'G'},{name:'附库',amount:'500',unit:'M'}];
+    batch.order.platform='Illumina X plus';batch.order.model='NovaSeq X Plus';batch.order.parts=[{name:'主库',amount:'80',unit:'G'},{name:'附库',amount:'500',unit:'M'}];
     batch.load.kittype2='已核试剂盒';
     Object.assign(state.LD[lib.id].seq,{outG:'100',outGTrace:'10+100'});
     await api('/lab/api/state',{state,baseState:{rev:state.rev}});
     const summaries=await api(archive),summary=summaries.rows.find(r=>r.ref===ref);
     const expected=(await api('/gridsheet/api/documents/demo/workbook')).oaRows.find(r=>r.ref===ref);
-    assert.equal(expected.model,'NovaSeq X Plus');
+    assert.equal(expected.model,'NovaSeq X Plus');assert.equal(expected.plat,batch.order.platform);
+    const oa=await browser.newPage({viewport:{width,height:870},locale:'zh-CN',serviceWorkers:'block'});
+    oa.setDefaultTimeout(5000);
+    await oa.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    try{
+      await oa.goto(origin+'/lab/');await oa.locator('[data-open="lab-PO-1216-02"] .oc-open').click();
+      await oa.locator('.top-prog [data-si="5"]').click();
+      await oa.locator('.sh-tbl').filter({hasText:batch.order.platform}).waitFor();
+      await oa.locator('[data-tab-sid="entry-TEST-08"]').click();
+      const plat=oa.locator('select[data-sh-key="plat"]').first();
+      assert.equal(await plat.inputValue(),batch.order.platform);
+      assert.deepEqual(await plat.locator('option').allTextContents(),['','Illumina X plus','Illumina NovaSeq 6000','华大','真迈']);
+      await plat.selectOption('真迈');assert.equal(await plat.inputValue(),'真迈');
+      await oa.locator('[data-tab-sid="entry-TEST-07"]').click();
+      await oa.locator('.sh-tbl').filter({hasText:batch.order.platform}).waitFor();
+      await oa.locator('[data-tab-sid="entry-TEST-08"]').click();assert.equal(await plat.inputValue(),'真迈');
+    }finally{await oa.close();}
     assert.equal(expected.receivedG,'10+100');assert.equal(expected.kittype,'已核试剂盒');
     await target.locator('[data-related=index-ledger]').click();
     await $(`tr[data-ref="${ref}"] summary`).filter({hasText:'2 批'}).waitFor();
     for(const key of ['model','ldate','kittype','receivedG','receivedM'])assert.equal(summary[key],expected[key]);
     await $(`tr[data-ref="${ref}"] .received`).filter({hasText:'10+100 G'}).waitFor();
     await page.locator('#backToOrder').click();await target.locator('[data-related=gridsheet]').click();
-    for(const [i,count] of [23,21].entries()){
+    for(const [i,count] of [25,23].entries()){
       await $('#sheetTabs .sheet-tab').nth(i).click();
       await $(i?'#yzSeqBand':'#yzBand').waitFor();
-      await $(`.yz-flt-col option:nth-child(${count+12}):last-child`).waitFor({state:'attached'});
+      await $(`.yz-flt-col option:nth-child(${count+11}):last-child`).waitFor({state:'attached'});
       assert.equal(await $('#colHeaderTrack .col-head').count(),count);
+      assert.ok(batch.order.custname && batch.load.ldate);
+      assert.deepEqual(await $('body').evaluate((el,ref)=>{
+        const i=Array.from({length:100},(_,n)=>n).find(n=>window.YZ.read(n,0)===ref);
+        return [window.YZ.read(i,1),window.YZ.read(i,2),!!window.YZ.check(i,1,''),!!window.YZ.check(i,2,'改名')];
+      },ref),[batch.load.ldate,batch.order.custname,true,true]);
+      if(i)assert.deepEqual(await $('body').evaluate(()=>window.YZ_SEQ_SCHEMA.columns.find(c=>c.key==='plat').options),
+        ['Illumina X plus','Illumina NovaSeq 6000','华大','真迈']);
+      const owner=await $('body').evaluate(()=>{window.YZ.moveTo(0,2);return window.YZ.read(0,2);});
+      assert.ok(owner);await page.keyboard.press('Delete');
+      assert.equal(await $('body').evaluate(()=>window.YZ.read(0,2)),owner);
+      if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/grid-'+i+'-'+width+'.png',animations:'disabled'});
+      await $('.yz-flt-q').fill(batch.order.custname);await $('#yzFltCnt').filter({hasText:/^[1-9]/}).waitFor();
       await $('.yz-flt-q').fill('10+100');await $('#yzFltCnt').filter({hasText:'1 / 47 行'}).waitFor();
       await $('.yz-flt-res-btn').click();
       const headers=await $('.yz-flt-res thead th').allTextContents();
+      assert.deepEqual(headers.slice(0,4),['行','文库编号','上机日期','客户姓名']);
+      assert.equal(headers.filter(s=>s==='上机日期').length,1);
       const at=name=>$('.yz-flt-res tbody tr td').nth(headers.indexOf(name));
-      for(const [key,value] of Object.entries({'订单号':no,'上机日期':batch.load.ldate,'试剂盒类型':'已核试剂盒','测序平台型号':'NovaSeq X Plus',
+      for(const [key,value] of Object.entries({'订单号':no,'上机日期':batch.load.ldate,'客户姓名':batch.order.custname,'试剂盒类型':'已核试剂盒','测序平台型号':'NovaSeq X Plus',
         '各文库下单量':'主库 80 G；附库 500 M','分批送出（G）':'12+18','累计已送（G）':'30','剩余（G）':'50','分次收到（G）':'10+100'})){
         assert.equal(await at(key).textContent(),value);assert.equal(await at(key).getAttribute('aria-readonly'),'true');
       }
@@ -105,13 +135,13 @@ async function check(width){
       assert.match(await $('body').evaluate(()=>window.copied),/10\+100/);
       await at('上机日期').dblclick();assert.equal(await at('上机日期').evaluate(el=>el.isContentEditable),false);
       const subset=await csv($('.yz-flt-res-a').filter({hasText:'导出 CSV'}));
-      assert.ok(subset.includes('已核试剂盒') && subset.includes('10+100') && subset.includes(ref));
+      assert.ok(subset.includes('已核试剂盒') && subset.includes('10+100') && subset.includes(ref) && subset.includes(batch.order.custname));
       assert.equal(subset.trim().split('\r\n').length,2);
       await $('.yz-flt-res .is-close').click();
       const all=await csv($('#exportBtn'));
       assert.ok(all.includes('上机日期') && all.includes('已核试剂盒') && all.includes('10+100'));
       assert.equal(all.trim().split('\r\n').length,48);
-      if(i)assert.deepEqual(await $('body').evaluate(()=>['10+100','10+新增90','10++100'].map(v=>window.YZ.check(0,11,v)===null)),[true,true,false]);
+      if(i)assert.deepEqual(await $('body').evaluate(()=>['10+100','10+新增90','10++100'].map(v=>window.YZ.check(0,13,v)===null)),[true,true,false]);
     }
     const writable=state.LIBRARIES.find(l=>!l.st?.seq?.state && !state.LD[l.id]?.seq?.outG);
     assert.ok(writable);
@@ -120,8 +150,8 @@ async function check(width){
       document.querySelector('.yz-flt-res-btn').click();
     },writable.no);
     assert.equal(await $('.yz-flt-res td[data-col="0"]').textContent(),writable.no);
-    const cell=$('.yz-flt-res td[data-col="11"]');await cell.dblclick();await cell.fill('10+100');
-    const savedGrid=page.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith('/workbook'));
+    const cell=$('.yz-flt-res td[data-col="13"]');await cell.dblclick();await cell.fill('10+100');
+    const savedGrid=page.waitForResponse(r=>r.request().method()==='PUT' && new URL(r.url()).pathname.endsWith('/workbook'));
     await cell.press('Enter');assert.ok((await savedGrid).ok());
     await $('.yz-flt-res .is-close').click();await $('#saveText').filter({hasText:'已保存'}).waitFor();
     const synced=page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/api/sync'));
