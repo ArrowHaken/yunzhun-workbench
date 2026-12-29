@@ -114,7 +114,7 @@ Index 混选时，先校验原目录版本，再提交订单组，最后通过 `
 | 动作 | 接库注意点 |
 | --- | --- |
 | `invoice` | 项目归属 `customerId` 不随购销方改变。`issuerType=self/partner` 必须与销方 `issuer` 或 `partnerId` 一致；购方 `title`、`taxCategory`、`invNo`。按原客户分配项目票，不抵减客户欠款。云准直开同时计实开。 |
-| `payment` | 直收与代收统一按付款当日已签净额从早到晚回填，余款留在原流水 `converted` 上。旧 `/advance` 新请求等同 `/payment`，旧请求按原凭据重放，不改历史 `advances`。内勤 `availableAdvance = advanceBalance - reserved`；客户授权查询的 `advanceBalance` 仅返回可用部分。抵扣不再产生现金流。 |
+| `payment` | 代收须指定代收公司，不再要求凭据编号 `evidence`，历史编号保留。直收与代收统一按付款当日已签净额从早到晚回填，余款留在原流水 `converted` 上。旧 `/advance` 新请求等同 `/payment`，旧请求按原凭据重放，不改历史 `advances`。内勤 `availableAdvance = advanceBalance - reserved`；客户授权查询的 `advanceBalance` 仅返回可用部分。抵扣不再产生现金流。 |
 | `collection-invoice` | 传 `customerId`、`paymentId`、`amount`、`at`、`invNo`、`taxCategory`，可带 `note`。从原代收款或历史代收预付取购方，销方固定云准。写 `collectionInvoices`，每笔原款最多一张有效结算票。不参与项目分配、预开和提成。 |
 | `transfer` | `paymentId` 指向原代收款。`partial` 仅记实收；`settle` 确认损耗；`feeOnly` 仅结清已到账后的尾差。已开结算票时不能超收，未收齐不得结清。已结清后补票须与实收相等。转回不是客户第二次付款。 |
 | `adjustment`、`reassign` | 分别处理减款和改挂，保留前后归属、原因及操作人。改挂另需权限。 |

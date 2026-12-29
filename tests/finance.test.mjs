@@ -302,11 +302,11 @@ test('签了几单算几单，按订单日从旧到新填，预留部分即使�
   assert.deepEqual([get().totals.tailUnpaid,get().totals.paid,get().totals.advanceBalance],[3500,5500,0]);
 });
 
-test('代收以客户付款日及毛额计提，跨月分批转回，费用和未回款分开',()=>{
+test('代收无需凭据编号，以客户付款日及毛额计提，跨月分批转回，费用和未回款分开',()=>{
   const s=store();s.orders[0].sign.snapshot.total=22000;
-  const data={amount:20000,channel:'agency',agent:'合作甲',evidence:'凭证01'};
-  assert.throws(()=>post(s,'payment',{...data,evidence:''}),/凭据/);
+  const data={amount:20000,channel:'agency',agent:'合作甲',requestId:'agency-no-evidence'};
   const {id}=post(s,'payment',data),get=()=>book(s,source());
+  assert.deepEqual(post(s,'payment',{...data,evidence:''}),{id,replayed:true});
   const part=get().commissions.items[0];assert.deepEqual([part.month,part.amount,part.estimate,part.rate],['2025-01',20000,700,3.5]);
   assert.deepEqual([get().totals.paid,get().totals.tailUnpaid,get().totals.agencyPending,get().totals.agencyFee,get().totals.netReceived],[20000,0,20000,0,0]);
   post(s,'review',{month:part.month,operation:'approve',ids:[part.id]});post(s,'review',{month:part.month,operation:'lock',ids:[part.id]});
@@ -337,9 +337,10 @@ test('代收、跨客户预付款和合作开票共用档案；更名不改原�
   const part=get().commissions.items[0];
   for(const operation of ['approve','lock'])post(s,'review',{month:part.month,operation,ids:[part.id]});
   post(s,'partner',{partnerId,partner:{...data.partner,name:'甲公司新名称'}});
-  post(s,'advance',{customerId:'b',channel:'agency',partnerId,evidence:'DS-02'});
+  post(s,'advance',{customerId:'b',channel:'agency',partnerId});
   post(s,'transfer',{paymentId:receipt.id,at:'2025-02-08',amount:19000,fee:1000,reason:'结算单'});
   assert.deepEqual(post(s,'payment',data),{...receipt,replayed:true});
+  assert.equal(get().entries.find(e=>e.id===receipt.id).evidence,'DS-01');
   assert.equal(s.financePartners.length,1);
   assert.equal(s.advances[0].agent,'甲公司新名称');
   assert.equal(s.payments[0].agent,'合作公司（甲）');assert.equal(s.invoiceDocs[0].issuer,'合作公司（甲）');
@@ -356,7 +357,7 @@ test('代收、跨客户预付款和合作开票共用档案；更名不改原�
   }
 });
 
-test('建档与记账一起成功或失败；重复、越权、无凭据和无效关联均不落账',()=>{
+test('建档与记账一起成功或失败；重复、越权、缺代收公司和无效关联均不落账',()=>{
   const s=store(),partner={name:'示例公司（甲）',taxNo:'91330100123456789A'};
   const cmd={partner,requestId:'partner-create-01'};
   const {id}=post(s,'partner',cmd);
@@ -377,7 +378,9 @@ test('建档与记账一起成功或失败；重复、越权、无凭据和无�
   assert.throws(()=>post(s,'payment',{channel:'direct',partnerId:id}),/不能关联/);
   assert.throws(()=>post(s,'advance',{channel:'agency',partnerId:'missing',evidence:'DS'}),/不存在/);
   assert.throws(()=>post(s,'payment',{channel:'agency',partnerId:id,agent:'另一家',evidence:'DS'}),/不符/);
-  assert.throws(()=>post(s,'advance',{channel:'agency',partner:{name:'新公司'}}),/凭据/);
+  assert.throws(()=>post(s,'payment',{channel:'agency'}),/代收公司/);
+  assert.throws(()=>post(s,'advance',{channel:'agency',agent:'甲'.repeat(161)}),/代收公司/);
+  assert.throws(()=>post(s,'advance',{channel:'agency',partner:{name:'新公司'}}),/合作方税号/);
   assert.throws(()=>post(s,'invoice',{...doc,issuerType:'self'}),/不能关联/);
   assert.throws(()=>post(s,'invoice',{...doc,partner:{name:'新公司'}}),/已有合作方/);
   assert.throws(()=>post(s,'invoice',{...doc,partnerId:'',partner:{name:'新公司',taxNo:'910000000000000012'},issuer:'另一家'}),/不符/);

@@ -46,7 +46,7 @@ async function verify(browser,width){
     assert.match(await $('.due-list').innerText(),/林老师[\s\S]*FP-40000[\s\S]*咨询服务费[\s\S]*远山代付/);
     await $('[data-client-receipt]').click();assert.equal(await $('#bkAmount').inputValue(),'40000');
     assert.equal(await $('#bkChannel').inputValue(),'agency');assert.equal(await $('#bkPartner').inputValue(),'id:'+store.financePartners[0].id);
-    await $('#bkAt').fill('2026-12-10');await $('#bkEvidence').fill('DS-40');await save('payment');
+    await $('#bkAt').fill('2026-12-10');await save('payment');
     await $('#view .empty').filter({hasText:'待回款'}).waitFor();await $('[data-s="flow"]').click();
     await $('[data-collection-invoice]').click();assert.match(await $('#moneyForm').innerText(),/销方 云准 · 购方 澄明代收/);
     assert.doesNotMatch(await $('#moneyForm').innerText(),/合同/);assert.equal(await $('#ciContract').count(),0);
@@ -62,7 +62,9 @@ async function verify(browser,width){
     await inspect('ledger');await $('#bookKind').selectOption('pending');await $('[data-transfer]').click();
     assert.equal(await $('#trAmount').inputValue(),'39000');await $('#mCancel').click();
     await $('#bookKind').selectOption('self');assert.equal(await $('.account-flow tbody tr').count(),1);
-    await $('[data-ledger]').click();await $('#originalPayment').click();assert.match(await $('#modal').innerText(),/DS-40[\s\S]*YZ-39000/);
+    await $('[data-ledger]').click();await $('#originalPayment').click();
+    assert.equal(await $('#modal .ledger-facts > div').filter({hasText:'流水号'}).textContent(),'流水号'+store.payments[0].id);
+    assert.match(await $('#modal .collection-origin').innerText(),/YZ-39000/);
     await $('#mX').click();await $('[data-s="receivables"]').click();await $('#bookKind').selectOption('collection');
     await $('#bookQ').fill('咨询服务费');assert.equal(await $('.due-list tbody tr').count(),0);
     await $('#bookQ').fill('其他');assert.equal(await $('.due-list tbody tr').count(),1);
