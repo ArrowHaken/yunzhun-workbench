@@ -170,8 +170,9 @@ function json(res,code,obj){res.writeHead(code,{'content-type':'application/json
 async function readBody(req,limit=100000){
   // A Chinese character can straddle two network buffers in a large OA save.
   req.setEncoding('utf8');
-  let s='';
-  for await(const chunk of req){s+=chunk;if(s.length>limit)throw Error('内容过长');}
+  let s='',over=false;
+  for await(const chunk of req){if(!over){s+=chunk;if(s.length>limit)over=true;}}
+  if(over)throw Error('内容过长');
   return s;
 }
 const files={'/staff/':'yunzhun-staff-desk/index.html','/staff/index.html':'yunzhun-staff-desk/index.html',
