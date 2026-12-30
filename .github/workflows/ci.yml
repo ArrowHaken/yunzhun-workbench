@@ -43,7 +43,10 @@ jobs:
       - name: Run handoff smoke check
         run: npm run smoke
 
-      - name: Run full unit & PostgreSQL integration acceptance suite
+      - name: Run unit test suite
+        run: node --import ./tests/local-ui.mjs --test --test-concurrency=2 tests/*.test.mjs
+
+      - name: Run PostgreSQL 16 production acceptance & disaster-recovery suite
         env:
           YZ_TEST_DATABASE_URL: postgresql://yz_test:yz_test_ci_only_password@127.0.0.1:5432/yunzhun_workbench_test
-        run: npm test
+        run: npm run test:pg
