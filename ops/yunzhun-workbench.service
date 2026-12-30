@@ -1,0 +1,43 @@
+[Unit]
+Description=Yunzhun Workbench Production Server (Main :18910, Lab Photos :18911 & Customer Portal :18912)
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=yunzhun_wb
+Group=yunzhun_wb
+WorkingDirectory=/srv/yunzhun-workbench/app
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=18910
+Environment=PHOTO_PORT=18911
+Environment=PORTAL_PORT=18912
+Environment=APP_ID=yunzhun-workbench
+Environment=PHOTO_APP_ID=yunzhun-lab-photos
+Environment=PORTAL_APP_ID=yunzhun-portal
+Environment=ARTIFACT_GATEWAY=https://artifact.catsco.cc
+Environment=PUBLIC_ORIGIN=https://artifact.catsco.cc
+Environment=YZ_DATA_DIR=/srv/yunzhun-workbench/data
+Environment=YZ_UI_ROOT=/srv/yunzhun-workbench/app/reference-ui
+Environment=PGHOST=/var/run/postgresql
+Environment=PGPORT=5432
+Environment=PGDATABASE=yunzhun_workbench
+Environment=PGUSER=yunzhun_wb
+Environment=YZ_MAIL_PYTHON=/srv/yunzhun-workbench/.venv/bin/python
+Environment=YZ_INVOICE_PYTHON=/srv/yunzhun-workbench/.venv/bin/python
+Environment=YZ_COUNT_PYTHON=/srv/yunzhun-workbench/.venv/bin/python
+EnvironmentFile=-/etc/yunzhun-workbench/workbench.env
+ExecStart=/srv/yunzhun-workbench/runtime/node/bin/node /srv/yunzhun-workbench/app/server/index.mjs
+Restart=always
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/yunzhun-workbench/data
+
+[Install]
+WantedBy=multi-user.target

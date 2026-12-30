@@ -1,6 +1,41 @@
-# 云准工作台
+# 云准工作台（正式生产仓）
 
-这份代码是**可以运行的需求说明**。保留现有操作和业务判断，逐步把内存与文件存储替换为正式服务。交接基线：2026-12-29，隔离版 `6ee90d933b6f`。仓库是脱敏的开发副本，不是服务器镜像，也不是可直接上线的成品。
+本仓库统一承载云准生信 OA 正式环境的 **3 个已发布 Artifact 应用**、前端各业务模块以及 PostgreSQL 16 生产宿主后端。所有功能演进与问题修复统一通过 **Pull Request (PR)** 合入 `main` 分支，由 GitHub Actions 自动执行全套回归测试与 PostgreSQL 换库验收测试。
+
+## 线上三大应用与代码目录映射
+
+生产后端由 `server/index.mjs` 单进程三端口统一承载，共享同一个 PostgreSQL 16 数据库（`yz` schema）：
+
+| 线上应用名称 | Artifact ID | 本地监听端口 | 对应前端 / 领域代码目录 |
+| --- | --- | --- | --- |
+| **云准工作台**（内部员工总入口） | `yunzhun-workbench` | `127.0.0.1:18910` | 外壳：`yunzhun-console/`；实验台：`yunzhun-light-oa/`；内勤与销售：`yunzhun-staff-desk/`；共享云表：`yunzhun-gridsheet/`；Index 台账：`yunzhun-index-ledger/`；外送表：`yunzhun-outsource/`；管理后台：`server/admin-ui.mjs` |
+| **云准实验拍照**（实验室手机独立端） | `yunzhun-lab-photos` | `127.0.0.1:18911` | `yunzhun-light-oa/photos.html`、`demo/photos.mjs`、配对鉴权 `server/auth.mjs` |
+| **云准客户页**（外部客户免登录独立端） | `yunzhun-portal` | `127.0.0.1:18912` | `yunzhun-customer-view/`、签署与查单逻辑 `demo/project-confirmation.mjs`、`demo/reports.mjs` |
+
+### 生产后端与运维目录
+
+- `server/migrations/001_init_schema.sql`：PostgreSQL 16 关系表结构（含乐观锁版本锚点、整数分财务账本、实验评级硬件禁自审约束、系统准入设置与安全审计表）。
+- `server/db.mjs` / `server/files.mjs` / `server/repository.mjs`：数据库连接池、原子 `fsync` 私有原件仓及领域双向持久化。
+- `server/auth.mjs` / `server/admin-ui.mjs`：CatsCo `/_gateway/me` 身份核验、角色权限（`超管 / 内勤 / 销售 / 实验员 / 实验主管`）、测试期免审批网页开关与实验室手机 6 位配对码鉴权。
+- `server/index.mjs`：单进程三端口生产 HTTP 宿主（严格遵循事务 `COMMIT` 成功后延迟发送 HTTP 响应）。
+- `ops/`：`systemd` 服务与定时热备单元、端口健康伴随巡检 `watch-port-health.mjs`、环境变量模板 `env.example` 及生产一键更新脚本 `deploy.sh`。
+- `tests/pg-production-handoff.test.mjs`：真实 PostgreSQL 6 大换库场景 + 权限隔离 + 双票核算 + `pg_dump/pg_restore` 空库灾备恢复集成验收测试。
+
+## PR 协作与上线流程
+
+1. **本地开发与自测**：从最新 `main` 切出功能分支（如 `git checkout -b feat/xxx`），本地可通过 `npm start` 启动隔离预览（无需本地装库），提交前执行 `npm run smoke && npm test`。
+2. **发起 PR 与自动验收**：推送分支并在 GitHub 发起向 `main` 的 Pull Request；GitHub Actions（`.github/workflows/ci.yml`）会自动拉起 Node 24 + PostgreSQL 16 容器跑完 280+ 项单元与数据库集成验收测试。
+3. **合并与生产部署**：PR 审阅通过并合入 `main` 后，在目标生产服务器执行：
+   ```sh
+   sudo /srv/yunzhun-workbench/app/ops/deploy.sh
+   ```
+   脚本会自动拉取最新 `main`、按需更新依赖、平滑重启服务并校验 `18910 / 18911 / 18912` 三个端口健康状态。
+
+---
+
+## 本地隔离预览与交接基线说明（原版文档）
+
+这份代码同时保留**本地免数据库隔离预览能力**（`npm start`）。交接基线：2026-12-29，隔离版 `6ee90d933b6f`。
 
 | 先看什么 | 用途 |
 | --- | --- |

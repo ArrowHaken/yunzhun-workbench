@@ -2,6 +2,8 @@
   "name": "yunzhun-workbench-checks",
   "private": true,
   "scripts": {
+    "start:prod": "node server/index.mjs",
+    "test:pg": "node --test tests/pg-production-handoff.test.mjs",
     "start": "node tests/preview.mjs --lab --live-ui --acceptance",
     "preview": "node tests/preview.mjs",
     "smoke": "node tests/handoff-smoke.mjs",
@@ -26,12 +28,13 @@
     "test:orders": "node tests/order-browser.mjs"
   },
   "dependencies": {
+    "exceljs": "4.4.0",
     "jszip": "3.10.2",
+    "pg": "^8.16.3",
     "saxes": "5.0.1",
     "sharp": "0.35.6"
   },
   "devDependencies": {
-    "exceljs": "4.4.0",
     "playwright": "1.62.1"
   }
 }

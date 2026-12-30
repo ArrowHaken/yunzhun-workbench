@@ -1,0 +1,16 @@
+[Unit]
+Description=Yunzhun Workbench Daily Online Consistent Backup & Remote Sync
+After=postgresql.service network-online.target
+Requires=postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Environment=YZ_APP_ROOT=/srv/yunzhun-workbench
+Environment=YZ_DATA_DIR=/srv/yunzhun-workbench/data
+Environment=YZ_BACKUP_DIR=/srv/yunzhun-workbench/backups
+Environment=PGDATABASE=yunzhun_workbench
+Environment=YZ_BACKUP_RETENTION_DAYS=14
+EnvironmentFile=-/etc/yunzhun-workbench/backup.env
+ExecStart=/bin/bash /srv/yunzhun-workbench/app/ops/daily-backup.sh

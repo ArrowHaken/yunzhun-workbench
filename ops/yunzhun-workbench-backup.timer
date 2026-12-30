@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Yunzhun Workbench Daily Backup at 03:25 Asia/Shanghai
+
+[Timer]
+OnCalendar=*-*-* 03:25:00
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target
