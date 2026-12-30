@@ -7,18 +7,26 @@ NODE_BIN_DIR="${YZ_NODE_BIN_DIR:-/srv/yunzhun-workbench/runtime/node/bin}"
 export PATH="${NODE_BIN_DIR}:${PATH}"
 
 cd "${APP_DIR}"
-OLD_HEAD="$(git rev-parse HEAD)"
+run_git() {
+  if [ "$(id -un)" = "yunzhun_wb" ]; then
+    git "$@"
+  else
+    sudo -u yunzhun_wb git "$@"
+  fi
+}
+
+OLD_HEAD="$(run_git rev-parse HEAD)"
 
 echo "[deploy] 1/4 fetching origin/main..."
-sudo -u yunzhun_wb git fetch --prune origin main
-sudo -u yunzhun_wb git merge --ff-only origin/main
-NEW_HEAD="$(git rev-parse HEAD)"
+run_git fetch --prune origin main
+run_git merge --ff-only origin/main
+NEW_HEAD="$(run_git rev-parse HEAD)"
 
 if [ "${OLD_HEAD}" = "${NEW_HEAD}" ]; then
   echo "[deploy] already at latest commit (${NEW_HEAD}); restarting health check only."
 else
   echo "[deploy] updated ${OLD_HEAD:0:7} -> ${NEW_HEAD:0:7}"
-  if git diff --name-only "${OLD_HEAD}" "${NEW_HEAD}" | grep -qE '^package(-lock)?\.json$'; then
+  if run_git diff --name-only "${OLD_HEAD}" "${NEW_HEAD}" | grep -qE '^package(-lock)?\.json$'; then
     echo "[deploy] 2/4 package-lock changed -> running npm ci --ignore-scripts..."
     sudo -u yunzhun_wb env PATH="${PATH}" npm ci --ignore-scripts --registry=https://registry.npmmirror.com
   fi
