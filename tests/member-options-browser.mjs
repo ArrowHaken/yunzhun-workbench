@@ -89,6 +89,20 @@ try{
     assert.deepEqual(await items.allTextContents(),[i?checker:operator]);
     await page.keyboard.press('Escape');
   }
+  await page.goto(base+'/settings');
+  await $('[name=operatorNames]').fill('手工操作甲');
+  await $('[name=checkerNames]').fill('手工复核乙');
+  await save();
+  await page.goto(base+'/gridsheet/d/demo');
+  for(const i of [0,1]){
+    await $('#sheetTabs .sheet-tab').nth(i).click();await $(i?'#yzSeqBand':'#yzBand').waitFor();
+    const options=await page.evaluate(i=>(i?window.YZ_SEQ_SCHEMA:window.YZ_SCHEMA).columns
+      .filter(col=>col.type==='staff').map(col=>[col.key,col.memberOptions]),i);
+    assert.ok(options.length);
+    for(const [key,values] of options)assert.deepEqual(values,/chk$/i.test(key)?[checker,'手工复核乙']:[operator,'手工操作甲']);
+  }
+  await page.goto(base+'/settings');
+  await $('[name=operatorNames]').fill('');await $('[name=checkerNames]').fill('');await save();
   members[0].active=false;
   await open();await stage(1);
   assert.deepEqual(await choices('op'),['其他']);assert.deepEqual(await selected('op'),[operator]);

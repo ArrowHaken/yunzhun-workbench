@@ -243,6 +243,36 @@ input[type="text"]{height:30px;padding:0 8px;border:1px solid var(--line);border
 .btn.danger{background:#fff;color:var(--danger);border-color:#f2b8b5}
 .btn:disabled{opacity:.5;cursor:default}
 .cust-box{max-height:110px;overflow-y:auto;border:1px solid var(--line2);border-radius:6px;padding:6px 8px;margin-top:6px;background:#fafcfb}
+.account-head{position:sticky;top:0;z-index:1;background:#fff;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 0;margin-top:-10px;border-bottom:1px solid var(--line)}
+.account-head h2{margin:0 auto 0 0;flex-wrap:wrap}
+.account-actions{display:flex;gap:8px}
+#accChanges.pending{color:var(--warn);font-weight:600}
+#accNotice{flex-basis:100%;color:var(--acc);overflow-wrap:anywhere}
+#accNotice:empty{display:none}
+#accNotice.error{color:var(--danger)}
+#accountEditor{min-width:0;border:0;padding:0;margin:0;overflow-x:auto}
+#accBody tr.dirty{background:#fff8eb;box-shadow:inset 3px 0 var(--warn)}
+#accBody .changed{outline:2px solid #d99437;outline-offset:1px}
+#accBody input[type=checkbox]{accent-color:var(--acc)}
+#accBody .sub,.cust-box label{overflow-wrap:anywhere}
+@media(max-width:760px){
+  body{padding:12px 10px 32px}
+  .panel{padding:14px 12px}
+  .btn{height:38px}
+  .account-actions{width:100%}
+  .account-actions button{flex:1}
+  #accountEditor table,#accBody{display:block}
+  #accountEditor thead{display:none}
+  #accBody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:14px 8px;border-bottom:1px solid var(--line)}
+  #accBody td{min-width:0;border:0;padding:0}
+  #accBody td[data-title],#accBody td[colspan]{grid-column:1/-1}
+  #accBody td[data-title]::before{content:attr(data-title);color:var(--mut);font-size:12px}
+  #accBody input[type=text]{width:100%;height:38px;font-size:16px}
+  #accBody select{min-height:34px}
+  #accBody label,#accBody summary{min-height:34px;align-items:center;white-space:normal}
+  #accBody input[type=checkbox]{flex:none;width:16px;height:16px}
+  #accBody .checks{gap:0 10px}
+}
 .toast{position:fixed;right:18px;bottom:18px;background:#18241f;color:#fff;padding:9px 14px;border-radius:8px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .toast[hidden]{display:none}
 </style>
@@ -266,8 +296,16 @@ input[type="text"]{height:30px;padding:0 8px;border:1px solid var(--line);border
   </section>
 
   <section class="panel">
-    <h2>内部成员与角色授权 <span class="sub" id="accCount"></span></h2>
-    <div style="overflow-x:auto">
+    <div class="account-head">
+      <h2>内部成员与角色授权 <span class="sub" id="accCount"></span></h2>
+      <span class="sub" id="accChanges" role="status">已更改 0 人</span>
+      <div class="account-actions">
+        <button class="btn sec" type="button" id="undoAccountsBtn" disabled>撤销本次更改</button>
+        <button class="btn" type="button" id="saveAccountsBtn" disabled>保存授权</button>
+      </div>
+      <div class="sub" id="accNotice" role="status"></div>
+    </div>
+    <fieldset id="accountEditor" aria-label="成员授权" disabled>
       <table>
         <thead>
           <tr>
@@ -275,12 +313,11 @@ input[type="text"]{height:30px;padding:0 8px;border:1px solid var(--line);border
             <th>状态</th>
             <th>角色（决定可见工作区页签）</th>
             <th>财务与台账细粒度权限 / 销售客户范围</th>
-            <th>操作</th>
           </tr>
         </thead>
-        <tbody id="accBody"><tr><td colspan="5">正在读取…</td></tr></tbody>
+        <tbody id="accBody"><tr><td colspan="4">正在读取…</td></tr></tbody>
       </table>
-    </div>
+    </fieldset>
   </section>
 
   <section class="panel">
@@ -296,10 +333,7 @@ input[type="text"]{height:30px;padding:0 8px;border:1px solid var(--line);border
       }));
     }
     loadOptions();
-    document.getElementById('refreshBtn').addEventListener('click', loadOptions);
-    window.addEventListener('yz-account-saved', () => {
-      if (root.querySelector('button[type=submit]')?.disabled) loadOptions();
-    });
+    window.addEventListener('yz-refresh-member-options', loadOptions);
   </script>
 
   <section class="panel">
@@ -406,21 +440,70 @@ document.getElementById('trialToggleBtn').onclick = async function () {
   }
 };
 
-async function loadAll() {
-  const r = await fetch('api/overview', { cache: 'no-store' });
-  const j = await r.json();
-  if (!r.ok || !j.ok) { showToast(j.error || '读取失败'); return; }
-  state = j;
-  renderTrialMode();
-  renderAccounts();
-  renderDevices();
+const editor = document.getElementById('accountEditor');
+const tbody = document.getElementById('accBody');
+const saveBtn = document.getElementById('saveAccountsBtn');
+const undoBtn = document.getElementById('undoAccountsBtn');
+const refreshBtn = document.getElementById('refreshBtn');
+const memberOptions = document.getElementById('memberOptions');
+const changes = new Map();
+let busy = false;
+let needsRefresh = true;
+
+function hasMemberDraft() {
+  const form = memberOptions.querySelector('form');
+  // 兼容还未标记 dirty 的名单组件，提交中或失败时也不替换原表单。
+  return form?.dataset.dirty === 'true' || !!form?.querySelector('button[type=submit]:enabled, fieldset:disabled');
+}
+
+function accountNotice(message, error = false) {
+  const notice = document.getElementById('accNotice');
+  notice.textContent = message;
+  notice.classList.toggle('error', error);
+}
+
+function updateActions() {
+  const count = document.getElementById('accChanges');
+  count.textContent = '已更改 ' + changes.size + ' 人';
+  count.classList.toggle('pending', changes.size > 0);
+  editor.disabled = busy || needsRefresh;
+  saveBtn.disabled = undoBtn.disabled = editor.disabled || !changes.size;
+  refreshBtn.disabled = busy;
+}
+
+async function loadAll({ manual = false, saved = '' } = {}) {
+  busy = true;
+  if (manual) memberOptions.inert = true;
+  updateActions();
+  accountNotice(saved ? saved + '，正在刷新…' : '正在读取列表…');
+  try {
+    const r = await fetch('api/overview', { cache: 'no-store' });
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.error || '读取失败');
+    state = j;
+    renderTrialMode();
+    renderAccounts();
+    renderDevices();
+    changes.clear();
+    needsRefresh = false;
+    if (manual || (saved && !hasMemberDraft())) {
+      window.dispatchEvent(new Event('yz-refresh-member-options'));
+    }
+    accountNotice(saved || (manual ? '列表已刷新' : ''));
+  } catch (err) {
+    accountNotice((saved ? saved + '，但' : '') + '列表读取失败：' + err.message + '。请刷新列表。', true);
+    if (needsRefresh) tbody.innerHTML = '<tr><td colspan="4">暂时无法读取成员列表</td></tr>';
+  } finally {
+    busy = false;
+    if (manual) memberOptions.inert = false;
+    updateActions();
+  }
 }
 
 function renderAccounts() {
-  const tbody = document.getElementById('accBody');
   document.getElementById('accCount').textContent = '共 ' + state.accounts.length + ' 人';
   if (!state.accounts.length) {
-    tbody.innerHTML = '<tr><td colspan="5">暂无成员记录</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4">暂无成员记录</td></tr>';
     return;
   }
   tbody.innerHTML = state.accounts.map(acc => {
@@ -432,7 +515,6 @@ function renderAccounts() {
       '<label><input type="checkbox" data-perm="' + k + '"' + (acc.permissions[k] ? ' checked' : '') + '> ' + label + '</label>'
     ).join('');
     const granted = new Set(state.grants[acc.id] || []);
-    const showCust = acc.roles.includes('sales') && state.customers.length > 0;
     const custList = state.customers.map(c =>
       '<label style="display:inline-flex;margin-right:10px;font-size:12px"><input type="checkbox" data-cust="' + esc(c.id) + '"' +
       (granted.has(c.id) || c.createdById === acc.id ? ' checked' : '') +
@@ -441,19 +523,18 @@ function renderAccounts() {
     ).join('');
 
     return '<tr data-acc-id="' + esc(acc.id) + '">' +
-      '<td><input type="text" data-field="displayName" value="' + esc(acc.displayName) + '" placeholder="显示姓名">' +
+      '<td><input type="text" data-field="displayName" aria-label="成员显示名" value="' + esc(acc.displayName) + '" placeholder="显示姓名">' +
       '<div class="sub" style="margin-top:4px">CatsCo: ' + esc(acc.username) + (acc.uid != null ? ' (UID ' + acc.uid + ')' : '') + '</div></td>' +
       '<td><span class="tag ' + esc(acc.status) + '" data-role-status-tag="1">' + statusLabel + '</span>' +
-      '<div style="margin-top:6px"><select data-field="status" onchange="onStatusSelectChange(this)" style="height:28px;border:1px solid var(--line);border-radius:5px">' +
+      '<div style="margin-top:6px"><select data-field="status" aria-label="成员状态" onchange="onStatusSelectChange(this)" style="height:28px;border:1px solid var(--line);border-radius:5px">' +
       '<option value="active"' + (acc.status === 'active' ? ' selected' : '') + '>启用</option>' +
       '<option value="pending"' + (acc.status === 'pending' ? ' selected' : '') + '>待审批</option>' +
       '<option value="disabled"' + (acc.status === 'disabled' ? ' selected' : '') + '>停用</option>' +
       '</select></div></td>' +
-      '<td><div class="checks">' + roleChecks + '</div></td>' +
-      '<td><div class="checks">' + permChecks + '</div>' +
-      (state.customers.length ? '<details style="margin-top:6px"' + (showCust ? '' : '') + '><summary style="cursor:pointer;font-size:12px;color:var(--acc)">授权可见既有客户（销售适用）</summary><div class="cust-box">' + custList + '</div></details>' : '') +
+      '<td data-title="角色"><div class="checks">' + roleChecks + '</div></td>' +
+      '<td data-title="财务与台账权限 / 销售客户范围"><div class="checks">' + permChecks + '</div>' +
+      (state.customers.length ? '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:var(--acc)">授权可见既有客户（销售适用）</summary><div class="cust-box">' + custList + '</div></details>' : '') +
       '</td>' +
-      '<td><button class="btn" type="button" onclick="saveAccount(this)">保存授权</button></td>' +
       '</tr>';
   }).join('');
 }
@@ -485,31 +566,86 @@ window.onRoleCheckChange = function (cb) {
   }
 };
 
-window.saveAccount = async function (btn) {
-  const tr = btn.closest('tr');
-  const id = tr.dataset.accId;
-  const displayName = tr.querySelector('[data-field="displayName"]').value.trim();
-  const status = tr.querySelector('[data-field="status"]').value;
-  const roles = Array.from(tr.querySelectorAll('[data-role]:checked')).map(el => el.dataset.role);
-  const permissions = {};
-  tr.querySelectorAll('[data-perm]').forEach(el => { permissions[el.dataset.perm] = el.checked; });
-  const customerIds = Array.from(tr.querySelectorAll('[data-cust]:checked:not(:disabled)')).map(el => el.dataset.cust);
+function trackAccount({ target }) {
+  const tr = target.closest('tr[data-acc-id]');
+  if (!tr || busy) return;
+  const patch = {};
+  const name = tr.querySelector('[data-field="displayName"]');
+  const status = tr.querySelector('[data-field="status"]');
+  if (name.value.trim() !== name.defaultValue.trim()) patch.displayName = name.value.trim();
+  if (!status.selectedOptions[0].defaultSelected) patch.status = status.value;
+  name.classList.toggle('changed', 'displayName' in patch);
+  status.classList.toggle('changed', 'status' in patch);
 
-  btn.disabled = true;
-  try {
-    const r = await fetch('api/accounts/' + encodeURIComponent(id), {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ displayName, status, roles, permissions, customerIds })
-    });
-    const j = await r.json();
-    if (!r.ok || !j.ok) { showToast(j.error || '保存失败'); return; }
-    showToast('已更新 ' + displayName + ' 的权限');
-    window.dispatchEvent(new Event('yz-account-saved'));
-    await loadAll();
-  } finally {
-    btn.disabled = false;
+  for (const box of tr.querySelectorAll('[data-role]')) {
+    box.classList.toggle('changed', box.checked !== box.defaultChecked);
   }
+  if (tr.querySelector('[data-role].changed')) {
+    patch.roles = Array.from(tr.querySelectorAll('[data-role]:checked'), el => el.dataset.role);
+  }
+  // 新角色带来的默认权限，管理员手动取消后需显式覆盖，即使原来也是未勾选。
+  const defaults = new Set((patch.roles || []).flatMap(role => ROLE_DEFAULT_PERMS[role]));
+  for (const box of tr.querySelectorAll('[data-perm]')) {
+    const changed = box.checked !== box.defaultChecked || (!box.checked && defaults.has(box.dataset.perm));
+    box.classList.toggle('changed', changed);
+    if (changed) (patch.permissions ??= {})[box.dataset.perm] = box.checked;
+  }
+  if (target.matches('[data-cust]')) target.classList.toggle('changed', target.checked !== target.defaultChecked);
+  if (tr.querySelector('[data-cust].changed')) {
+    patch.customerIds = Array.from(tr.querySelectorAll('[data-cust]:checked:not(:disabled)'), el => el.dataset.cust);
+  }
+
+  const dirty = Object.keys(patch).length > 0;
+  if (dirty) changes.set(tr.dataset.accId, patch);
+  else changes.delete(tr.dataset.accId);
+  tr.classList.toggle('dirty', dirty);
+  accountNotice('');
+  updateActions();
+}
+
+tbody.addEventListener('input', event => {
+  if (event.target.matches('[data-field="displayName"]')) trackAccount(event);
+});
+tbody.addEventListener('change', trackAccount);
+
+undoBtn.onclick = () => {
+  if (busy || !changes.size) return;
+  changes.clear();
+  renderAccounts();
+  updateActions();
+  accountNotice('已撤销本次授权更改');
+};
+
+saveBtn.onclick = async () => {
+  if (busy || !changes.size || needsRefresh) return;
+  const accounts = state.accounts.filter(acc => changes.has(acc.id))
+    .map(({ id, version }) => ({ id, version, ...changes.get(id) }));
+  if (accounts.some(acc => typeof acc.version !== 'string' || !acc.version)) {
+    accountNotice('缺少成员版本，请刷新列表后重试。', true);
+    return;
+  }
+  busy = true;
+  updateActions();
+  accountNotice('正在保存 ' + accounts.length + ' 人的授权…');
+  let result;
+  try {
+    const r = await fetch('api/accounts', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-yz-admin': 'accounts' },
+      body: JSON.stringify({ accounts })
+    });
+    result = await r.json();
+    if (!r.ok || !result.ok) throw new Error(result.error || '请重试');
+  } catch (err) {
+    busy = false;
+    updateActions();
+    accountNotice('保存失败，已保留更改：' + err.message, true);
+    return;
+  }
+  // 已提交的版本不可重用，即使随后的列表读取失败也不能再次提交。
+  changes.clear();
+  needsRefresh = true;
+  await loadAll({ saved: '已保存 ' + result.updated + ' 人的授权' });
 };
 
 function renderDevices() {
@@ -536,10 +672,23 @@ window.revokeDevice = async function (id) {
   const j = await r.json();
   if (!r.ok || !j.ok) { showToast(j.error || '吊销失败'); return; }
   showToast('已吊销该设备绑定');
-  await loadAll();
+  state.devices = state.devices.filter(device => device.id !== id);
+  renderDevices();
 };
 
-document.getElementById('refreshBtn').onclick = loadAll;
+refreshBtn.onclick = () => {
+  if (busy) return;
+  const drafts = [];
+  if (changes.size) drafts.push(changes.size + ' 人的授权更改');
+  if (hasMemberDraft()) drafts.push('操作人和复核人名单更改');
+  if (drafts.length && !confirm('刷新将放弃尚未保存的' + drafts.join('和') + '，确定继续？')) return;
+  loadAll({ manual: true });
+};
+window.addEventListener('beforeunload', event => {
+  if (!changes.size && !hasMemberDraft()) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
 loadAll();
 </script>
 </body>

@@ -420,10 +420,8 @@
     return stage.submittedById ? stage.submittedById!==reviewer.id : (stage.review?.by || stage.by)!==(reviewer.username || reviewer.name);
   }
   function visibleInReview(sm) {
-    var grade=pendingGrade(sm);
-    if (!grade) return null;
-    var allowed=isGradeReviewer() || previewReviewer() ? canReviewSample(sm,grade) : F.previewFlow && labViewer?.id;
-    return allowed ? grade : null;
+    // 待审是记录状态；禁自审只限制确认操作，不能从待审清单扣掉本账号提交的记录。
+    return isGradeReviewer() || (F.previewFlow && labViewer?.id) ? pendingGrade(sm) : null;
   }
   /* 按样本算等级：样本自己的解离数据 + 它所属订单的部位/物种。
      列表、待审队列都要按「这一管自己的单」算，
@@ -442,18 +440,18 @@
     var rows=[];
     for (var sm of samples) {
       var g=visibleInReview(sm);
-      if (g) rows.push({sm,g});
+      if (g) rows.push({sm,g,canReview:canReviewSample(sm,g)});
     }
     return rows;
   }
   function pendingReviewRows() {
-    var out=reviewQueue().map(function ({sm,g}) {
+    var out=reviewQueue().map(function ({sm,g,canReview}) {
       var st = ((sm.st || {}).dissoc) || {};
       var od = (ORD[sm.oid] || {}).order || {};
       var oNo = (ORDERS.filter(function (o) { return o.id === sm.oid; })[0] || {}).no || "";
       var d = (D[sm.id] || {}).dissoc || {};
       return {
-        sm: sm, oid: sm.oid, no: oNo, d: d, g: g,
+        sm: sm, oid: sm.oid, no: oNo, d: d, g: g, canReview,
         org: String(od.custorg || "").trim(),
         cust: String(od.custname || "").trim(),
         site: String(od.site || "").trim(),
@@ -462,7 +460,7 @@
         at: String(st.review?.at || st.at || '').trim()
       };
     });
-    out.sort((a,b)=>a.at.localeCompare(b.at));
+    out.sort((a,b)=>Number(b.canReview)-Number(a.canReview) || a.at.localeCompare(b.at));
     return out;
   }
   function reviewSummary(rows) {
@@ -485,10 +483,11 @@
   function orderReviewNotice() {
     var samples=samplesOf(OID), pending=samples.filter(pendingGrade);
     if (!pending.length) return '';
-    var rows=reviewQueue(pending), target=rows.find(r=>r.sm.id===CUR) || rows[0];
-    var other=pending.length-rows.length;
+    var rows=reviewQueue(pending), actionable=rows.filter(r=>r.canReview);
+    var targets=actionable.length?actionable:rows, target=targets.find(r=>r.sm.id===CUR) || targets[0];
+    var other=pending.length-actionable.length;
     return '<div class="rv-notice" role="status"><strong>本单 '+pending.length+' 份待审核</strong>'+
-      (other?'<span>'+other+' 份需其他审核人处理</span>':'')+
+      (other?'<span>'+other+' 份'+(isGradeReviewer() || previewReviewer()?'由本账号提交，':'')+'需其他审核账号处理</span>':'')+
       (target?'<button type="button" class="btn mini pri" data-rv-open="'+esc(target.sm.id)+'">进入评级审核</button>':'')+'</div>';
   }
 
@@ -5928,11 +5927,12 @@
       var saved=session.picks.get(sid),choice=saved?.signature===signature?saved.grade:grade;
       var audit='<section class="rv-audit" tabindex="-1" aria-labelledby="rvTarget"><div class="rv-focus">'+
         '<strong id="rvTarget">'+esc(active.sm.name || '未命名')+' · 评级审核</strong><span>'+esc([active.by,active.at].filter(Boolean).join(' · '))+'</span></div>';
-      if (canReviewSample(active.sm)) audit+='<div class="revbar"><div class="revbar-t"><b>初评 '+esc(grade)+' 级</b><em>'+esc(active.g.rise || active.g.why || '')+'</em></div>'+
+      if (active.canReview) audit+='<div class="revbar"><div class="revbar-t"><b>初评 '+esc(grade)+' 级</b><em>'+esc(active.g.rise || active.g.why || '')+'</em></div>'+
         '<div class="revbar-p" role="group" aria-label="最终评级"><span class="revbar-k">最终评级</span>'+['A','B','C','D'].map(g=>
           '<button type="button" class="rgb'+(choice===g?' on':'')+'" data-grade-set="'+g+'" aria-pressed="'+(choice===g)+'">'+g+'</button>').join('')+
         '</div><button class="btn pri" type="button" data-grade-review>'+orderIcon('Check')+'确认评级</button></div>';
-      else audit+='<span class="ro-tag wait-rev">待审核 · 只读</span>';
+      else audit+='<span class="ro-tag wait-rev">待审核 · 只读</span>'+
+        (isGradeReviewer() || previewReviewer()?' 本账号提交，需其他审核账号复核':'');
       var body=readonlyTableHTML('dissoc',{oid,sid,d:active.d,audit:audit+'</section>'});
       h+='<div class="sbody is-ro">'+body+'</div>';
     } else {
@@ -5972,7 +5972,8 @@
     var confirm=pg.querySelector('[data-grade-review]');
     if (confirm) confirm.onclick=()=>{
       var index=rows.indexOf(active);
-      var next=rows[index+1] || (index>0 ? rows[0] : null);
+      var remaining=rows.slice(index+1).concat(rows.slice(0,index));
+      var next=remaining.find(r=>r.canReview) || remaining[0];
       doGradeReview(active,choice,seenRev,next?.sm.id);
     };
     renderSteps();updBar();
@@ -6018,9 +6019,9 @@
           '<td class="num">4 / 4</td>' +
           '<td><span class="rv-g ' + gradeCls + '">' + esc(gradeTxt) + "</span></td>" +
           '<td class="rv-why">' + esc(why) + "</td>" +
-          '<td>' + esc(r.by || "—") + "</td>" +
+          '<td>' + esc(r.by || "—") + (!r.canReview && (isGradeReviewer() || previewReviewer())?'<em>本账号提交 · 只读</em>':'') + "</td>" +
           '<td class="dt2">' + esc(r.at || "—") + "</td>" +
-          '<td><button class="rv-action" type="button">'+(canReviewSample(r.sm)?'审核':'查看')+'</button></td>' +
+          '<td><button class="rv-action" type="button">'+(r.canReview?'审核':'查看')+'</button></td>' +
           "</tr>";
       });
       h += "</tbody></table></div>";

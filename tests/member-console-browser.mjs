@@ -63,6 +63,14 @@ try{
   await pick('op').filter({hasText:labStaff[0]}).waitFor();
   assert.deepEqual(await pick('op').allTextContents(),original);
   assert.deepEqual(await pick('chk').allTextContents(),[labStaff[0],'其他']);
+  await tab('members');
+  await $('[name=operatorNames]').fill('测试操作甲、测试操作乙');
+  await $('[name=checker][value=preview-0]').uncheck();
+  await $('[name=checkerNames]').fill('测试复核丙');
+  await save();await tab('lab-oa');
+  await pick('op').filter({hasText:'测试操作乙'}).waitFor();
+  assert.deepEqual(await pick('op').allTextContents(),['测试操作甲','测试操作乙','其他']);
+  assert.deepEqual(await pick('chk').allTextContents(),['测试复核丙','其他']);
   assert.deepEqual(errors,[]);
   console.log('PASS 成员与权限菜单、两份独立名单、页签返回、整页重载、恢复默认、窄屏');
 }finally{await browser.close();server.closeAllConnections();server.close();}

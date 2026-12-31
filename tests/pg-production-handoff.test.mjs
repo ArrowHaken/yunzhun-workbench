@@ -194,16 +194,59 @@ test(
       const optionsPath = '/app/admin/api/member-options';
       const adminHeaders = testViewerHeader(adminViewer);
       const operatorHeaders = testViewerHeader(labOpViewer);
+      const readOverview = async () => (await reqJson(mainUrl, '/app/admin/api/overview', { headers: adminHeaders })).data;
+      const grantHeaders = { ...adminHeaders, 'x-yz-admin': 'accounts', origin: mainUrl };
+      const batch = (accounts, headers = grantHeaders) => reqJson(mainUrl, '/app/admin/api/accounts', {
+        method: 'PUT', headers, body: { accounts },
+      });
+      const patch = (view, target, fields) => ({ id: target.id, version: view.accounts.find(a => a.id === target.id).version, ...fields });
+      const before = await readOverview();
+      const owner = adminMe.data.account;
+      const strict = findAcc(strictGuest.uid);
+      const first = patch(before, strict, { displayName: '备用成员', roles: ['staff'], status: 'disabled' });
+      const second = patch(before, staffAcc, { permissions: { canReassignFinance: false } });
+      assert.ok(first.version);
+      assert.equal((await batch([first], adminHeaders)).status, 403);
+      assert.equal((await batch([first], { ...grantHeaders, origin: 'https://unrelated.invalid' })).status, 403);
+      assert.equal((await batch([first], { ...operatorHeaders, 'x-yz-admin': 'accounts' })).status, 403);
+      for (const bad of [first, { ...second, version: '' }, { ...second, roles: ['unknown'] },
+        { ...second, permissions: { canWriteRecords: true } }, { ...second, permissions: { canWriteFinance: 1 } },
+        { ...second, displayName: '  ' }, { ...second, username: 'invalid' }]) {
+        assert.equal((await batch([first, bad])).status, 400);
+      }
+      assert.equal((await batch([first, patch(before, owner, { status: 'disabled' })])).status, 409);
+      assert.equal((await batch([first, { ...second, customerIds: ['unavailable'] }])).status, 409);
+      assert.equal((await readOverview()).accounts.find(a => a.id === strict.id).version, first.version);
+      const concurrent = await Promise.all([batch([first, second]), batch([first, second])]);
+      assert.deepEqual(concurrent.map(r => r.status).sort(), [200, 409]);
+      assert.deepEqual(concurrent.find(r => r.status === 200).data, { ok: true, updated: 2 });
+      const after = await readOverview();
+      assert.equal(after.accounts.find(a => a.id === strict.id).displayName, '备用成员');
+      assert.equal(after.accounts.find(a => a.id === staffAcc.id).permissions.canReassignFinance, false);
+      assert.equal(after.accounts.find(a => a.id === staffAcc.id).permissions.canWriteFinance, true);
+      assert.equal(after.accounts.find(a => a.id === labOpAcc.id).version, before.accounts.find(a => a.id === labOpAcc.id).version);
+      assert.equal((await batch([patch(after, strict, { status: 'active', roles: ['admin'] }),
+        patch(after, staffAcc, { permissions: { canReassignFinance: true } })])).status, 200);
+      const twoAdmins = await readOverview();
+      assert.equal((await batch([patch(twoAdmins, strict, { status: 'disabled' }), patch(twoAdmins, owner, { roles: [] })])).status, 409);
+      assert.equal((await batch([patch(twoAdmins, strict, { status: 'pending', roles: [] })])).status, 200);
+      const excelPath = `${mainUrl}/app/admin/exceljs.min.js`;
+      assert.equal((await fetch(excelPath, { headers: operatorHeaders })).status, 403);
+      const excel = await fetch(excelPath, { headers: adminHeaders });
+      assert.match(excel.headers.get('content-type'), /javascript/);
+      assert.ok((await excel.arrayBuffer()).byteLength > 100000);
       assert.equal((await reqJson(mainUrl, optionsPath, { headers: operatorHeaders })).status, 403);
       const settings = await reqJson(mainUrl, optionsPath, { headers: adminHeaders });
       assert.equal(settings.data.revision, 0);
-      const options = { revision: 0, operator: [labOpAcc.id], checker: [revAcc.id] };
+      const options = { revision: 0, operator: [labOpAcc.id], operatorNames: ['共享甲', ' 实验员小王 ', '共享甲'], checker: [], checkerNames: ['共享乙'] };
       const updateOptions = (headers) => reqJson(mainUrl, optionsPath, { method: 'POST', headers, body: options });
       assert.equal((await updateOptions(adminHeaders)).status, 403);
       const adminWrite = { ...adminHeaders, 'x-yz-admin': 'member-options', origin: mainUrl };
+      assert.equal((await reqJson(mainUrl, optionsPath, { method: 'POST', headers: adminWrite, body: { ...options, checkerNames: ['=1'] } })).status, 400);
       const writes = await Promise.all([updateOptions(adminWrite), updateOptions(adminWrite)]);
       assert.deepEqual(writes.map(r => r.status).sort(), [200, 409]);
-      const choices = { operator: ['实验员小王'], checker: ['实验主管老李'] };
+      const choices = { operator: ['实验员小王', '共享甲'], checker: ['共享乙'] };
+      assert.equal((await readOverview()).accounts.length, before.accounts.length);
       for (const app of ['lab-oa', 'gridsheet']) {
         const html = await (await fetch(`${mainUrl}/app/${app}/`, { headers: operatorHeaders })).text();
         assert.ok(html.includes(`window.YZ_MEMBER_OPTIONS=${JSON.stringify(choices)};`));
@@ -263,11 +306,9 @@ test(
       assert.equal(setTaxRes.status, 200);
 
       // 超管把该正式客户也授权给销售小张
-      await reqJson(mainUrl, `/app/admin/api/accounts/${salesAcc.id}`, {
-        method: 'PUT',
-        headers: testViewerHeader(adminViewer),
-        body: { displayName: '销售小张', status: 'active', roles: ['sales'], permissions: {}, customerIds: [formalCustId] },
-      });
+      assert.equal((await batch([patch(await readOverview(), salesAcc, { customerIds: [formalCustId] })])).status, 200);
+      assert.equal((await batch([patch(await readOverview(), salesAcc, { permissions: { canReadFinance: false } })])).status, 200);
+      assert.deepEqual((await readOverview()).grants[salesAcc.id], [formalCustId]);
 
       // 销售小张另建同名临时客户「林老师」
       const tempCustRes = await reqJson(mainUrl, '/app/sales/api/ct/customer', {
@@ -378,6 +419,9 @@ test(
       assert.deepEqual(profile.data, { ok: true, sellerId: salesAcc.id, name: '销售小张', displayName: '测试工作姓名', revision: 1 });
       const restoredChoices = await reqJson(mainUrl, '/app/lab-oa/api/member-choices', { headers: operatorHeaders });
       assert.deepEqual(restoredChoices.data.choices, choices);
+      const reset = await reqJson(mainUrl, optionsPath, { method: 'POST', headers: { ...adminWrite, origin: mainUrl }, body: { revision: 1, checker: null } });
+      assert.deepEqual(reset.data.checkerNames, []);
+      assert.deepEqual(reset.data.operatorNames, ['共享甲', '实验员小王']);
 
       const labState1 = await reqJson(mainUrl, '/app/lab-oa/api/state', { headers: testViewerHeader(labOpViewer) });
       assert.equal(labState1.status, 200);

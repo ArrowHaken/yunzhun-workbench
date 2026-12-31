@@ -8,7 +8,8 @@ import { randomUUID } from 'node:crypto';
 import { createDbPool, initDatabase } from './db.mjs';
 import { createPrivateFileStore } from './files.mjs';
 import { createRepository } from './repository.mjs';
-import { createAuthManager, VALID_ROLES } from './auth.mjs';
+import { createAuthManager } from './auth.mjs';
+import { updateAccountGrants } from './account-grants.mjs';
 import {
   renderLoginGateHtml,
   renderPendingApprovalHtml,
@@ -766,7 +767,7 @@ export async function createProductionWorkbench(options = {}) {
     });
   }
 
-  // 候选名单与账号角色分开存储。业务页仅拿到已启用成员的姓名。
+  // 候选名单与账号角色分开存储。业务页只拿到姓名。
   function memberDirectory(db) {
     return {
       async readStore() {
@@ -783,11 +784,15 @@ export async function createProductionWorkbench(options = {}) {
 
   const memberChoices = () => readMemberOptions(memberDirectory(pool));
 
+  function fromAdminPage(req, action) {
+    return (!action || req.headers['x-yz-admin'] === action) &&
+      (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin') &&
+      (!req.headers.origin || req.headers.origin === new URL(resolveBaseMountUrl(req)).origin);
+  }
+
   async function handleMemberOptions(req, res, account) {
     const writing = req.method === 'POST';
-    if (writing && (req.headers['x-yz-admin'] !== 'member-options' ||
-        (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
-        (req.headers.origin && req.headers.origin !== new URL(resolveBaseMountUrl(req)).origin))) {
+    if (writing && !fromAdminPage(req, 'member-options')) {
       return jsonOut(res, 403, { ok: false, error: '请从成员与权限页面提交名单' });
     }
     let response;
@@ -830,12 +835,17 @@ export async function createProductionWorkbench(options = {}) {
     if (req.method === 'GET' && subPath === '/member-options-settings.js') {
       return sendAsset(res, { type: 'text/javascript; charset=utf-8', body: memberOptionsJs });
     }
+    if (req.method === 'GET' && subPath === '/exceljs.min.js') {
+      const file = createRequire(import.meta.url).resolve('exceljs/dist/exceljs.min.js');
+      return sendAsset(res, { type: 'text/javascript; charset=utf-8', body: await fs.promises.readFile(file) });
+    }
     if (subPath === '/api/member-options') return handleMemberOptions(req, res, account);
     if (req.method === 'GET' && subPath === '/api/overview') {
-      const [accRes, custRes, grantRes, devRes, trialAutoApprove] = await Promise.all([
-        pool.query('SELECT * FROM yz.accounts ORDER BY created_at ASC'),
-        pool.query('SELECT id, name, payload FROM yz.customers WHERE deleted_at IS NULL AND NOT disabled ORDER BY sort_order ASC'),
-        pool.query('SELECT sales_account_id, customer_id FROM yz.sales_customer_grants'),
+      const [accRes, custRes, devRes, trialAutoApprove] = await Promise.all([
+        pool.query(`SELECT a.*, a.updated_at::text AS version,
+          ARRAY(SELECT customer_id FROM yz.sales_customer_grants WHERE sales_account_id = a.id::text) AS grants
+          FROM yz.accounts a ORDER BY created_at ASC`),
+        pool.query('SELECT id, name, payload, created_by_id FROM yz.customers WHERE deleted_at IS NULL AND NOT disabled ORDER BY sort_order ASC'),
         pool.query(
           `SELECT p.id, p.device_name, p.paired_at, p.last_used_at, p.session_expires_at, a.display_name AS operator_name
            FROM yz.photo_device_pairings p
@@ -845,21 +855,17 @@ export async function createProductionWorkbench(options = {}) {
         ),
         auth.isTrialAutoApproveEnabled(),
       ]);
-      const grants = {};
-      for (const g of grantRes.rows) {
-        (grants[g.sales_account_id] ??= []).push(g.customer_id);
-      }
       return jsonOut(res, 200, {
         ok: true,
         trialAutoApprove,
-        accounts: accRes.rows.map(auth.formatAccount),
+        accounts: accRes.rows.map(row => ({ ...auth.formatAccount(row), version: row.version })),
         customers: custRes.rows.map((r) => ({
           id: r.id,
           name: r.name,
           company: r.payload?.company || '',
-          createdById: r.payload?.createdById || '',
+          createdById: r.payload?.createdById || r.created_by_id || '',
         })),
-        grants,
+        grants: Object.fromEntries(accRes.rows.map(row => [row.id, row.grants])),
         devices: devRes.rows.map((d) => ({
           id: d.id,
           deviceName: d.device_name,
@@ -879,59 +885,26 @@ export async function createProductionWorkbench(options = {}) {
     }
 
     const accMatch = /^\/api\/accounts\/([a-f0-9-]{36})$/i.exec(subPath);
-    if (accMatch && req.method === 'PUT') {
-      const targetId = accMatch[1];
-      const body = JSON.parse((await readBody(req, 64_000)) || '{}');
-      const displayName = String(body.displayName || '').trim().slice(0, 60);
-      if (!displayName) return jsonOut(res, 400, { ok: false, error: '请填写成员显示姓名' });
-      const status = ['active', 'pending', 'disabled'].includes(body.status) ? body.status : 'pending';
-      const roles = Array.isArray(body.roles) ? body.roles.filter((r) => VALID_ROLES.includes(r)) : [];
-
-      // 防止最后一个超级管理员把自己降权或停用导致系统锁死
-      if (targetId === account.id && (status !== 'active' || !roles.includes('admin'))) {
-        const otherAdmins = await pool.query(
-          `SELECT count(*)::int AS cnt FROM yz.accounts WHERE id <> $1 AND status = 'active' AND 'admin' = ANY(roles)`,
-          [account.id]
-        );
-        if (otherAdmins.rows[0].cnt === 0) {
-          return jsonOut(res, 409, { ok: false, error: '不能移除系统最后一个超级管理员权限' });
-        }
+    if ((subPath === '/api/accounts' || accMatch) && req.method === 'PUT') {
+      const legacy = Boolean(accMatch);
+      if (!fromAdminPage(req, legacy ? null : 'accounts')) {
+        return jsonOut(res, 403, { ok: false, error: '请从成员与权限页面提交授权' });
       }
-
-      const permissions = typeof body.permissions === 'object' && body.permissions ? body.permissions : {};
-      const customerIds = Array.isArray(body.customerIds)
-        ? body.customerIds.filter((c) => typeof c === 'string' && c.length <= 80)
-        : [];
-
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        const upd = await client.query(
-          `UPDATE yz.accounts SET display_name = $2, status = $3, roles = $4::text[], permissions = $5::jsonb, updated_at = now()
-           WHERE id = $1 RETURNING *`,
-          [targetId, displayName, status, roles, JSON.stringify(permissions)]
-        );
-        if (!upd.rows.length) {
-          await client.query('ROLLBACK');
-          return jsonOut(res, 404, { ok: false, error: '成员不存在' });
-        }
-        await client.query('DELETE FROM yz.sales_customer_grants WHERE sales_account_id = $1', [targetId]);
-        for (const cid of [...new Set(customerIds)]) {
-          await client.query(
-            `INSERT INTO yz.sales_customer_grants (sales_account_id, customer_id, granted_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-            [targetId, cid, account.id]
-          );
-        }
-        await client.query('COMMIT');
-      } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-      } finally {
-        client.release();
+      if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
+        return jsonOut(res, 415, { ok: false, error: '请提交 JSON 授权信息' });
       }
+      const body = JSON.parse((await readBody(req, legacy ? 64_000 : 2_000_000)) || '{}');
+      if (!legacy && (!body?.accounts || Object.keys(body).length !== 1)) {
+        return jsonOut(res, 400, { ok: false, error: '请核对授权信息' });
+      }
+      const changes = legacy ? [{ ...body, id: accMatch[1] }] : body.accounts;
+      const updated = await enqueueSerial(() => repo.withTransaction({ lockStore: true }, db =>
+        updateAccountGrants(db, account.id, changes, { legacy })));
+      await Promise.all(updated.map(({ id, status, roles }) => auth.logAudit('admin_account_updated', {
+        actorRole: 'admin', actorId: account.id, targetId: id, req, detail: { status, roles },
+      })));
       await refreshRoster();
-      await auth.logAudit('admin_account_updated', { actorRole: 'admin', actorId: account.id, targetId, req, detail: { status, roles } });
-      return jsonOut(res, 200, { ok: true });
+      return jsonOut(res, 200, { ok: true, updated: updated.length });
     }
 
     const devMatch = /^\/api\/devices\/([a-f0-9-]{36})$/i.exec(subPath);

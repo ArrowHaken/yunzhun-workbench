@@ -473,6 +473,10 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
       if(req.method==='GET' && path==='/console/app/members/choices')return ok({choices:await (await memberApi).readMemberOptions(memberHost)});
       if(path==='/console/app/members/options')return (await memberApi).memberOptionsRoute(memberHost,req,res,fixtureViewer);
       if(req.method==='GET' && path==='/console/app/members/')return page(res,loadSource('tests/preview-members.html'));
+      if(req.method==='GET' && path==='/console/app/members/exceljs.min.js'){
+        res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'});
+        return res.end(readFileSync(createRequire(import.meta.url).resolve('exceljs/dist/exceljs.min.js')));
+      }
       if(req.method==='GET' && path==='/console/app/members/settings.js'){
         res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'});
         return res.end(loadSource('yunzhun-staff-desk/member-options-settings.js'));

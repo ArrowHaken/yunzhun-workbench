@@ -45,6 +45,39 @@ test('两栏独立保存，重读按成员 ID 解析，停用不回退，恢复�
   assert.deepEqual(host.readStore(),{history,roles:['existing'],memberOptions:{revision:4,checker:[]}});
 });
 
+test('共享账号：姓名与启用成员合并去重，旧客户端不抹掉手工名单，清空和恢复默认不同',async()=>{
+  const {host,call,members,history}=fixture();
+  assert.deepEqual((await call()).operatorNames,[]);
+  const saved=await call({revision:0,operator:['a'],operatorNames:[' 甲 ','甲','','实验甲'],checker:[],checkerNames:['乙']});
+  assert.equal(saved.status,200);
+  assert.deepEqual(saved.operatorNames,['甲','实验甲']);
+  assert.deepEqual(await readMemberOptions(host),{operator:['实验甲','甲'],checker:['乙']});
+  members[0].active=false;
+  assert.deepEqual(await readMemberOptions(host),{operator:['甲','实验甲'],checker:['乙']});
+  assert.equal((await call({revision:1,operator:['b']})).status,200);
+  assert.deepEqual(await readMemberOptions(host),{operator:['实验乙','甲','实验甲'],checker:['乙']});
+  await call({revision:2,operator:null});
+  assert.deepEqual(await readMemberOptions(host),{checker:['乙']});
+  assert.deepEqual((await call()).operatorNames,[]);
+  await call({revision:3,checker:[],checkerNames:[]});
+  assert.deepEqual(await readMemberOptions(host),{checker:[]});
+  assert.deepEqual(host.readStore(),{history,roles:['existing'],memberOptions:{revision:4,checker:[]}});
+});
+
+test('姓名校验在写入前完成，格式错误、越界和并发不会损坏另一栏',async()=>{
+  const {host,call}=fixture();
+  const names=Array.from({length:200},(_,i)=>'姓名'+i);
+  for(const invalid of [null,'甲',[1],['其他'],['<甲>'],['甲\u0000'],['甲，乙'],['=1'],[' +1'],['@1'],['-1'],['甲'.repeat(41)],[...names,'乙']]){
+    assert.equal((await call({revision:0,operator:[],operatorNames:['甲'],checker:[],checkerNames:invalid})).status,400);
+  }
+  assert.equal((await call({revision:0,operator:null,operatorNames:['甲']})).status,400);
+  assert.equal((await call({revision:0,operator:[],checkerNames:['甲']})).status,400);
+  assert.equal(host.readStore().memberOptions,undefined);
+  const results=await Promise.all([call({revision:0,operator:[],operatorNames:names}),call({revision:0,operator:[],operatorNames:['乙']})]);
+  assert.deepEqual(results.map(r=>r.status),[200,409]);
+  assert.deepEqual(await readMemberOptions(host),{operator:names});
+});
+
 test('没有原管理权限、宿主未接鉴权或写入前被撤权时均拒绝读写',async()=>{
   const {host,call}=fixture(),before=host.readStore(),body={revision:0,operator:['a']};
   const viewer={id:'a',role:'staff',canManageMembers:true,canReviewGrades:true};
