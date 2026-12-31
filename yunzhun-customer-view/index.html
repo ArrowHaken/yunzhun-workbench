@@ -1955,17 +1955,53 @@ body[data-page="list"] .pager{padding-bottom:12px}
     border-radius:6px;color:inherit;background:#fff}
   #signer::placeholder{color:#62766e}
   .ps-pad{grid-area:pad;min-width:0}
-  .ps-pad-head{display:flex;align-items:center;justify-content:space-between;font-weight:600}
-  #signCanvas{display:block;width:100%;height:auto;aspect-ratio:5/2;touch-action:none;user-select:none;
-    -webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair;border-radius:6px;background:#fbfcfb;
-    outline:1px solid #92aba1;outline-offset:-1px}
-  #signCanvas:focus-visible,#signCanvas:active{outline:2px solid var(--acc)}
+  .ps-pad:empty::after{content:'';display:block;aspect-ratio:5/2;margin-top:44px}
+  .ps-pad-head{display:flex;align-items:center;min-height:44px;font-weight:600;white-space:nowrap}
+  #signPadTitle{margin-right:auto}
+  .ps-ink{position:relative;width:100%;aspect-ratio:5/2;background:white;border-radius:6px;
+    outline:1px solid #92aba1;outline-offset:-1px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #signCanvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;border-radius:inherit}
+  #signCanvas:active{outline:2px solid var(--acc)}
+  #signHint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;
+    pointer-events:none;color:#60766d;font-size:15px}
+  #signEditor svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
   #projectSign button{min-height:44px;padding:8px 18px;border:0;border-radius:6px;cursor:pointer;
     background:var(--acc);color:#fff;font-size:15px;font-weight:600;letter-spacing:0}
   #projectSign button:hover:enabled{background:#144435}
-  #projectSign #signClear{background:transparent;color:var(--acc);padding:4px 0 4px 12px;font-size:14px}
-  #projectSign #signClear:hover:enabled{text-decoration:underline;text-underline-offset:3px}
   #projectSign button:disabled{cursor:default;opacity:.65}
+  #signEditor .ps-pad-head button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;padding:4px}
+  #projectSign .ps-pad-head button:not(#signPadDone){color:var(--acc);background:transparent;font-size:14px}
+  @media(hover:hover){#projectSign .ps-pad-head button:not(#signPadDone):hover:enabled{background:var(--accS)}}
+  #signEditor button:focus-visible{outline-offset:-2px}
+  #projectSign .ps-pad-head button:disabled:not(#signPadDone){color:#83968e}
+  #projectSign .ps-pad :is(#signPadCancel,#signPadDone,.ps-pad-head button span),
+  #projectSign #signPad :is(#signExpand,#signHint){display:none}
+  html.project-sign:has(#signPad[open]){overflow:hidden;overscroll-behavior:none}
+  #signPad:not([open]){display:none}
+  #signPad{position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;
+    margin:0;padding:0;border:0;background:white;color:inherit;overflow:hidden;overscroll-behavior:none;touch-action:none}
+  #signPad #signEditor{position:absolute;inset:0;display:flex;flex-direction:column;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  #signPad .ps-pad-head{flex:none;min-height:56px;padding:4px 14px;gap:14px;border-bottom:1px solid var(--line);font-size:16px}
+  #signPad #signPadCancel{color:var(--ink2)}
+  #signPad #signPadDone{padding-inline:18px}
+  #signPad .ps-pad-surface{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:10px 14px;
+    background:var(--paper);container-type:size}
+  #signPad .ps-ink{max-width:calc((100vh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 2.5);outline-color:#ccd9d1}
+  /* 竖屏手机沿长边书写，工具栏与画布一起转向，图片本身不旋转。 */
+  @media (orientation:portrait) and (max-width:600px), (orientation:portrait) and (pointer:coarse){
+    #signPad #signEditor{inset:0 auto auto 100%;width:100vh;height:100vw;width:100dvh;height:100dvw;
+      transform-origin:top left;transform:rotate(90deg);
+      padding:env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top)}
+    #signPad .ps-ink{max-width:calc((100vw - 76px - env(safe-area-inset-right) - env(safe-area-inset-left)) * 2.5)}
+  }
+  @supports (width:1cqh){#signPad .ps-ink{max-width:250cqh}}
+  @media(max-width:480px) and (max-height:480px){
+    #signPad .ps-pad-head{gap:4px;padding-inline:6px}
+    #signPad #signPadDone{padding-inline:10px}
+    #signPadTitle{font-size:14px}
+    #signPad .ps-pad-head button span{display:none}
+  }
   .ps-agree{grid-area:agree;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;cursor:pointer}
   #signAgreed{flex:none;margin:0;width:18px;height:18px;accent-color:var(--acc)}
   #signSubmit{grid-area:submit;justify-self:start}
@@ -3845,6 +3881,52 @@ body[data-page="list"] .pager{padding-bottom:12px}
         '<dt>授权代表（签字）</dt><dd>' + field(name) + '</dd><dt>联系电话</dt><dd>' + field(phone) + '</dd>' +
         '<dt>日期</dt><dd>' + day + '</dd></dl>' + (marks ? '<div class="ps-marks">' + marks + '</div>' : '') + '</section>';
     }
+    /* Inline Lucide icons (ISC), Copyright (c) 2026 Lucide Icons and Contributors.
+       Permission to use, copy, modify, and/or distribute this software for any
+       purpose with or without fee is hereby granted, provided that the above
+       copyright notice and this permission notice appear in all copies.
+       THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+       WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+       MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+       ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+       WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+       ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+       OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+       Feather-derived icons (MIT), Copyright (c) 2013-present Cole Bemis.
+       Permission is hereby granted, free of charge, to any person obtaining a copy
+       of this software and associated documentation files (the "Software"), to deal
+       in the Software without restriction, including without limitation the rights
+       to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+       copies of the Software, and to permit persons to whom the Software is
+       furnished to do so, subject to the following conditions:
+       The above copyright notice and this permission notice shall be included in all
+       copies or substantial portions of the Software.
+       THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+       IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+       FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+       AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+       LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+       OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+       SOFTWARE. */
+    function signatureEditor() {
+      function icon(path) {
+        return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+      }
+      return '<div class="ps-pad" id="signSlot"><div id="signEditor"><div class="ps-pad-head">' +
+        '<button type="button" id="signPadCancel">'+icon('m15 18-6-6 6-6')+'取消</button>' +
+        '<span id="signPadTitle">甲方手写签名</span>' +
+        '<button type="button" id="signUndo" title="撤销上一笔" aria-label="撤销上一笔">'+
+          icon('M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11')+'<span>撤销</span></button>' +
+        '<button type="button" id="signClear" title="清空并重写" aria-label="重写">'+
+          icon('M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.74 3.03L3 8m0-5v5h5')+'<span>重写</span></button>' +
+        '<button type="button" id="signExpand" aria-haspopup="dialog" aria-controls="signPad">'+
+          icon('M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3')+'全屏签名</button>' +
+        '<button type="button" id="signPadDone">'+icon('M20 6 9 17l-5-5')+'完成</button></div>' +
+        '<div class="ps-pad-surface"><div class="ps-ink">' +
+          '<canvas id="signCanvas" aria-label="甲方手写签名" width="1000" height="400"></canvas>' +
+          '<span id="signHint" aria-hidden="true">点击签名</span>' +
+        '</div></div></div></div><dialog id="signPad" aria-labelledby="signPadTitle"></dialog>';
+    }
     function render(data, recovery) {
       var doc = data.document, seller = doc.sellerSignature || {}, template = doc.confirmationTemplate || {};
       var signed = !!doc.signedAt, canSign = !signed && data.canSign === true;
@@ -3866,8 +3948,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
       main.innerHTML=content+
         (canSign ? '<form id="projectSignForm" autocomplete="off">' +
           '<label class="ps-name">甲方签署人<input id="signer" name="signer" maxlength="60" required autocomplete="off" placeholder="签署人姓名"></label>' +
-          '<div class="ps-pad"><div class="ps-pad-head"><span>甲方手写签名</span><button type="button" id="signClear">重写</button></div>' +
-          '<canvas id="signCanvas" aria-label="甲方手写签名" width="1000" height="400"></canvas></div>' +
+          signatureEditor() +
           '<label class="ps-agree"><input type="checkbox" id="signAgreed" name="agreed" required>已核对项目、数量及金额</label>' +
           '<button id="signSubmit" type="submit" disabled>确认签署</button><p id="signMessage" role="alert" hidden></p></form>' : '') + footer;
       bindPaperTools(main);
@@ -3929,24 +4010,33 @@ body[data-page="list"] .pager{padding-bottom:12px}
   function bindProjectSignature(version, customer, send, recovery) {
     var form = $('projectSignForm'), canvas = $('signCanvas'), pen = canvas.getContext('2d');
     var signer = $('signer'), agreed = $('signAgreed'), clear = $('signClear'), submit = $('signSubmit'), message = $('signMessage');
-    var active = null, last, ink = false, busy = false;
+    var pad = $('signPad'), editor = $('signEditor'), expand = $('signExpand'), undo = $('signUndo'), hint = $('signHint');
+    var cancel = $('signPadCancel'), done = $('signPadDone');
+    var strokes = [], active = null, previous = null, ink = false, busy = false;
+    expand.hidden = !pad.showModal;
     signer.value = customer || '';
     pen.strokeStyle = '#172821';
     pen.lineWidth = 7;
     pen.lineCap = pen.lineJoin = 'round';
 
     function update() {
-      clear.disabled = busy || active !== null;
-      submit.disabled = busy || active !== null || !ink || !agreed.checked || !signer.value.trim() || signer.value.length > 60;
+      var locked = busy || active !== null;
+      expand.disabled = cancel.disabled = locked;
+      clear.disabled = undo.disabled = locked || !strokes.length;
+      done.disabled = locked || !ink;
+      submit.disabled = pad.open || done.disabled || !agreed.checked || !signer.value.trim() || signer.value.length > 60;
+      hint.hidden = !pad.showModal || !!strokes.length;
     }
     function feedback(text) {
       message.textContent = text;
       message.hidden = !text;
     }
-    // 只改变画布的显示尺寸，旋转屏幕时保持同一张透明位图和笔迹。
+    // 手写点始终保存在横向原图坐标系里，竖屏全屏时反向映射触点。
     function point(e) {
       var r = canvas.getBoundingClientRect();
-      return {x:(e.clientX - r.left) * canvas.width / r.width, y:(e.clientY - r.top) * canvas.height / r.height};
+      var x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      if (r.height > r.width) [x,y] = [y,1-x];
+      return {x:Math.max(0,Math.min(1,x)) * canvas.width, y:Math.max(0,Math.min(1,y)) * canvas.height};
     }
     function hasInk() {
       var pixels = pen.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -3960,39 +4050,87 @@ body[data-page="list"] .pager{padding-bottom:12px}
       }
       return false;
     }
+    function segment(a,b) {
+      pen.beginPath();
+      pen.moveTo(a.x,a.y);
+      pen.lineTo(b.x,b.y);
+      pen.stroke();
+    }
+    function redraw() {
+      pen.clearRect(0,0,canvas.width,canvas.height);
+      for (var points of strokes) {
+        for (var i = 1; i < points.length; i++) segment(points[i-1],points[i]);
+      }
+      ink = !!strokes.length && hasInk();
+      update();
+    }
+    function openPad() {
+      if (busy || active || pad.open || !pad.showModal) return;
+      // 全屏编辑共用原画布，取消时按打开前的笔画恢复，不提交或替换确认单。
+      previous = {strokes:strokes.slice(), message:message.textContent};
+      pad.append(editor);
+      pad.showModal();
+      update();
+    }
+    function leavePad(accept) {
+      if (!pad.open || (accept && done.disabled)) return;
+      if (!accept) {
+        active = null;
+        strokes = previous.strokes;
+        feedback(previous.message);
+        redraw();
+      }
+      previous = null;
+      pad.close();
+      $('signSlot').append(editor);
+      update();
+      expand.focus({preventScroll:true});
+      canvas.scrollIntoView({block:'nearest'});
+    }
+    expand.onclick = openPad;
+    cancel.onclick = function () { leavePad(false); };
+    pad.oncancel = function (e) { e.preventDefault(); leavePad(false); };
+    done.onclick = function () { leavePad(true); };
     canvas.onpointerdown = function (e) {
       if (busy || active !== null || !e.isPrimary || e.button !== 0) return;
       e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
-      active = e.pointerId;
-      last = point(e);
-      feedback('');
+      if (document.activeElement === signer) signer.blur();
+      active = {id:e.pointerId, points:[point(e)]};
       update();
     };
     function draw(e) {
-      if (active !== e.pointerId) return;
-      var next = point(e);
+      if (active?.id !== e.pointerId) return;
+      var points = active.points, last = points[points.length-1], next = point(e);
       if (next.x === last.x && next.y === last.y) return;
-      pen.beginPath();
-      pen.moveTo(last.x, last.y);
-      pen.lineTo(next.x, next.y);
-      pen.stroke();
-      last = next;
+      // 区分轻点放大与原框落笔，手指轻微抖动不留下笔迹。
+      if (!pad.open && points.length === 1 && Math.hypot(next.x-last.x,next.y-last.y) < 5*canvas.width/canvas.clientWidth) return;
+      hint.hidden = true;
+      points.push(next);
+      segment(last,next);
     }
     canvas.onpointermove = draw;
     canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = function (e) {
-      if (active !== e.pointerId) return;
+      if (active?.id !== e.pointerId) return;
       if (e.type === 'pointerup') draw(e);
+      var points = active.points;
       active = null;
+      if (e.type !== 'pointerup') { redraw(); return; }
+      if (points.length === 1) {
+        update();
+        if (!pad.open) openPad();
+        return;
+      }
+      strokes.push(points);
       ink = ink || hasInk();
-      if (!ink) feedback('请在签名区手写完整签名。');
+      feedback(ink ? '' : '请在签名区手写完整签名。');
       update();
     };
-    clear.onclick = function () {
-      pen.clearRect(0, 0, canvas.width, canvas.height);
-      ink = false;
+    clear.onclick = undo.onclick = function () {
+      if (this.disabled) return;
+      if (this === undo) strokes.pop(); else strokes = [];
       feedback('');
-      update();
+      redraw();
     };
     signer.oninput = agreed.onchange = update;
     form.onsubmit = async function (event) {
