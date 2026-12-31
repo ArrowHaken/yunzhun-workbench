@@ -100,8 +100,19 @@ async function run(width){
     await $('[data-sect=new]').click();await $('#btnNewCu').click();await $('#ncName').fill('陈老师');
     await $('#ncCo').fill('隔离测试中心');await $('#ncSave').click();await $('#pkName').getByText('陈老师').waitFor();
     const customer=store.customers.find(c=>c.name==='陈老师' && c.company==='隔离测试中心');
-    assert.ok(customer.pending && customer.code);await $('#btnCopy:enabled').click();await $('#btnNextInvite').waitFor();
-    assert.equal(new URL((await copied()).split('\n').at(-1)).searchParams.get('code'),customer.code);
+    assert.ok(customer.pending && customer.code);
+    const kit='10X 5端 v2+TCR+BCR',suffix='单细胞测序服务',serviceType=kit+suffix;
+    const kitOptions=selector=>$(selector).evaluate(el=>Array.from(el.options).filter(o=>o.value).map(o=>[o.value,o.label]));
+    const options=await kitOptions('#kit');assert.deepEqual(await kitOptions('#kit2'),options);
+    for(const raw of ['分析服务','10X 3端 v4（GEMX）','华大3端',kit])assert.ok(options.some(([value])=>value===raw),raw);
+    for(const [value,label] of options){
+      assert.ok(!value.includes(suffix),value);assert.equal(label,value==='分析服务'?value:value+suffix);
+    }
+    await $('#kit').selectOption({label:serviceType});assert.equal(await $('#kit').inputValue(),kit);
+    await $('#btnCopy:enabled').click();await $('#btnNextInvite').waitFor();
+    const invite=new URL((await copied()).split('\n').at(-1)).searchParams;
+    assert.equal(invite.get('code'),customer.code);assert.equal(invite.get('kit'),kit);
+    assert.equal(last('invites').serviceName,kit);assert.equal(store.invites.find(i=>i.id===invite.get('invite')).serviceName,kit);
     await $('[data-mode=fill]').click();
     const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
     const yesterday=new Date(Date.now()-86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
@@ -115,7 +126,7 @@ async function run(width){
     assert.equal(await $('#collect').inputValue(),yesterday);assert.equal(await $('#send').inputValue(),'');
     await $('#addr').fill('测试楼 101');
     await $('#visitUp').getByText('今天').click();await $('#typePick button').first().click();await $('#speciesPick button').first().click();
-    await platform.selectOption('Illumina X plus');await $('#kit2').selectOption('10X 5端 v2+TCR+BCR');
+    await platform.selectOption('Illumina X plus');await $('#kit2').selectOption({label:serviceType});
     assert.deepEqual(await $('[data-part]').evaluateAll(list=>list.map(e=>e.value)),['100','10','10']);
     await $('#amt1').fill('25');await $('#unit1').selectOption('M');
     await $('#seqPick [data-v="不测序"]').click();await $('#seqPick [data-v="测序"]').click();
@@ -124,6 +135,7 @@ async function run(width){
     for(const [i,name] of names.entries())await $('#names input').nth(i).fill(name);
     await fits('文库与日期');await $('#btnSubmit').click();await $('#copyIntake').waitFor();
     const intake=store.intakes.at(-1);
+    assert.equal(last('intake').kit,kit);assert.equal(intake.kit,kit);
     assert.equal(await $('#doneNo').innerText(),intake.no);assert.equal(intake.orderId,undefined);
     assert.deepEqual([intake.send,intake.collect,intake.visitDate,intake.platform,intake.model,intake.readlen],['',yesterday,today,'Illumina X plus','','150']);
     assert.deepEqual(intake.parts.map(p=>[p.name,p.amount,p.unit]),[['主库','100','G'],['TCR','25','M'],['BCR','10','G']]);
@@ -137,6 +149,7 @@ async function run(width){
     await $('#kit2').selectOption('分析服务');await $('#typePick button').first().click();
     await $('#speciesPick button').first().click();await $('#names input').fill('纯分析');await $('#price2').fill('3400.67');
     await $('#btnSubmit').click();await $('#copyIntake').waitFor();const pure=store.intakes.at(-1);
+    assert.equal(last('intake').kit,'分析服务');assert.equal(pure.kit,'分析服务');
     assert.deepEqual([pure.seq,pure.model,pure.platform,pure.addr,pure.visitDate,pure.parts],[false,'','','','',[]]);
     await $('[data-sect=orders]').click();await $('[data-scope=invites]').click();await refresh();
     const pending=$('.invite-row').filter({hasText:customer.name});assert.equal(await pending.count(),3);await fits('待转单');
@@ -174,17 +187,23 @@ async function run(width){
     assert.doesNotMatch(await parent.innerText(),premature);await parent.locator('.ord-no').click();
     assert.equal(await detailPlatform.innerText(),'Illumina X plus · PE150');
     assert.doesNotMatch(await $('#detailBody').innerText(),premature);await page.keyboard.press('Escape');
-    await parent.getByText('补单价').click();assert.doesNotMatch(await $('.planbox').innerText(),premature);
+    await parent.getByText('补单价').click();
+    const quote=$('.planbox'),quoteText=await quote.innerText();assert.doesNotMatch(quoteText,premature);
+    assert.ok(quoteText.includes(serviceType) || await quote.locator('input[readonly]:visible,textarea[readonly]:visible')
+      .evaluateAll((fields,name)=>fields.some(f=>f.value===name),serviceType),quoteText);
+    assert.deepEqual(await quote.locator('input:read-write,textarea:read-write,select:enabled,[contenteditable=true]')
+      .evaluateAll(fields=>fields.map(f=>f.id)),['quotePrice']);
+    await fits('只读服务名称与补单价');
     assert.equal(await $('#quoteReason').count(),0);await $('#quotePrice').fill('0');await $('#quoteSave').click();
     assert.match(await $('#quoteError').innerText(),/请核对单价/);await $('#quotePrice').fill('150.25');await $('#quoteSave').click();
     await $('#quoteSave').waitFor({state:'detached'});await refresh();assert.equal(await parent.locator('[data-act=quote]').count(),0);
     assert.deepEqual(last('confirm-quote'),{orderNo:main.orderNo,unitPrice:'150.25'});
-    console.log('PASS',width,'临时档、代填核对直链、隔离与转单、上门和分库、补价、纯分析与缺签章拦截');
+    console.log('PASS',width,'临时档、发单与代填保留试剂盒原值、核对直链、隔离与转单、上门和分库、只补单价、纯分析与缺签章拦截');
 
     // Prepare a separate fixture with four runs across three source samples, one failed.
     const {state}=await api('/lab/api/state'),lab=state.ORDERS.find(o=>o.sourceOrderId===main.orderId);
     const {next}=planRuns(state,lab,names.map((name,i)=>({name,execCount:i===0?2:1})),null,{name:'许嘉宁'});
-    const withPlan=()=>launch({initialStore:store,initialLab:next,initialRegister:{dataset:'local-catalogue',revision:0,data:{status:{},g:{},total:{},extra:[]}}});
+    const withPlan=(initialStore=store)=>launch({initialStore,initialLab:next,initialRegister:{dataset:'local-catalogue',revision:0,data:{status:{},g:{},total:{},extra:[]}}});
     await withPlan();
     assert.match(await parent.innerText(),/上机结果 0\/4 份.*缺少结果：甲-样本-1/s);
     assert.equal(await parent.locator('[data-act=sign],[data-act=items]').count(),0);
@@ -193,13 +212,10 @@ async function run(width){
     });
     await withPlan();
     await parent.locator('[data-act=sign]').waitFor();assert.match(await parent.innerText(),/上机结果 4\/4 份.*计费数量 3 份/s);
-    assert.doesNotMatch(await parent.innerText(),/缺少结果/);
-    console.log('PASS',width,'无计划不报缺项、已有计划待结果、结果齐全后按合格数量签发');
-    await parent.locator('[data-act=items]').click();assert.equal(await $('[data-quantity]').inputValue(),'3');
-    assert.equal(await $('[data-quantity]').isEditable(),false);await $('#newLine').click();
-    await $('[data-service]').last().fill('测序服务');await $('[data-price]').last().fill('30');await $('[data-quantity]').last().fill('8.5');
-    assert.match(await $('#itemsTotal').innerText(),/705\.75/);await fits('拆分价款');await submit('service-items');
-    const items=last('service-items').items;assert.deepEqual(items.map(i=>[i.category,i.quantity]),[['实验',3],['测序',8.5]]);
+    assert.doesNotMatch(await parent.innerText(),/缺少结果|拆分价款/);
+    assert.equal(await parent.locator('[data-act=items]').count(),0);
+    await parent.locator('.ord-no').click();assert.doesNotMatch(await $('#orderDetail').innerText(),/拆分价款/);
+    assert.equal(await $('#detailActions [data-act=items]').count(),0);await page.keyboard.press('Escape');
     const mark='data:image/png;base64,'+(await sharp({create:{width:32,height:16,channels:3,background:'#434343'}}).png().toBuffer()).toString('base64');
     const profile=async (signature,phone)=>{
       const {sellerId,revision}=await api('/sales/api/my-signature');
@@ -216,9 +232,15 @@ async function run(width){
       assert.match(await copied(),/\/customer\/\?sign=[a-f0-9]{64}$/);
       return store.orders.find(o=>o.id===id).sign.draft;
     };
-    assert.equal((await issue(analysis.orderId)).total,3400.67);
-    const snapshot=structuredClone(await issue(main.orderId));assert.equal(snapshot.total,705.75);
+    const pureDraft=await issue(analysis.orderId);
+    assert.deepEqual([pureDraft.serviceType,pureDraft.kit,pureDraft.total],['分析服务','分析服务',3400.67]);
+    const legacyStore=structuredClone(store);
+    const snapshot=structuredClone(await issue(main.orderId));
+    assert.deepEqual([snapshot.serviceType,snapshot.kit],[serviceType,kit]);assert.equal(original().data.kit,kit);
+    assert.deepEqual([snapshot.unitPrice,snapshot.quantity,snapshot.total],[150.25,3,450.75]);
+    assert.ok(!posts.some(r=>r.url().endsWith('/service-items')));
     assert.equal(await parent.locator('[data-act=quote],[data-act=items]').count(),0);
+    console.log('PASS',width,'无计划不报缺项、已有计划待结果、主单无拆价入口、按合格数量直接签发');
     const add=async kind=>{
       if(await $('#resetOrders').isVisible())await $('#resetOrders').click();
       await parent.locator('.ord-no').click();await $('#detailActions [data-act=add]').click();
@@ -268,7 +290,17 @@ async function run(width){
     assert.equal(original().additions.length,3);assert.deepEqual(original().sign.draft,snapshot);
     await parent.locator('.ord-no').click();assert.equal(await $('.addition').count(),3);assert.equal(await $('#raw').count(),0);
     assert.match(await $('#detailBody').innerText(),/分析服务.*收费加测.*10\.25M.*12\.75M.*免费补测/s);await fits('追加记录');
-    assert.deepEqual(errors,[]);console.log('PASS',width,'按实数拆价、已发冻结、同源去重、加测逐编号、独立签发、补测零收费');
+    console.log('PASS',width,'已发冻结、同源去重、加测逐编号、独立签发、补测零收费');
+
+    // Restore an unissued order with pre-existing lines, independent of the standard quote flow.
+    const legacyItems=[{category:'实验',serviceType:'原建库服务',quantity:3,unitPrice:100,total:300},
+      {category:'测序',serviceType:'原测序服务',quantity:8.5,unit:'G',unitPrice:30,total:255}];
+    legacyStore.orders.find(o=>o.id===main.orderId).serviceItems=legacyItems;
+    await withPlan(legacyStore);
+    const legacyDraft=await issue(main.orderId);
+    assert.deepEqual(legacyDraft.items,legacyItems);assert.equal(legacyDraft.total,555);
+    assert.deepEqual(original().serviceItems,legacyItems);
+    assert.deepEqual(errors,[]);console.log('PASS',width,'历史分项名称、数量、单价与金额原样签发');
   }finally{
     await context.close();
     for(const server of servers){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}

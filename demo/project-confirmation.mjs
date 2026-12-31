@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {signatureStage,requiresLoad,signatureDocument,acceptSignature} from '../yunzhun-staff-desk/operations.mjs';
 import {fen} from '../yunzhun-staff-desk/settlement.mjs';
 import {signatureContext} from './order-sync.mjs';
+import {labRules} from './lab-rules.mjs';
 import {serviceCategory,deleteReason} from '../yunzhun-staff-desk/services.mjs';
 
 // A quote only becomes a document at explicit issue time. Never post these values to a ledger.
@@ -39,10 +40,22 @@ export function projectStatus(store,order,context){
   return stage==='待发起签认' && !projectTerms(store,order,context) ? '项目金额或数量待核' : stage;
 }
 
+// 原始型号用于匹配登记与实验记录。服务全称只用于展示和新签单，不参与计费分类。
+function projectService(order,context){
+  const d=order.data || {};
+  const kit=String(d.kit || '').trim() || String(d.kittype || '').trim() || String(context.intake?.kit || '').trim();
+  const original=String(order.serviceType || d.serviceType || order.quoteServiceName || '').trim() || kit;
+  const model=kit || original;
+  if(model && !order.parentOrderId && !order.serviceItems?.length && requiresLoad(order) && labRules().rules.has(model)){
+    return {kit:model,serviceType:model+'单细胞测序服务',category:serviceCategory(original)};
+  }
+  return {kit,serviceType:original,category:serviceCategory(original || '检测/分析服务')};
+}
+
 export function projectDocument(store,order,context,displayNo){
   const {intake={},loadJudge:judge}=context,d=order.data || {};
   const customer=store.customers?.find(c=>c.id===order.customerId);
-  const service=order.serviceType || d.serviceType || order.quoteServiceName || d.kit || '检测/分析服务';
+  const {kit,serviceType,category}=projectService(order,context);
   const terms=projectTerms(store,order,context);
   if(!terms)throw Error('项目金额或数量待核');
   const company=store.companies?.find(c=>c.id===(customer?.companyId || order.companyId));
@@ -54,10 +67,10 @@ export function projectDocument(store,order,context,displayNo){
     judge?.done?'原送 '+(intake.count || order.sampleCount || order.samples?.length || judge.total)+' 份，计划 '+judge.total+' 份，合格 '+judge.qty+
       ' 份，本次计费 '+judge.qty+' 份。'+(judge.failed?.length?judge.failed.join('、')+' 未通过，不计费。':''):'';
   return {kind:'project',orderNo:order.no,displayNo,...terms,
-    category:serviceCategory(service),customerContact:intake.agent || d.agent || order.customerName || d.custname,companyType:type,planNote,
+    category,customerContact:intake.agent || d.agent || order.customerName || d.custname,companyType:type,planNote,
     customerName:order.customerName || d.custname,companyName:order.companyName || d.custorg,
     sendDate:d.senddate || d.send || intake.send || d.visitDate || intake.visitDate || order.at,phone:intake.phone || d.phone || customer?.phone || customer?.phones?.[0] || '',
-    provider:'云准医药科技（广州）有限公司',serviceType:service,kit:d.kit || d.kittype || '',
+    provider:'云准医药科技（广州）有限公司',serviceType:serviceType || '检测/分析服务',kit,
     libraryType:[...new Set((intake.parts?.length?intake.parts:d.parts || []).map(p=>p.name).filter(Boolean))].join('、'),
     note:intake.authorRole==='customer'?intake.remark || '':'',
     samples:judge?.passed || (order.samples || []).map(s=>typeof s==='string'?s:s.name || s.sampleName || '')};
@@ -177,8 +190,9 @@ export function orderSummary(o,labState,store,viewer,staffView){
   }
   if(source && !o.signed && !o.sign?.signedAt && !o.sign?.snapshot){
     const projectStage=projectStatus(store,source,context);
+    const serviceType=o.sign?.draft?.serviceType || projectService(source,context).serviceType;
     const ready=['待发起签认','待客户签认'].includes(projectStage);
-    o={...o,projectStage,requiresLoad:requiresLoad(source),canIssueProject:projectStage==='待发起签认',
+    o={...o,projectStage,...(serviceType?{serviceType}:{}),requiresLoad:requiresLoad(source),canIssueProject:projectStage==='待发起签认',
       ...(context.loadJudge?{loadJudge:context.loadJudge}:{}),
       ...(ready?{lifecycle:'sign',lifecycleGroup:'staff',lifecycleLabel:projectStage}:
         projectStage==='无合格份数'?{lifecycleLabel:'无合格份数，不计费'}:

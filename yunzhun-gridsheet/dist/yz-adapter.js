@@ -1924,8 +1924,9 @@
 
   /* ---------- 与实验记录台同步 ---------- */
   var API = '/yunzhun-gridsheet/api';
-  var syncVersion=null,editSerial=0;
+  var syncVersion=null,syncRequest=null,editSerial=0;
   function edited(e){
+    if(e.target.closest?.('#yzSyncBtn'))return;
     editSerial++;
     if(linkedOrder && e.type!=='pointerdown' && !e.target.closest?.('#yzFlt'))linkedOrder.dirty=true;
   }
@@ -1952,7 +1953,7 @@
     btn.classList.toggle('has-conflict', n > 0 || !!st.blocked || !!st.review);
     if (!st.enabled || !st.hasDocument) { btn.disabled = true; syncHint(st.enabled?'未找到唯一的关联工作簿':'同步未启用',true); return; }
     btn.disabled=!!st.blocked;
-    if (Number.isSafeInteger(st.revision))syncVersion={documentId:st.documentId,baseRevision:st.revision};
+    if (!st.blocked) syncVersion={documentId:st.documentId,baseRevision:st.revision};
     if(st.manual){
       btn.setAttribute('aria-label','与实验台手动同步');
       var stamp=st.lastSyncAt?new Date(st.lastSyncAt).toLocaleTimeString('zh-CN',{hour12:false}):'';
@@ -1990,31 +1991,52 @@
     syncHint(btn.title, n > 0 || st.blocked || st.review);
   }
 
-  async function refreshSync() {
+  async function readSyncStatus() {
     try {
-      var r = await fetch(API + '/sync/status', { headers: { accept: 'application/json' } });
+      var r = await fetch(API + '/sync/status', { cache:'no-store', signal:AbortSignal.timeout(10000), headers: { accept: 'application/json' } });
       if (!r.ok) throw Error('无法读取同步状态');
       var st = await r.json();
-      if (st && st.ok) paintSyncStatus(st);
-    } catch (e) { syncVersion=null;syncHint('同步状态暂不可用',true); }
+      if (st?.ok!==true || typeof st.enabled!=='boolean' || typeof st.hasDocument!=='boolean' ||
+          (st.enabled && st.hasDocument && (typeof st.documentId!=='string' || !st.documentId.trim() ||
+            !Number.isSafeInteger(st.revision) || st.revision<1))) throw Error('同步状态不完整');
+      paintSyncStatus(st);
+    } catch (e) {
+      syncVersion=null;
+      syncHint('同步状态暂不可用，点击同步重试',true);
+    }
+  }
+
+  function refreshSync() {
+    if (!syncRequest) syncRequest=readSyncStatus().finally(function(){syncRequest=null;});
+    return syncRequest;
   }
 
   async function doSync() {
     var btn = document.getElementById('yzSyncBtn');
     if (!btn || btn.classList.contains('is-busy')) return;
-    var version=syncVersion,docId=/\/d\/([A-Za-z0-9_-]+)/.exec(location.pathname)?.[1];
+    var path=location.pathname,docId=/\/d\/([A-Za-z0-9_-]+)\/?$/.exec(path)?.[1];
     if (!inScope() || !saved()) { toast('请先完成编辑，等待表格保存');return; }
-    if (!version || (docId && docId!==version.documentId)) { refreshSync();toast('请核对关联工作簿和保存版本');return; }
-    var localRev=window.YZ.currentRevision?.();
-    if(Number.isSafeInteger(localRev))version={documentId:version.documentId,baseRevision:localRev};
     var serial=editSerial;
     var label = btn.querySelector('.yz-sync-text');
     var old = label.textContent;
     btn.classList.add('is-busy');
-    label.textContent = '同步中…';
-    syncHint('正在读写实验记录台…');
 
     try {
+      if (!syncVersion || syncRequest) await refreshSync();
+      if (btn.disabled || !syncVersion) return;
+      if (serial!==editSerial || path!==location.pathname || !inScope() || !saved()) {
+        toast('表格已变化，请确认保存后再同步');return;
+      }
+      // 以当前编辑器实际显示的版本为准，不能用较新的服务器版本绕过冲突检查。
+      var version=syncVersion,localRev=window.YZ?.currentRevision?.();
+      if ((docId && docId!==version.documentId) || (identity.length && (!Number.isSafeInteger(localRev) || localRev<1))) {
+        syncVersion=null;
+        syncHint('请重新打开关联工作簿后同步',true);toast('请核对关联工作簿和保存版本');return;
+      }
+      if(Number.isSafeInteger(localRev))version={documentId:version.documentId,baseRevision:localRev};
+      old=label.textContent;
+      label.textContent = '同步中…';
+      syncHint('正在读写实验记录台…');
       var r = await fetch(API + '/sync', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -2044,14 +2066,15 @@
 
       // 同步改的是服务端那份表，这里把新数据取回来直接换掉，不整页刷新：
       // 刷新会丢掉 /d/<id> 路由，人就被甩回首页了。
-      var ok = d.revision===version.baseRevision;
+      var ok = !identity.length && d.revision===version.baseRevision;
       try {
-        if ((!ok || identity.length) && docId && serial===editSerial && saved()) {
+        if (!ok && docId && path===location.pathname && serial===editSerial && saved()) {
           var w = await fetch(API + '/documents/' + encodeURIComponent(docId) + '/workbook'+(identity.length?'?view=identity':''),
             { headers: { accept: 'application/json' } });
           if (w.ok) {
             var wb = await w.json();
-            if (serial===editSerial && saved() && inScope() && wb.revision===d.revision && window.YZ.applyPayload) {
+            if (path===location.pathname && serial===editSerial && saved() && inScope() && wb.revision===d.revision &&
+                (!identity.length || (wb.ok===true && wb.document?.id===docId)) && window.YZ.applyPayload) {
               var activeId=document.querySelector('#sheetTabs .sheet-tab.is-active')?.dataset.sheetId;
               if(wb.payload.sheets.some(s=>s.id===activeId))wb.payload.activeSheetId=activeId;
               ok = window.YZ.applyPayload(wb.payload, wb.revision);

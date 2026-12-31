@@ -17,7 +17,7 @@ const assets={
     {k:'dissoc',n:'确认',s:'确认',pg:[{n:'记录',f:[['label','标记','text']]}]}
   ]};`,
   'grade.js':`window.gradeInputs=d=>d;
-    gradeInputs.pendingReview=(_,d)=>d?.eligible ? {g:'X'} : null;
+    gradeInputs.pendingReview=(_,d)=>d?.eligible ? {g:'B',why:'依据 '+d.label} : null;
     window.GRADE={desc:{},calc:d=>({g:d?.label?'X':'',lack:[],eligible:d?.eligible}),needsReview:r=>r.eligible};`
 };
 const pending={state:'待审核',submittedById:'other',review:{state:'pending'}};
@@ -39,13 +39,19 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.text().startsWith('[render]'))errors.push(m.text());});
   const $=s=>page.locator(s);
-  let viewer={id:'viewer',name:'虚构用户'},saveResult;
+  const audit=id=>$(`[data-rv-row="${id}"] + .rv-decision [data-rv-audit="${id}"]`);
+  const picked=id=>audit(id).locator('[data-grade-set][aria-pressed=true]').getAttribute('data-grade-set');
+  let viewer={id:'viewer',name:'虚构用户'},saveResult,rejectReview;
   let state=fixture(['one',exempt,false],['two',pending],['three',passed],['four',pending,null],
     ['five',{}],['six',pending,true,{voided:true}],['seven',pending,true,{sourceSampleId:'two'}]);
   await page.route('**/*',async route=>{
     const req=route.request();
     if(!req.url().startsWith(base))return route.abort();
     const key=req.url().slice(base.length).split('?')[0];
+    if(key==='api/state' && req.method()==='POST' && req.postDataJSON().action==='grade_review' && rejectReview){
+      const status=rejectReview;rejectReview=null;
+      return route.fulfill({status,json:{ok:false,error:'审核被拒绝'}});
+    }
     if(key==='api/state' && req.method()==='POST' && !req.postDataJSON().action){
       const submitted=req.postDataJSON().state;
       const first=submitted.SAMPLES[0];
@@ -77,7 +83,10 @@ try{
   assert.match(await $('.pg-h').innerText(),/免审/);
   assert.match(await $('.pg-in').innerText(),/1 份待审核/);
   await $('[data-rv-open]').click();
-  await $('[data-rv-pick="two"][aria-pressed=true]').waitFor();
+  await audit('two').waitFor();
+  assert.equal(await $('.rv-header .stab,[data-rv-pick]').count(),0);
+  assert.equal(await $('.rv-audit').count(),1);
+  assert.match(await audit('two').innerText(),/待审核 · 只读/);
   assert.equal(await $('[data-grade-review]').count(),0);
   await $('[data-rv-back]').click();
   await badge(1);
@@ -136,9 +145,10 @@ try{
   await page.reload();await badge(3);await enter();
   assert.match(await $('.rv-notice').innerText(),/3 份需由实验主管或其他审核账号处理/);
   await $('[data-rv-open]').click();
-  await $('.rv-audit').filter({hasText:'本账号提交，需实验主管或其他审核账号复核'}).waitFor();
+  await audit('own').filter({hasText:'本账号提交，需实验主管或其他审核账号复核'}).waitFor();
   assert.equal(await $('[data-grade-review],[data-grade-set]').count(),0);
-  assert.equal(await $('[data-rv-pick]').count(),3);
+  assert.equal(await $('.rv-audit .rv-readonly').count(),3);
+  assert.deepEqual(await $('.rv-audit .revbar-t em').allTextContents(),['依据 own','依据 own2','依据 own3']);
   await $('[data-rv-back]').click();await badge(3);
   assert.equal(await $('[data-rv-sid]').count(),3);
   assert.equal(await $('.rv-action').filter({hasText:'查看'}).count(),3);
@@ -148,23 +158,53 @@ try{
   await $('.rv-action').filter({hasText:'审核'}).nth(2).waitFor();
   assert.deepEqual(await $('.rv-action').allTextContents(),['审核','审核','审核']);
   await $('[data-rv-sid="own"] .rv-action').click();
-  await $('[data-grade-review]').waitFor();
-  assert.equal(await $('[data-grade-set]').count(),4);
-  assert.doesNotMatch(await $('.rv-audit').innerText(),/只读/);
+  await audit('own').locator('[data-grade-review]').waitFor();
+  assert.equal(await $('[data-grade-review]').count(),3);
+  assert.equal(await $('[data-grade-set]').count(),12);
+  assert.equal(await $('.rv-audit .rv-readonly').count(),0);
+  await audit('own').locator('[data-grade-set=A]').click();
+  await audit('own2').locator('[data-grade-set=D]').click();
+  state.D.own.dissoc.label='新标记';state.rev++;
+  await refresh();await audit('own').filter({hasText:'依据 新标记'}).waitFor();
+  assert.equal(await picked('own'),'B','审核依据变化后不能沿用草选');
+  assert.equal(await picked('own2'),'D','无关样品的草选应保留');
+  state.D.own.dissoc.label='own';state.rev++;
+  await refresh();await audit('own').filter({hasText:'依据 own'}).waitFor();
+  assert.equal(await picked('own'),'B','已失效的草选不应恢复');
+  await audit('own').locator('[data-grade-set=C]').click();
+  rejectReview=409;state.D.own3.dissoc.label='他人修改';state.rev++;
+  await audit('own').locator('[data-grade-review]').click();
+  await $('#toast.on').filter({hasText:'记录有更新，请重新核对'}).waitFor();
+  await audit('own3').filter({hasText:'依据 他人修改'}).waitFor();
+  assert.equal(await picked('own'),'B');
+  assert.equal(await picked('own2'),'D');
+  assert.equal(await $('[data-grade-review]:enabled').count(),3);
+  assert.equal(await $('.rv-confirmed').count(),0);
+  rejectReview=403;
   viewer={...viewer,canReviewOwnGrades:false};
-  await refresh();await badge(3);
+  await audit('own2').locator('[data-grade-review]').click();
+  await $('#toast.on').filter({hasText:'审核被拒绝'}).waitFor();
+  await badge(3);
   await $('.rv-action').filter({hasText:'查看'}).nth(2).waitFor();
+  assert.equal(await $('[data-grade-review],[data-grade-set]').count(),0);
+  await $('[data-rv-sid="own2"]').click();await audit('own2').waitFor();
+  assert.equal(await $('.rv-audit .rv-readonly').count(),3);
   assert.equal(await $('[data-grade-review],[data-grade-set]').count(),0);
   const submitted={...pending,submittedById:'submitter'};
   state=fixture(['own',pending],['item',submitted]);
   await page.goto(base+'?standard');await badge(2);
   await $('[data-status="review"] [data-rv-open]').click();
-  await $('[data-rv-pick="item"][aria-pressed=true]').waitFor();
-  await $('[data-grade-review]').waitFor();
-  await $('[data-rv-pick="own"]').click();
-  assert.equal(await $('[data-grade-review],[data-grade-set]').count(),0);
+  await $('[data-rv-row="item"][aria-current=true]').waitFor();
+  await audit('item').locator('[data-grade-review]').waitFor();
+  assert.equal(await audit('item').locator('[data-grade-set]').count(),4);
+  assert.equal(await audit('own').locator('[data-grade-review],[data-grade-set]').count(),0);
+  assert.match(await audit('own').innerText(),/本账号提交/);
   await $('[data-rv-back]').click();
   assert.deepEqual(await $('.rv-action').allTextContents(),['审核','查看']);
+  await $('[data-rv-sid="own"] .rv-action').click();
+  await $('[data-rv-audit="own"]:focus').waitFor();
+  assert.equal(await audit('own').locator('button').count(),0);
+  assert.equal(await audit('item').locator('[data-grade-review]').count(),1);
   state=fixture(['item',submitted]);
   await page.reload();await badge(1);
   await $('[data-status="review"] [data-rv-open]').waitFor();
@@ -180,5 +220,5 @@ try{
   state.ORDERS[0].archivedAt='test';state.rev++;
   await refresh();await badge(0);await $('.rv-list .al-empty').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS 详情与列表、回执与刷新、缺项与草稿、免审与已审、保存失败、主管同账号审核与撤权、窄屏');
+  console.log('PASS 详情与列表、回执与刷新、缺项与草稿、免审与已审、保存失败、逐行权限、依据变化、版本冲突与撤权、窄屏');
 }finally{await browser.close();}

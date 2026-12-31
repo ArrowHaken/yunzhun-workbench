@@ -100,7 +100,8 @@ async function run(width,height){
     const pending=['bad-day','bad-time','date-only','legacy','quote'];
     assert.deepEqual((await $('.ord-no').allTextContents()).sort(),pending);
     assert.equal(await $('#pendingCount').innerText(),String(pending.length));
-    assert.ok((await $('#todoCount').textContent()).endsWith('待办 '+pending.length));
+    assert.equal(await $('#taskCount').textContent(),'0');
+    assert.equal(await $('#todoCount').textContent(),'');assert.ok(await $('#taskBar').isHidden());
     assert.doesNotMatch(await $('#ordList').innerText(),/已跟进/);
     await $('#ord-legacy .ord-no').click();
     assert.match(await $('#detailBody').innerText(),/客户确认结案.*交付说明.*已交付/s);
@@ -232,10 +233,10 @@ async function run(width,height){
     await $('[data-sect=new]').click();await $('#list .item').filter({hasText:'海棠医学中心'}).click();
     await $('#btnCopy:enabled').waitFor();assert.match(await $('#say').inputValue(),/由客户选择/);
     await $('#kit').selectOption('10X 3端 v4（GEMX）');await $('#price1').fill('8192.15');
-    assert.equal(await $('#say').inputValue(),'林知远，请登记10X 3端 v4（GEMX）。\n许嘉宁 · 林知远');
+    assert.equal(await $('#say').inputValue(),'林知远，请登记10X 3端 v4（GEMX）单细胞测序服务。\n许嘉宁 · 林知远');
     await page.route(templates,r=>r.fulfill({json:{ok:true,messages:{invite:''}}}),{times:1});
     await Promise.all([page.waitForResponse(templates),resume()]);await $('#btnCopy:enabled').waitFor();
-    assert.match(await $('#say').inputValue(),/林知远，您好！.*服务按咱们说好的选了「10X 3端 v4（GEMX）」/s);
+    assert.match(await $('#say').inputValue(),/林知远，您好！.*服务按咱们说好的选了「10X 3端 v4（GEMX）单细胞测序服务」/s);
     assert.doesNotMatch(await $('#say').inputValue(),/8192|unitPrice/);
     await configure('invite','更新后的正文，{客户}');
     await $('[data-mode=fill]').click();await $('[data-mode=link]').click();await $('#btnCopy:enabled').waitFor();

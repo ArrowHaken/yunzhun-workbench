@@ -360,10 +360,33 @@
   .sales-icon-btn:disabled{opacity:.5;cursor:wait}
   .top [hidden],.desk-dialog [hidden]{display:none!important}
   #mySignature{padding-inline:6px;white-space:nowrap}
-  .sect button.on #todoCount{display:none}
+  .sect [data-sect=orders]{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+  #todoCount:empty{display:none}
+  #todoCount{min-width:21px;padding:0 6px;border-radius:12px;background:#bb3528;color:#fff;box-shadow:0 0 0 1px #fff;
+    font-size:13px;font-weight:700;line-height:21px;font-variant-numeric:tabular-nums}
+  @media(min-width:760px) and (min-height:560px){
+    .sect{position:sticky;top:calc(63px + env(safe-area-inset-top));z-index:15;background:var(--bg)}
+    html{scroll-padding-top:122px}
+  }
   @media(max-width:759px){.top .who,.top #mySignature{min-height:44px}#who{width:44px}}
   @media(min-width:561px) and (max-width:759px){.wrap{max-width:100%}#sectNew,#sectCommission{max-width:532px;margin-inline:auto}}
   #sectOrders,.desk-dialog{font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  #taskBar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 18px;margin-top:16px;
+    padding:10px 14px;background:var(--redS);border-left:3px solid var(--red);color:#742e27}
+  #taskBar strong{display:flex;align-items:center;gap:6px;font-size:15px;white-space:nowrap}
+  #taskCount{font-size:20px;line-height:1.2}
+  #taskFilter{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;
+    padding:6px 12px;border:1px solid var(--red);border-radius:6px;color:white;background:var(--red);font-weight:600}
+  #taskFilter:hover{background:#8e342c}
+  #taskFilter[aria-pressed=true]{color:#852f27;background:white}
+  #taskBar.empty{background:var(--accS);border-color:var(--acc);color:var(--acc)}
+  #taskBar.empty #taskFilter{border-color:var(--acc);color:var(--acc)}
+  @media(max-width:759px){
+    #taskBar{grid-template-columns:1fr auto;gap:5px 8px;margin:0 0 6px;padding:8px 10px}
+    #taskKinds{grid-column:1/-1;grid-row:2;font-size:13px}
+    #taskKinds:empty{display:none}
+    #taskFilter{min-height:44px;padding-inline:9px}
+  }
   .order-tools{display:grid;grid-template-columns:auto minmax(180px,1fr) 172px 42px;gap:12px;align-items:center;padding-block:18px 16px}
   .order-scopes{display:flex;background:#e5ede8;border-radius:7px;padding:3px;gap:2px}
   .order-scopes button{border:0;border-radius:5px;background:none;color:#42564c;white-space:nowrap;min-height:36px;padding:6px 13px;font-size:14px}
@@ -510,35 +533,52 @@
   .entry-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--acc);margin:8px 0}
   .entry-summary b{font-variant-numeric:tabular-nums}
   .desk-dialog .entry-error:not(:empty){padding:8px 16px;color:var(--red);border-top:1px solid var(--line)}
-  .desk-dialog .entry-line{margin:12px 0;border-top:1px solid var(--line);padding-top:8px}
-  .desk-dialog :is(.entry-line,.service-fields) .frow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .desk-dialog .service-fields .frow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .desk-dialog .inp{min-width:0;padding:10px}
   .desk-dialog .picks{margin:12px 0;gap:5px}
   .desk-dialog .picks button{font-size:14px;padding-inline:8px;flex:1}
   .desk-dialog .pb-h h2{overflow-wrap:anywhere;min-width:0}
   .desk-dialog .pb-h button{flex:none}
   .desk-dialog .pb-f button{white-space:normal}
-  .desk-dialog .entry-line .f{margin-bottom:9px}
   #detailBody .addition{padding:8px 0;border-top:1px solid var(--line)}
   #detailBody .addition small{font-size:14px;display:block;color:var(--mut)}
   @media(max-width:375px){.desk-dialog .picks button{padding-inline:4px}.quick-date{gap:8px}}
-  #signaturePreview{display:grid;place-items:center;height:174px;margin:10px 0 12px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--mut)}
-  #signaturePreview img{width:100%;height:154px;object-fit:contain;padding:5px}
-  #signatureMessage{font-size:15px;font-weight:600;color:var(--acc)}
-  #signatureContact{margin-bottom:14px}
+  #signatureContact{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin-bottom:6px}
+  #signatureContact .f{margin:0}
+  #signatureContact label{margin-bottom:3px}
+  #signatureContact .inp{padding-block:7px}
+  #signatureHead,#signatureTools{display:flex;align-items:center;gap:8px}
+  #signatureTools{flex:none}
+  #signatureTools button{min-height:44px;padding-inline:4px;gap:4px}
+  #signatureTools button:disabled{color:var(--mut);opacity:.55;text-decoration:none;cursor:default}
+  #signatureMessage{flex:1;font-size:15px;font-weight:600;color:var(--acc)}
+  #signaturePreview{position:relative;display:grid;place-items:center;aspect-ratio:5/2;margin:3px 0 10px;overflow:hidden;
+    border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--mut);user-select:none;-webkit-user-select:none}
+  #signaturePreview img,#signatureCanvas{position:absolute;inset:0;width:100%;height:100%}
+  #signaturePreview img{object-fit:contain;padding:5px;pointer-events:none}
+  #signatureCanvas{touch-action:none;cursor:crosshair;-webkit-touch-callout:none}
+  #signaturePreview:has(#signatureCanvas:active){border-color:var(--acc)}
+  #signatureDialog .pb-f .btn{flex-basis:auto}
+  #signatureClear[hidden]+#signatureChoose:has(~ #signatureSave[hidden]){flex:none;margin-inline:auto}
   #signatureMessage.error,.desk-dialog .error{color:var(--red)}
-  #signatureDialog .subtle{font-size:13px;margin-top:5px}
+  #signatureDialog .subtle{font-size:13px;line-height:1.55;margin-top:5px}
   @media(max-width:759px){
     .desk-dialog{margin:auto auto 0;border-radius:8px 8px 0 0}
     .desk-dialog .pb-b,.desk-dialog .pb-f{padding-inline:16px}
   }
+  @media(max-width:459px){
+    #signatureContact{grid-template-columns:minmax(0,1fr)}
+    #signatureDialog .pb-b{padding-block:12px}
+  }
   @media(max-width:360px){
+    #signatureTools{gap:2px}
     #signatureDialog .pb-f{gap:6px}
     #signatureDialog .pb-f .btn{padding-inline:4px;gap:4px}
   }
-  @media(max-height:690px){
-    #signaturePreview{height:136px}
-    #signaturePreview img{height:124px}
+  @media(max-height:480px){
+    #signatureDialog{max-height:100dvh}
+    #signatureDialog .pb-h,#signatureDialog .pb-f{padding-block:5px}
+    #signaturePreview{max-width:calc((100dvh - 168px) * 2.5);margin-inline:auto}
   }
 </style>
 </head>
@@ -596,7 +636,7 @@ SOFTWARE. -->
        以后加板块（对账、客户维护）就在这里多一个按钮。 -->
   <div class="sect" id="sectNav">
     <button type="button" data-sect="new" aria-pressed="true" class="on">发单</button>
-    <button type="button" data-sect="orders" aria-pressed="false">我的订单<span id="todoCount" aria-live="polite"></span></button>
+    <button type="button" data-sect="orders" aria-pressed="false">我的订单<span id="todoCount" role="status" aria-label="待处理订单数"></span></button>
     <button type="button" data-sect="commission" aria-pressed="false">我的提成</button>
   </div>
 
@@ -641,7 +681,7 @@ SOFTWARE. -->
     <!-- 标题就是字段名，下面不再重复写一遍说明。
          两行字说同一件事，销售扫一眼也要多读一行。 -->
     <div class="card quote-fields">
-      <div class="f"><label for="kit">服务</label><select class="inp" id="kit"></select></div>
+      <div class="f"><label for="kit">服务名称</label><select class="inp" id="kit"></select></div>
       <div class="f"><label for="price1">服务单价（元）</label>
         <input class="inp" id="price1" type="text" inputmode="decimal" placeholder="如：8000.00"></div>
     </div>
@@ -694,7 +734,7 @@ SOFTWARE. -->
     <div class="card">
       <h2>检测</h2>
       <div class="f">
-        <label for="kit2">组学或分析服务</label>
+        <label for="kit2">服务名称</label>
         <select class="inp" id="kit2"></select>
       </div>
       <div class="f">
@@ -782,6 +822,11 @@ SOFTWARE. -->
   </div><!-- /sectNew -->
 
   <section id="sectOrders" aria-label="我的订单" hidden>
+    <div id="taskBar" hidden>
+      <strong><svg class="sales-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8a6 6 0 0 0-12 0c0 4.5-1.411 5.956-2.738 7.326"/></svg>待处理 <b id="taskCount"></b> 笔</strong>
+      <span id="taskKinds"></span>
+      <button type="button" id="taskFilter" data-scope="tasks" aria-pressed="false" aria-controls="ordList">只看待处理</button>
+    </div>
     <div class="order-tools">
       <div class="order-scopes" role="group" aria-label="订单范围">
         <button type="button" data-scope="all" aria-pressed="true">全部订单<span id="allCount"></span></button>
@@ -833,16 +878,29 @@ SOFTWARE. -->
         <p class="error" id="signaturePhoneError" role="alert"></p>
       </div>
     </div>
-    <p id="signatureMessage" role="status"></p>
-    <div id="signaturePreview"></div>
+    <div id="signatureHead">
+      <p id="signatureMessage" role="status"></p>
+      <div id="signatureTools" hidden>
+        <button type="button" class="sales-link" id="signatureUndo" title="撤销上一笔" disabled>
+          <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>撤销
+        </button>
+        <button type="button" class="sales-link" id="signatureRewrite" title="清空手写笔迹，重新签名" disabled>
+          <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.74 3.03L3 8m0-5v5h5"/></svg>重写
+        </button>
+      </div>
+    </div>
+    <div id="signaturePreview" hidden>
+      <span id="signatureHint" aria-hidden="true">在此手写签名</span>
+      <canvas id="signatureCanvas" width="1000" height="400" aria-label="手写电子签名" hidden></canvas>
+    </div>
     <p class="subtle">工作姓名用于新邀请，不改变登录账号。签名仅用于新发起的项目服务确认单，已发原件不变。</p>
     <p class="subtle" id="signatureFormat">支持 PNG、JPEG、WebP 图片。</p>
     <input type="file" id="signatureFile" accept="image/png,image/jpeg,image/webp" aria-label="选择签名图片" hidden>
   </div>
   <div class="pb-f">
     <button type="button" class="btn danger" id="signatureClear" hidden>清除签名</button>
-    <button type="button" class="btn pri" id="signatureChoose" hidden>
-      <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m5-7-5-5-5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg><span>上传签名</span>
+    <button type="button" class="btn" id="signatureChoose" hidden>
+      <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m5-7-5-5-5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg><span>上传签名图片</span>
     </button>
     <button type="button" class="btn" id="signatureCancel" hidden>取消</button>
     <button type="button" class="btn pri" id="signatureSave" hidden>确认保存</button>
@@ -1233,18 +1291,25 @@ SOFTWARE. -->
   (function bindSignature(){
     var dialog=$('signatureDialog'),file=$('signatureFile'),preview=$('signaturePreview'),message=$('signatureMessage');
     var choose=$('signatureChoose'),clear=$('signatureClear'),cancel=$('signatureCancel'),save=$('signatureSave'),retry=$('signatureRetry');
+    var canvas=$('signatureCanvas'),pen=canvas.getContext('2d'),hint=$('signatureHint');
+    var undo=$('signatureUndo'),rewrite=$('signatureRewrite');
     var name=$('signatureName'),nameError=$('signatureNameError');
     var phone=$('signaturePhone'),phoneError=$('signaturePhoneError');
     var session=null;
     function active(s){return s && session===s && dialog.open && ME===s.owner && sellerId()===s.id;}
-    function updateSave(s){
-      var changed=name.value.trim()!==s.initialName || phone.value.trim()!==s.record?.phone,confirming=s.state==='confirm';
+    function canDraw(s){return pen && active(s) && (s.state==='ready' || s.state==='writing');}
+    function updateButtons(s){
+      var changed=name.value.trim()!==s.initialName || phone.value.trim()!==s.record?.phone;
+      var writing=s.state==='writing',confirming=s.state==='confirm' || writing;
+      undo.disabled=!!s.stroke || !s.strokes.length;
+      rewrite.disabled=!!s.stroke || (!s.strokes.length && (writing || !s.record?.signature));
+      choose.disabled=clear.disabled=cancel.disabled=!!s.stroke;
+      save.disabled=!!s.stroke || (writing && !s.strokes.length);
       save.hidden=!confirming && !(s.state==='ready' && changed);
       if(!confirming)save.textContent='保存资料';
       else if(s.pending==='')save.textContent=changed?'清除签名并保存资料':'确认清除';
       else save.textContent=s.record.signature && !changed?'确认更换':'确认保存';
       save.classList.toggle('danger',s.pending==='');
-      choose.classList.toggle('pri',save.hidden);
     }
     function clearContact(){
       name.value=phone.value=nameError.textContent=phoneError.textContent='';
@@ -1253,36 +1318,101 @@ SOFTWARE. -->
     for(const [field,error] of [[name,nameError],[phone,phoneError]]){
       field.oninput=function(){
         if(!active(session))return;
-        error.textContent='';field.removeAttribute('aria-invalid');updateSave(session);
+        error.textContent='';field.removeAttribute('aria-invalid');updateButtons(session);
       };
+    }
+    function showInk(s){
+      var img=preview.querySelector('img'),ink=s.strokes.length>0 || s.stroke?.points.length>1;
+      if(img)img.hidden=!canvas.hidden && ink;
+      hint.hidden=canvas.hidden || !!img || ink;
     }
     function render(s,state,label,error){
       if(!active(s))return;
       s.state=state;
       message.textContent=label;message.classList.toggle('error',!!error);
-      var stored=s.record?.signature,ready=state==='ready',confirming=state==='confirm';
-      var image=s.pending || stored;
-      preview.replaceChildren();
+      var stored=s.record?.signature,ready=state==='ready',writing=state==='writing',confirming=state==='confirm' || writing;
+      var image=writing?'':s.pending || stored;
+      preview.querySelector('img')?.remove();
       if(image){
         var img=new Image();img.alt=confirming && s.pending?'待保存的签名':'当前签名';img.src=image;
-        preview.append(img);
-      }else preview.textContent=ready?'尚未上传签名':'';
-      preview.hidden=!image && !ready;
+        preview.prepend(img);
+      }
+      canvas.hidden=$('signatureTools').hidden=!canDraw(s);
+      preview.hidden=!image && canvas.hidden;
+      showInk(s);
       choose.hidden=!ready;clear.hidden=!ready || !stored;
-      choose.querySelector('span').textContent=stored?'更换签名':'上传签名';
       cancel.hidden=!confirming;
       $('signatureContact').hidden=!ready && !confirming && state!=='saving';
       name.disabled=phone.disabled=!ready && !confirming;
-      updateSave(s);
+      updateButtons(s);
       retry.hidden=state!=='failed';
       $('signatureClose').disabled=state==='saving';
-      $('signatureFormat').hidden=!ready;
+      $('signatureFormat').hidden=!ready && !writing;
       dialog.querySelector('.pb-f').hidden=!ready && !confirming && retry.hidden;
     }
+    // 原签名只作预览。仅在本次弹窗中保留笔画，按画布坐标回放，旋屏不重置位图。
+    if(pen){
+      pen.strokeStyle='#172821';pen.lineWidth=7;pen.lineCap=pen.lineJoin='round';
+    }
+    function point(e){
+      var r=canvas.getBoundingClientRect();
+      return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*canvas.width,
+        y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))*canvas.height};
+    }
+    function segment(a,b){
+      pen.beginPath();pen.moveTo(a.x,a.y);pen.lineTo(b.x,b.y);pen.stroke();
+    }
+    function redraw(s){
+      pen?.clearRect(0,0,canvas.width,canvas.height);
+      for(var points of s.strokes){
+        for(var i=1;i<points.length;i++)segment(points[i-1],points[i]);
+      }
+    }
+    function writing(s){
+      render(s,'writing',s.strokes.length?'手写签名（待保存）':'手写签名');
+    }
+    canvas.onpointerdown=function(e){
+      var s=session;
+      if(!canDraw(s) || s.stroke || !e.isPrimary || e.button!==0)return;
+      e.preventDefault();canvas.setPointerCapture(e.pointerId);
+      if(document.activeElement===name || document.activeElement===phone)document.activeElement.blur();
+      s.stroke={id:e.pointerId,points:[point(e)]};updateButtons(s);
+    };
+    function draw(e){
+      var s=session;
+      if(!canDraw(s) || s.stroke?.id!==e.pointerId)return;
+      var points=s.stroke.points,last=points[points.length-1],next=point(e);
+      if(last.x===next.x && last.y===next.y)return;
+      // 轻点或手指的微小抖动不切换原图，也不产生待保存的签名。
+      if(points.length===1 && Math.hypot(next.x-last.x,next.y-last.y)<5*canvas.width/canvas.clientWidth)return;
+      points.push(next);
+      if(points.length===2)showInk(s);
+      segment(last,next);
+    }
+    canvas.onpointermove=draw;
+    canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=function(e){
+      var s=session;
+      if(!canDraw(s) || s.stroke?.id!==e.pointerId)return;
+      if(e.type==='pointerup')draw(e);
+      var points=s.stroke.points;s.stroke=null;
+      if(points.length>1 && e.type==='pointerup'){
+        s.strokes.push(points);writing(s);
+      }else{
+        if(points.length>1)redraw(s);
+        showInk(s);updateButtons(s);
+      }
+    };
+    undo.onclick=rewrite.onclick=function(){
+      var s=session;
+      if(!canDraw(s) || s.stroke || this.disabled)return;
+      if(this===undo)s.strokes.pop();else s.strokes=[];
+      redraw(s);writing(s);
+    };
     function close(){
       if(session?.state==='saving')return;
       session?.request?.abort();session=null;
-      preview.replaceChildren();file.value='';clearContact();message.textContent='';
+      pen?.clearRect(0,0,canvas.width,canvas.height);preview.querySelector('img')?.remove();
+      file.value='';clearContact();message.textContent='';
       dialog.close();
     }
     async function request(s,changes){
@@ -1304,14 +1434,14 @@ SOFTWARE. -->
       }catch(e){
         if(!active(s))return;
         // 保存超时可能已经落库，必须重新读取版本，不能沿用旧图和旧版本重试。
-        s.record=null;s.pending=null;clearContact();
+        s.record=null;s.pending=null;s.strokes=[];redraw(s);clearContact();
         var fallback=changes?'保存结果未确认，请重新读取核对':'个人资料读取失败，请重试';
         render(s,'failed',e.constructor===Error?e.message:fallback,true);
       }
     }
     function read(){
       if(!ME || !dialog.open)return;
-      var s=session={owner:ME,id:sellerId()};
+      var s=session={owner:ME,id:sellerId(),strokes:[]};
       clearContact();render(s,'loading','正在读取个人资料…');
       request(s);
     }
@@ -1328,7 +1458,7 @@ SOFTWARE. -->
     choose.onclick=function(){if(active(session) && session.state==='ready')file.click();};
     file.onchange=async function(){
       var s=session,selected=file.files[0];file.value='';
-      if(!selected || !active(s) || s.state!=='ready')return;
+      if(!selected || !active(s) || s.state!=='ready' || s.stroke)return;
       render(s,'preparing','正在处理图片…');
       try{
         var image=await signatureImage(selected);
@@ -1340,17 +1470,18 @@ SOFTWARE. -->
     };
     clear.onclick=function(){
       var s=session;
-      if(!active(s) || s.state!=='ready' || !s.record.signature)return;
+      if(!active(s) || s.state!=='ready' || s.stroke || !s.record.signature)return;
       s.pending='';render(s,'confirm','确认清除当前签名？新发起的确认单将不再带此签名。');cancel.focus({preventScroll:true});
     };
     cancel.onclick=function(){
       var s=session;
-      if(!active(s) || s.state!=='confirm')return;
+      if(!active(s) || s.stroke || !['confirm','writing'].includes(s.state))return;
+      s.strokes=[];redraw(s);
       s.pending=null;render(s,'ready',s.record.signature?'当前签名':'个人电子签名');choose.focus({preventScroll:true});
     };
     save.onclick=function(){
       var s=session;
-      if(!active(s) || !s.record || !['ready','confirm'].includes(s.state))return;
+      if(!active(s) || !s.record || s.stroke || !['ready','confirm','writing'].includes(s.state))return;
       var changes={sellerId:s.record.sellerId,revision:s.record.revision},number=phone.value.trim();
       var label=name.value.trim();
       if(label!==s.initialName){
@@ -1365,7 +1496,14 @@ SOFTWARE. -->
         }
         changes.phone=number;
       }
-      if(s.state==='confirm')changes.signature=s.pending;
+      if(s.state==='writing'){
+        if(!s.strokes.length)return;
+        var png=canvas.toDataURL('image/png');
+        if(!png.startsWith('data:image/png;base64,') || atob(png.split(',')[1]).length>350*1024){
+          render(s,'writing','签名图过大，请撤销或重写',true);return;
+        }
+        changes.signature=s.pending=png;
+      }else if(s.state==='confirm')changes.signature=s.pending;
       else if(changes.phone===undefined && changes.displayName===undefined)return;
       render(s,'saving','正在保存…');
       request(s,changes);
@@ -1486,6 +1624,7 @@ SOFTWARE. -->
     if (!bar) return;
     var top = document.querySelector(".top");
     var safe = (top ? top.getBoundingClientRect().height : 0) + 10;
+    if(getComputedStyle($('sectNav')).position==='sticky')safe+=$('sectNav').offsetHeight;
     var r = bar.getBoundingClientRect();
     if (r.top < safe) window.scrollBy(0, r.top - safe);
   }
@@ -1701,10 +1840,15 @@ SOFTWARE. -->
   };
 
   /* ---------- 组学下拉（两个模式共用一份清单） ---------- */
+  // 邀请和登记始终使用原始试剂盒值，只有展示和通知使用服务全称。
+  function kitServiceName(value) {
+    var kit=String(value || '').trim();
+    return kit!=='分析服务' && KITS.includes(kit) ? kit+'单细胞测序服务' : kit;
+  }
   ["kit", "kit2"].forEach(function (id) {
     $(id).innerHTML = '<option value="">'+(id==='kit'?'由客户选择':'暂未确定')+'</option>' +
       KITS.map(function (k) {
-        return '<option value="' + esc(k) + '">' + esc(k) + "</option>";
+        return '<option value="' + esc(k) + '">' + esc(kitServiceName(k)) + "</option>";
       }).join("");
   });
   $("kit").addEventListener("change", renderSay);
@@ -1785,7 +1929,7 @@ SOFTWARE. -->
     if(area)refreshNotice(area);
   }
   function sayOf(c) {
-    var k = String($("kit").value || "").trim();
+    var k = kitServiceName($('kit').value);
     var L = [greeting(c.name), '这批样本麻烦您点开链接登记一下。'];
     var filled = c.company && c.name ? '单位和联系人我已经帮您填好了' : '';
     if (k) filled += (filled ? '，' : '') + '服务按咱们说好的选了「' + k + '」';
@@ -1806,7 +1950,7 @@ SOFTWARE. -->
     $("sayBox").style.display = ok ? "" : "none";
     $('btnOpen').hidden = $('btnNextInvite').hidden = !id;
     $('btnCopy').textContent = id ? '再次复制' : '登记并复制';
-    if(ok)setNotice(area,$('btnCopy'),'invite',{客户:PICK.name || '',服务:$('kit').value || '由客户选择'},sayOf(PICK),id && urlOf(PICK,id));
+    if(ok)setNotice(area,$('btnCopy'),'invite',{客户:PICK.name || '',服务:kitServiceName($('kit').value) || '由客户选择'},sayOf(PICK),id && urlOf(PICK,id));
   }
   $('btnNextInvite').onclick = function(){
     if(busy())return;
@@ -1870,7 +2014,7 @@ SOFTWARE. -->
       if(key)seen.add(key);
       if(item && !x.intakeNo)x={...x,intakeNo:item.no};
       var filled=x.status==='filled' || !!x.intakeNo || !!intakeId,stage=filled?'待客户确认':'待客户填写';
-      var service=x.serviceName || (!filled && x.serviceName===''?'由客户选择':'');
+      var service=kitServiceName(x.serviceName) || (!filled && x.serviceName===''?'由客户选择':'');
       inviteRows.push({invite:x,stage,service,filled,search:[x.customerName,x.company,service,x.intakeNo,stage,
         x.delegated?'销售代填':'',filled?'已登记':'已发链接'].join(' ').toLowerCase()});
     }
@@ -1953,6 +2097,7 @@ SOFTWARE. -->
       return {title,no:a.orderNo || a.date || '',text,search:[title,names,a.refs,text].join(' ')};
     });
   }
+  var taskCount=0,taskLabels={report:'发质检报告',plan:'填上机次数',sign:'发起签认',retry:'重新送达'};
   // 同一份判定供待办数、筛选、行内操作和详情使用。签认用业务单，报告与计划用实验单。
   function orderView(o){
     var d=o.data || {},qc=o.qc || {},archive=o.archive || {},lc=o.lifecycle;
@@ -1965,12 +2110,20 @@ SOFTWARE. -->
     var parent=!isAddition(o);
     var judge=o.loadJudge,missing=judge?.missing?.length>0;
     var customer=d.custname || o.customerName || '客户待核',company=d.custorg || o.companyName || '';
-    var service=o.quoteServiceName || d.kit || d.kittype || o.serviceType || o.sign?.snapshot?.serviceType || '';
+    var service=o.sign?.snapshot?.serviceType || o.sign?.draft?.serviceType ||
+      kitServiceName(o.serviceType || o.quoteServiceName || d.kit || d.kittype || d.serviceType);
     var type=d.stype || d.type || '',samples=o.labSamples || o.samples || [],names=samples.map(sampleName);
     var stage=archived?'已归档':cancelled?'已取消':o.lifecycleLabel || o.stageLabel || (done?'已完成':'进行中');
     var actions=[],more=[],notes=[],todo=false,receipt=receiptOf(o),reason=archive.reason || o.archiveReason;
     var reportReady=qc.ready && o.no && reportCode(o) && (!o.labReports || o.labOrderId);
     var lab=!!(o.labReports || o.labPreview);
+    // 只在原有操作可用处标记下一步。旧单可能同时有报告和计划，先提示发报告。
+    var task='';
+    function nextStep(kind,label){
+      var action=[kind,label || taskLabels[kind]];
+      if(task || !o.id || !o.no || done || signed || o.sign?.revokedAt)actions.push(action);
+      else{task=kind;actions.unshift(action);}
+    }
     if(editable && o.quotePending){
       stage='报价待核';todo=true;
       if(o.quoteVersion && beforeIssue)actions.push(['quote','核对报价']);
@@ -1981,7 +2134,7 @@ SOFTWARE. -->
       if(issued && signUrl(o.signLink)){
         actions.push(['sign','转发项目服务确认单']);todo=true;
       }else if(beforeIssue && o.canIssueProject===true && o.customerId && !missing){
-        stage='待发起签认';todo=true;actions.push(['sign','发起项目服务确认单签署']);
+        stage='待发起签认';todo=true;nextStep('sign','发起项目服务确认单签署');
         if(!judge || o.requiresLoad===false)notes.push(o.requiresLoad===false?'无上机环节 · 业务已确认':'上机已完成');
       }else if(issued || o.sign?.token || o.sign?.draft)notes.push('请核对原单和签认链接');
     }else if(editable && o.projectStage==='项目金额或数量待核'){
@@ -2003,11 +2156,11 @@ SOFTWARE. -->
       }else{
         todo=true;
         if(!o.reportSentAt){
-          if(reportReady)actions.push(['report','发质检报告']);
+          if(reportReady)nextStep('report');
           else notes.push('报告链接待核对');
         }
         if(o.reportSentAt || !lab){
-          if(names.length && (!lab || reportReady))actions.push(['plan','填上机次数']);
+          if(names.length && (!lab || reportReady))nextStep('plan');
           else if(o.reportSentAt)notes.push('请核对样本和报告');
         }
       }
@@ -2020,15 +2173,11 @@ SOFTWARE. -->
       notes.push(receipt);
       if(!done && !deliveredTo(o,o.planDelivery || planReceipts.get(o.id))){
         todo=true;
-        if(o.planDelivery?.retryable && Number.isSafeInteger(o.planDelivery.revision))actions.push(['retry','重新送达']);
+        if(o.planDelivery?.retryable && Number.isSafeInteger(o.planDelivery.revision))nextStep('retry');
       }
     }
     if(o.reportSentAt && !archived && !cancelled && (lc==='loadplan' || lab) && reportReady){
       actions.push(['report','重发质检报告']);
-    }
-    if(parent && beforeIssue && !o.quotePending && o.customerId && o.canEditServiceItems!==false &&
-       (judge ? judge.qty>0 && !missing && judge.judged===judge.total : o.canIssueProject || o.requiresLoad===false)){
-      actions.push(['items',o.serviceItems?.length?'编辑服务明细':'拆分价款']);
     }
     if(parent && o.id && o.no && !archived && !cancelled && !o.labPreview && !o.sign?.revokedAt &&
        o.canAddService!==false && o.serviceSamples?.some(s=>s?.id)){
@@ -2054,7 +2203,7 @@ SOFTWARE. -->
     else if(o.canDelete===true)deleteReason='订单信息不完整，请刷新核对';
     else if(!o.labPreview)deleteReason='当前工作台版本不支持删除';
     return {order:o,customer,company,service,type,samples,names,stage,actions,more,notes,follow,followedUpDate,canEdit,deleteReason,archived,done,signed,additions,
-      date:orderDate(o.at || o.createdAt || d.senddate),todo,search:search.join(' ').toLowerCase()};
+      date:orderDate(o.at || o.createdAt || d.senddate),task,todo,search:search.join(' ').toLowerCase()};
   }
   function orderActions(row,detail){
     var actions=detail?row.actions.concat(row.more):row.actions.slice();
@@ -2062,16 +2211,16 @@ SOFTWARE. -->
     return actions.map(function(a,i){
       if(a[0]==='delete')return '<button type="button" class="btn sm danger" data-act="delete" data-id="'+esc(row.order.id)+
         '" aria-haspopup="dialog" title="删除订单 '+esc(row.order.no)+'">'+(detail?'删除订单':'删除')+'</button>';
-      var primary=row.todo && !i && !['edit','add','items'].includes(a[0]) && !(a[0]==='report' && row.order.reportSentAt);
+      var primary=row.todo && !i && !['edit','add'].includes(a[0]) && !(a[0]==='report' && row.order.reportSentAt);
       return '<button type="button" class="btn sm'+(primary?' pri':'')+'" data-act="'+a[0]+'" data-id="'+esc(row.order.id)+'"'+
         (primary?' data-jump="'+esc(row.order.id)+'" data-task="'+a[0]+'"':'')+'>'+a[1]+'</button>';
     }).join('');
   }
   // 分析按原单统计，行内签发和详情仍按各自的业务 ID 操作。只关联本次授权范围内的同一客户。
-  function setOrderRows(rows){
-    orderRows=rows;
-    var byId=new Map(rows.map(r=>[r.order.id,r])),groups=new Map();
-    for(var row of rows){
+  function setOrderRows(rows,loaded=true){
+    var byId=new Map(rows.map(r=>[r.order.id || r,r])),groups=new Map();
+    orderRows=Array.from(byId.values());
+    for(var row of orderRows){
       var o=row.order,parent=o.serviceKind==='analysis' && o.parentOrderId && byId.get(o.parentOrderId),p=parent?.order;
       var root=p && !p.parentOrderId && p.customerId && p.customerId===o.customerId && p.salesId===o.salesId &&
         (!o.parentOrderNo || o.parentOrderNo===p.no || o.parentOrderNo===p.legacyNo) ? parent : row;
@@ -2079,9 +2228,17 @@ SOFTWARE. -->
       groups.get(root).lines.push(row);
     }
     orderGroups=Array.from(groups.values());
-    var count=orderGroups.filter(g=>g.lines.some(r=>r.todo)).length;
-    $('todoCount').textContent=count?' · 待办 '+count:'';
-    $('allCount').textContent=orderGroups.length;$('pendingCount').textContent=count;
+    // 原单和追加分析按一笔提醒，筛选时仍显示每条可操作的明细。
+    taskCount=orderGroups.filter(g=>g.lines.some(r=>r.task)).length;
+    var kinds=new Set(orderRows.map(r=>r.task));
+    var badge=$('todoCount'),text=taskCount?String(taskCount):'';
+    if(badge.textContent!==text)badge.textContent=text;
+    badge.parentElement.setAttribute('aria-label',taskCount?'我的订单，'+taskCount+' 笔待处理':'我的订单');
+    $('taskBar').classList.toggle('empty',!taskCount);
+    $('taskCount').textContent=loaded?taskCount:'-';
+    $('taskKinds').textContent=Object.keys(taskLabels).filter(k=>kinds.has(k)).map(k=>taskLabels[k]).join(' · ');
+    $('allCount').textContent=loaded?orderGroups.length:'';
+    $('pendingCount').textContent=loaded?orderGroups.filter(g=>g.lines.some(r=>r.todo)).length:'';
   }
   function orderGroupHtml({root,lines},expanded){
     var children=lines.filter(r=>r!==root);
@@ -2147,8 +2304,10 @@ SOFTWARE. -->
     copyPending(button,intakeId?intakeLink(customer,intakeId):urlOf(customer,row.invite.id,row.invite.serviceName || ''),!!intakeId);
   };
   function drawOrders(updateStages){
-    var invites=orderScope==='invites',rows=invites?inviteRows:orderGroups;
-    var inScope=r=>orderScope!=='todo' || r.todo;
+    var invites=orderScope==='invites',tasks=orderScope==='tasks',rows=invites?inviteRows:orderGroups;
+    // 最后一笔处理完仍保留退出筛选的入口。
+    $('taskBar').hidden=!tasks && !taskCount;
+    var inScope=r=>tasks?!!r.task:orderScope!=='todo' || r.todo;
     var stage=$('orderStage'),query=$('orderQuery').value.trim().toLowerCase(),words=query.split(/\s+/);
     if(updateStages){
       var current=stage.value,counts=new Map();
@@ -2171,7 +2330,8 @@ SOFTWARE. -->
     $('salesTasks').hidden=invites || !results.length;
     $('invBox').hidden=!invites || !results.length;
     $('ordEmpty').hidden=!!results.length;
-    $('ordEmpty').textContent=!ME?'请选择销售身份':message || (filtered?'没有符合条件的记录':invites?'暂无待转单':orderScope==='todo'?'暂无待跟进订单':'暂无订单');
+    $('ordEmpty').textContent=!ME?'请选择销售身份':message || (tasks && !taskCount?'暂无待处理订单':
+      filtered?'没有符合条件的记录':invites?'暂无待转单':orderScope==='todo'?'暂无待跟进订单':'暂无订单');
     if(invites){$('invList').innerHTML=results.map(inviteHtml).join('');return;}
     var list=$('ordList'),expanded=new Set(Array.from(list.querySelectorAll('.sample-list[open]'),el=>el.closest('.ord').id));
     var active=document.activeElement,oldRow=active?.closest('.ord');
@@ -2181,11 +2341,12 @@ SOFTWARE. -->
       $(oldRow.id)?.querySelector(selector)?.focus({preventScroll:true});
     }
   }
-  function changeScope(scope){
+  function changeScope(scope,clearFilters=false){
     var invites=scope==='invites';
-    if(invites!==(orderScope==='invites')){$('orderQuery').value='';$('orderStage').value='';}
+    if(clearFilters || invites!==(orderScope==='invites')){$('orderQuery').value='';$('orderStage').value='';}
     orderScope=scope;
     document.querySelectorAll('[data-scope]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scope===scope)));
+    $('taskFilter').textContent=scope==='tasks'?'查看全部订单':'只看待处理';
     $('orderQuery').placeholder=invites?'搜索客户、单位、服务或登记号':'搜索客户、单位、单号或样本';
     if(!invites)$('invList').replaceChildren();
     drawOrders(true);
@@ -2193,12 +2354,14 @@ SOFTWARE. -->
   function resetOrders(){
     ++ordersVersion;++inviteVersion;
     signatureApiSeller='';
-    setOrderRows([]);inviteRows=[];invites=[];intakes=[];orderMessage='正在读取订单…';inviteMessage='正在读取待转单…';
-    ['ordList','invList','todoCount','pendingCount','allCount','invCount','detailBody','detailActions'].forEach(id=>$(id).replaceChildren());
+    setOrderRows([],false);inviteRows=[];invites=[];intakes=[];orderMessage='正在读取订单…';inviteMessage='正在读取待转单…';
+    ['ordList','invList','invCount','detailBody','detailActions'].forEach(id=>$(id).replaceChildren());
     $('orderQuery').value='';$('orderStage').value='';changeScope('all');
   }
   document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=function(){
-    changeScope(b.dataset.scope);
+    var scope=b.dataset.scope;
+    if(scope==='tasks' && orderScope==='tasks')scope='all';
+    changeScope(scope,scope==='tasks' || orderScope==='tasks');
     if(orderScope==='invites')refreshOrderLists();
   });
   $('orderStage').onchange=()=>drawOrders(false);
@@ -2228,12 +2391,12 @@ SOFTWARE. -->
       intakes=(j.intakes || []).filter(i=>i?.id && i.customerId && id && i.salesId===id && !i.discardedAt && !i.revokedAt &&
         (i.authorRole==='sales' ? !i.authorId || i.authorId===id : !!i.inviteId));
       setOrderRows(j.orders.filter(o=>id ? o.salesId===id : demoIdentity && !demoSellerIds.length && o.data?.salesname===ME)
-        .map(orderView).sort((a,b)=>Number(b.todo)-Number(a.todo) || Number(a.done)-Number(b.done) || b.date.localeCompare(a.date) || String(b.order.no).localeCompare(String(a.order.no))));
+        .map(orderView).sort((a,b)=>Number(!!b.task)-Number(!!a.task) || Number(b.todo)-Number(a.todo) ||
+          Number(a.done)-Number(b.done) || b.date.localeCompare(a.date) || String(b.order.no).localeCompare(String(a.order.no))));
       syncPendingInvites();orderMessage='';
     }catch(error){
       if(version!==ordersVersion)return;
-      setOrderRows([]);intakes=[];syncPendingInvites();orderMessage='订单读取失败，请刷新重试';
-      $('allCount').textContent=$('pendingCount').textContent=$('todoCount').textContent='';
+      setOrderRows([],false);intakes=[];syncPendingInvites();orderMessage='订单读取失败，请刷新重试';
     }
     drawOrders(true);
   }
@@ -2343,7 +2506,6 @@ SOFTWARE. -->
     if(act==='report')return openReport(o);
     if(act==='quote')return openQuote(row);
     if(act==='add')return openAddition(row);
-    if(act==='items')return openServiceItems(row);
     if(act==='delete')return openDeleteOrder(o);
     if(act==='sign')return startSignature(o);
     if(act==='edit')return openEditOrder(o);
@@ -2762,59 +2924,6 @@ SOFTWARE. -->
     }
     $('addKinds').onclick=function(e){var next=e.target.dataset.kind;if(next && kind!==next)switchKind(next);};
     dialog.oninput=summary;switchKind(kind);
-  }
-
-  function openServiceItems(row){
-    var o=row.order,judge=o.loadJudge;
-    var body='<p class="subtle">'+esc(loadSummary(o).join(' · '))+'</p><div id="serviceLines"></div>'+
-      '<div class="entry-summary"><button type="button" class="sales-link" id="newLine">增加服务行</button><b id="itemsTotal" aria-live="polite"></b></div>';
-    var dialog=orderEntry(o,'serviceItems','拆分价款',body,'保存明细',async function(){
-      var items=readItems();
-      if(!items.length || items.some(i=>!i.serviceType || !lineCents(i.unitPrice,quantityMilli(i.quantity))))throw Error('请核对每行的服务名称、单价和数量');
-      if(items.some(i=>i.category!=='测序' && !Number.isInteger(Number(i.quantity))))throw Error('实验和分析按整份计费');
-      var experiments=items.filter(i=>i.category==='实验');
-      if(judge && (experiments.length?experiments.reduce((n,i)=>n+Number(i.quantity),0):Number(items[0].quantity))!==judge.qty)throw Error('实验数量应为 '+judge.qty+' 份');
-      await saveOrderAction(o.id,'service-items',{orderNo:o.no,items:items.map(i=>({...i,quantity:Number(i.quantity)}))});
-      return {message:'服务明细已保存'};
-    });
-    var lines=$('serviceLines'),categories=['实验','测序','分析'];
-    function readItems(){
-      return Array.from(lines.children,el=>({category:el.querySelector('select').value,serviceType:el.querySelector('[data-service]').value.trim(),
-        unitPrice:el.querySelector('[data-price]').value.trim(),quantity:el.querySelector('[data-quantity]').value.trim()}));
-    }
-    function total(){
-      var items=readItems(),value=items.reduce((sum,i)=>sum+lineCents(i.unitPrice,quantityMilli(i.quantity)),0);
-      $('itemsTotal').textContent=Number.isSafeInteger(value)?'合计 '+(value/100).toFixed(2)+' 元':'金额待核';
-      $('newLine').disabled=items.length>=30;
-      Array.from(lines.children).forEach(function(el,i){
-        el.querySelector('[data-line-label]').textContent='服务 '+(i+1);
-        el.querySelector('button').hidden=items.length===1 || el.dataset.fixed==='1';
-      });
-    }
-    function append(item,fixed){
-      var el=document.createElement('div');el.className='entry-line';
-      el.innerHTML='<div class="entry-summary"><b data-line-label></b><button type="button" class="sales-link">删除此行</button></div>'+
-        '<div class="frow"><label class="f">服务类型<select class="inp">'+categories.map(c=>'<option>'+c+'</option>').join('')+'</select></label>'+
-        '<label class="f">服务名称<input class="inp" data-service maxlength="80"></label></div>'+
-        '<div class="frow"><label class="f">单价（元）<input class="inp" data-price inputmode="decimal"></label>'+
-        '<label class="f">数量<input class="inp" data-quantity inputmode="decimal"></label></div>';
-      var category=el.querySelector('select'),qty=el.querySelector('[data-quantity]');
-      category.value=item.category;qty.value=item.quantity ?? '';
-      if(fixed){el.dataset.fixed='1';category.disabled=true;qty.readOnly=true;qty.value=judge.qty;}
-      else if(lines.querySelector('[data-fixed="1"]'))category.querySelector('option').disabled=true;
-      el.querySelector('[data-service]').value=item.serviceType || '';
-      el.querySelector('[data-price]').value=item.unitPrice ?? '';
-      el.querySelector('button').onclick=function(){el.remove();total();};
-      lines.appendChild(el);return el;
-    }
-    var initial=o.serviceItems?.length?o.serviceItems:[{category:judge?'实验':'分析',serviceType:row.service,
-      unitPrice:o.unitPrice,quantity:judge?.qty ?? o.quantity ?? o.sampleCount ?? row.names.length}];
-    var fixed=judge && initial.filter(i=>i.category==='实验').length===1;
-    initial.forEach(i=>append(i,fixed && i.category==='实验'));
-    $('newLine').onclick=function(){
-      var el=append({category:'测序'});total();el.querySelector('select').focus();el.scrollIntoView({block:'nearest'});
-    };
-    dialog.oninput=total;total();
   }
 
   function inviteHeaders(){

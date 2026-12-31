@@ -563,6 +563,8 @@ test(
       // 销售获取质检报告码、标记已发报告，并发计划将样本 1 拆为 2 份、样本 2 做 0 份（共 2 份执行量，刚好总价 12,000 元！）
       const salesAfterQc = await reqJson(mainUrl, '/app/sales/api/orders', { headers: testViewerHeader(salesViewer) });
       const salesOrderView = salesAfterQc.data.orders.find((o) => o.id === mainOrderId);
+      assert.equal(salesOrderView.data.kit, '10X 3端 v4（GEMX）');
+      assert.equal(salesOrderView.serviceType, '10X 3端 v4（GEMX）单细胞测序服务');
       assert.ok(salesOrderView.reportCode, '两份样本审核通过后应生成质检报告码');
 
       const sentRes = await reqJson(mainUrl, `/app/sales/api/orders/${labOrderId}/report-sent`, {
@@ -738,17 +740,53 @@ test(
       assert.equal(pdfDownload.status, 200);
       assert.equal(pdfDownload.headers.get('content-type'), 'application/pdf');
 
-      // 云表同步：首次同步拉入 2 个编号，重复同步不造行
-      const bookBefore = await reqJson(mainUrl, '/app/gridsheet/api/documents/demo/workbook', {
-        headers: testViewerHeader(staffViewer),
-      });
+      // 生产云表必须和浏览器使用相同的成功标记、关联工作簿和版本。
+      const gridRoot = '/yunzhun-workbench/app/gridsheet';
+      const sheetHeaders = testViewerHeader(staffViewer);
+      for (const suffix of ['/d/demo', '/d/demo/']) {
+        const page = await fetch(mainUrl + gridRoot + suffix, { headers: sheetHeaders });
+        assert.equal(page.status, 200);
+        const paths = [...(await page.text()).matchAll(/(?:src|href)="([^"]+)"/g)]
+          .map(([, path]) => new URL(path, page.url).pathname);
+        assert.ok(paths.includes(gridRoot + '/yz-adapter.js'));
+        assert.ok(paths.some(path => path.startsWith(gridRoot + '/assets/') && path.endsWith('.js')));
+      }
+      const gridGet = async path => {
+        const result = await reqJson(mainUrl, gridRoot + '/api/' + path, { headers: sheetHeaders });
+        assert.equal(result.status, 200);
+        assert.equal(result.data.ok, true);
+        return result.data;
+      };
+      const snapshot = () => gridGet('documents/demo/workbook?view=identity');
+      const bookBefore = await snapshot();
+      const syncStatus = await gridGet('sync/status');
+      assert.equal(syncStatus.enabled, true);
+      assert.equal(syncStatus.hasDocument, true);
+      assert.equal(syncStatus.documentId, 'demo');
+      assert.equal(syncStatus.revision, bookBefore.revision);
+      const originalVersion = { documentId: syncStatus.documentId, baseRevision: bookBefore.revision };
       const sync1 = await reqJson(mainUrl, '/app/gridsheet/api/sync', {
         method: 'POST',
-        headers: testViewerHeader(staffViewer),
-        body: { documentId: 'demo', baseRevision: bookBefore.data.revision },
+        headers: sheetHeaders,
+        body: originalVersion,
       });
       assert.equal(sync1.status, 200);
+      assert.equal(sync1.data.ok, true);
       assert.equal(sync1.data.stats.added, 2);
+      const stale = await reqJson(mainUrl, gridRoot + '/api/sync', {
+        method: 'POST', headers: sheetHeaders, body: originalVersion,
+      });
+      assert.equal(stale.status, 409);
+      assert.match(stale.data.error.message, /版本已变化/);
+      const synced = await snapshot();
+      assert.equal(synced.revision, sync1.data.revision);
+      assert.equal((await gridGet('sync/status')).revision, synced.revision);
+      assert.deepEqual(synced.oaRows.map(row => row.ref).sort(), [...initialLibNos].sort());
+      for (const sheetId of ['sheet-1', 'sheet-seq']) {
+        const sheet = synced.payload.sheets.find(s => s.id === sheetId);
+        const refs = Object.entries(sheet.cells).filter(([pos, cell]) => pos.endsWith(':0') && cell.v).map(([, cell]) => cell.v);
+        assert.deepEqual(refs.sort(), [...initialLibNos].sort());
+      }
 
       const sync2 = await reqJson(mainUrl, '/app/gridsheet/api/sync', {
         method: 'POST',
@@ -756,6 +794,7 @@ test(
         body: { documentId: 'demo', baseRevision: sync1.data.revision },
       });
       assert.equal(sync2.status, 200);
+      assert.equal(sync2.data.ok, true);
       assert.equal(sync2.data.stats.added, 0, '重复同步云表绝不重复造行');
 
       // ======================================================================
@@ -833,6 +872,8 @@ test(
       });
       assert.equal(doSign.status, 200);
       assert.equal(doSign.data.document.total, 12000);
+      assert.equal(doSign.data.document.kit, salesOrderView.data.kit);
+      assert.equal(doSign.data.document.serviceType, salesOrderView.serviceType);
 
       // 重试第二次签署返回 409
       const replaySign = await reqJson(portalUrl, '/api/project-sign', {

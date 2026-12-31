@@ -382,8 +382,6 @@ body.filling:has(.toast.on) .bar-in{visibility:hidden}
 .rv-head{gap:6px 18px}
 .rv-head .pg-h{margin:0;flex:1;min-width:0}
 .rv-head>.num{font-size:13px;color:#586961}
-.rv-header .stab{flex-wrap:nowrap;overflow:auto;margin:0;padding:5px 0;border:0;scrollbar-width:thin}
-.rv-header .stab .stb{flex:none;min-height:36px;max-width:65%;white-space:normal;overflow-wrap:anywhere;border-radius:6px}
 .rv-order .pg-h h2{font:650 18px/1.45 var(--san);overflow-wrap:anywhere;letter-spacing:0}
 .rv-order .pg-h strong{font:550 14px/1.5 var(--san);overflow-wrap:anywhere}
 .rv-client{font-size:13px;color:#476054;overflow-wrap:anywhere}
@@ -396,41 +394,55 @@ body.filling:has(.toast.on) .bar-in{visibility:hidden}
 .rv-order .ro-tbl th{white-space:normal;padding:7px 4px;min-width:4em}
 .rv-order .ro-tbl th i{display:block;margin:0}
 .rv-order .ro-tbl [data-rv-row] td{padding:10px 5px;white-space:normal;overflow-wrap:anywhere;max-width:14em}
-.rv-order .ro-tbl [aria-current] td,.rv-order .ro-tbl .rv-decision>td{background:#eaf5ef}
 .rv-order .ro-tbl [aria-current] .ro-sn{box-shadow:inset 3px 0 var(--acc);color:var(--acc)}
-.rv-order .ro-tbl .rv-decision>td{padding:0;white-space:normal;text-align:left}
+.rv-order .ro-tbl :is(.rv-decision,.rv-result)>td{padding:0;white-space:normal;text-align:left;border-bottom:1px solid var(--line);background:#f5f8f6}
+.rv-order .ro-tbl .rv-decision>td{background:#eaf5ef}
 .rv-order .pthumb{width:58px;height:54px;object-fit:contain;background:white;border-radius:5px}
-/* 审核区跟随选中行；横向翻看原表时，按钮留在表格可视范围内。 */
-.rv-audit{position:sticky;left:0;width:100cqi;box-sizing:border-box;cursor:default;padding:12px;scroll-margin-bottom:24px;outline:none}
-.rv-focus{font-size:15px;overflow-wrap:anywhere;margin-bottom:10px}
-.rv-focus span{font-size:13px;color:#586961}
-.rv-order .revbar{margin:0;background:#fff;border-radius:6px}
-.rv-order .revbar-p{border:0;padding:0;flex-wrap:wrap}
-.rv-order .revbar-p .rgb{width:40px;height:40px;border-radius:6px}
-.rv-order .btn{display:inline-flex;justify-content:center;align-items:center;gap:6px}
+/* 操作和回执紧跟各自的样品，横向翻看原表时仍在可视范围内。 */
+.rv-audit,.rv-receipt{position:sticky;left:0;width:100cqi;box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;cursor:default;padding:8px 12px;scroll-margin-bottom:20px;overflow-wrap:anywhere}
+.rv-audit:focus{outline:2px solid var(--acc);outline-offset:-2px}
+.rv-focus{flex-direction:column;align-items:flex-start;gap:2px;max-width:32%;font-size:14px}
+.rv-focus span,.rv-order .revbar-t em,.rv-readonly{font-size:12px;color:#475e52}
+.rv-order .revbar-t{flex:1 1 180px;gap:2px 8px}
+.rv-order .revbar-t b{font-size:13px;white-space:nowrap}
+.rv-order .revbar{margin:0 0 0 auto;gap:8px 14px;padding:0;border:0;background:none;min-width:0}
+.rv-order .revbar-p{border:0;padding:0;gap:5px;flex-wrap:wrap}
+.rv-order .revbar-k{font-size:12px;color:#42574d;margin-right:3px}
+.rv-order .revbar-p .rgb{width:34px;height:34px;border-radius:5px}
+.rv-order .rgb:disabled{cursor:wait}
+.rv-order .btn{display:inline-flex;justify-content:center;align-items:center;gap:5px;min-height:34px;padding:6px 11px;border-radius:5px;font-size:13px;letter-spacing:0}
 .rv-confirmed,.rv-finished{color:var(--acc);font-size:14px;padding:8px 0;overflow-wrap:anywhere}
 .rv-finished{font-size:17px;font-weight:600;border-block:1px solid var(--line);padding:20px 0;margin-bottom:12px}
 @media(max-width:960px){
   .rv-head .pg-h{flex-basis:100%;order:1;gap:2px 8px}
   .rv-client{order:1;flex-basis:100%}
-  .rv-order .ro-tbl,.rv-order .ro-tbl tbody,.rv-order .rv-decision,.rv-order .rv-decision>td{display:block}
+  .rv-order .ro-tbl,.rv-order .ro-tbl tbody,.rv-order :is(.rv-decision,.rv-result),.rv-order :is(.rv-decision,.rv-result)>td{display:block}
   .rv-order .ro-tbl thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .rv-order [data-rv-row]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line)}
-  .rv-order .ro-tbl [data-rv-row] td{display:block;min-width:0;max-width:none;padding:5px 6px;font-size:14px;line-height:1.45;text-align:left}
+  .rv-order .ro-tbl [data-rv-row] td{display:block;min-width:0;max-width:none;padding:4px 6px;font-size:14px;line-height:1.45;text-align:left}
   .rv-order .ro-tbl [data-rv-row] .ro-sn{position:static;grid-column:1/-1;max-width:none;border-right:0;padding-inline:10px}
   .rv-order [data-rv-label]:not(.ro-sn)::before{content:attr(data-rv-label);display:block;color:#53665d;font-size:12px;margin-bottom:3px}
   .rv-order [data-photo-key] .count-read:not(:empty){justify-content:flex-start}
-  .rv-audit{position:static;width:100%;padding:10px}
+  .rv-audit,.rv-receipt{position:static;width:100%;padding:9px 10px;column-gap:12px;scroll-margin-bottom:6px}
 }
 @media(max-height:480px){.rv-header{position:static}}
 @media(max-width:720px){
   .rv-order .pg-in{padding-inline:6px}
   .rv-order .pg-h h2{font-size:16px}
-  .rv-order .revbar .btn{width:100%;margin:0}
-  .rv-order .revbar{gap:10px;padding:10px}
+  .rv-order .rv-focus{flex-direction:row;align-items:baseline;gap:2px 10px;max-width:none;flex-basis:100%}
+  .rv-order .revbar-t{flex-basis:100%}
+  .rv-order .revbar{flex:1 1 100%;gap:6px}
+  .rv-order .revbar .btn{min-height:40px;padding-inline:8px}
+  .rv-order .revbar-p .rgb{width:40px;height:40px}
+  .rv-order .rv-confirmed{padding:0;min-height:40px}
   .rv-order [data-rv-row]{grid-template-columns:repeat(2,minmax(0,1fr))}
   .rv-order .pthumb{width:92px;height:68px}
-  .rv-order .rv-focus{gap:4px 10px}
   .rail .rnav:has(#railReview,#railReviewLogin){overflow-x:auto;justify-content:flex-start}
   .rail .rnav:has(#railReview,#railReviewLogin)>button{flex:none}
+}
+@media(max-width:420px){
+  .rv-order .revbar-k{display:none}
+}
+@media(max-width:359px){
+  .rv-order .revbar-p .rgb{width:36px}
 }

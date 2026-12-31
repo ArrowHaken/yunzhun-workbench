@@ -2412,14 +2412,12 @@
     return p.y + "-" + p.m + "-" + p.d;
   }
 
-  /* 服务名称口径：与后端一致，一律「试剂盒名称 + 单细胞测序服务」。
-     以前手填自由文本，同一件事被写成好几种说法，确认单上看着像几种服务。 */
-  var SERVICE_SUFFIX = "单细胞测序服务";
-  function serviceNameOf(d){
-    d = d || {};
-    var kit = String(d.kit || "").trim();
-    if(kit) return kit + SERVICE_SUFFIX;
-    return String(d.serviceName || "").trim();
+  function serviceNameOf(o){
+    var d=o.data || {},kit=String(d.kit || d.kittype || '').trim();
+    var saved=o.sign?.snapshot?.serviceType || o.sign?.draft?.serviceType || o.serviceType;
+    if(saved)return saved;
+    if(kit && kit!=='分析服务' && F.kitTypes.includes(kit))return kit+'单细胞测序服务';
+    return kit || String(d.serviceName || '').trim();
   }
 
   var VIEW = "project";   /* 进来先看项目表：这是内勤每天最常翻的一张表 */
@@ -3926,7 +3924,7 @@
           orderFact("备注", d.remark) +
           /* 第 3 组：钱。单价不在建单里填，只在已定过价的老单上有值，
              没有就不显示这一格，别让「未定价」占一行。 */
-          orderFact("服务名称", o.parentOrderId?o.serviceType:serviceNameOf(d)) +
+          orderFact("服务名称", serviceNameOf(o)) +
           (extraItem?orderFact('加测量',extraItem.quantity+' '+(extraItem.unit || '')) +
             orderFact('加测单价',priceText(extraItem.unitPrice)) + orderFact('加测金额',priceText(extraItem.total)):'') +
           orderFact("实验单价", priceText(d.expPrice)) +

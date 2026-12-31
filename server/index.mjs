@@ -1703,7 +1703,13 @@ export async function createProductionWorkbench(options = {}) {
 
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (subPath === '/' || subPath === '/index.html' || /^\/d\/[\w-]+\/?$/.test(subPath)) {
-        return sendHtml(res, withMemberOptions(gridsheetFiles.get('index.html').body, await memberChoices()));
+        let html = gridsheetFiles.get('index.html').body;
+        // 直接刷新 /d/<id> 时，相对资源也要回到云表根目录，保留网关前缀。
+        if (subPath.startsWith('/d/')) {
+          const root = subPath.endsWith('/') ? '../../' : '../';
+          html = html.replace(/\b(src|href)="\.\//g, `$1="${root}`);
+        }
+        return sendHtml(res, withMemberOptions(html, await memberChoices()));
       }
       const assetKey = subPath.slice(1);
       if (gridsheetFiles.has(assetKey)) return sendAsset(res, gridsheetFiles.get(assetKey));
@@ -1723,7 +1729,7 @@ export async function createProductionWorkbench(options = {}) {
         );
         cachedLab = labBundle.lab;
         const api = workbookApi(books, readBody, { get: () => cachedLab, commit: () => {} });
-        return api(req, res, gridPath, (b) => jsonOut(res, 200, b), jsonOut);
+        return api(req, res, gridPath, (body) => jsonOut(res, 200, { ok: true, ...body }), jsonOut);
       }
 
       // 写入工作簿或与实验台双向同步：在单一 PostgreSQL 事务中原子落盘
@@ -1752,7 +1758,7 @@ export async function createProductionWorkbench(options = {}) {
             res,
             gridPath,
             (body) => {
-              resp = { kind: 'json', code: 200, body };
+              resp = { kind: 'json', code: 200, body: { ok: true, ...body } };
             },
             (_r, code, body) => {
               resp = { kind: 'json', code, body };

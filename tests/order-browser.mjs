@@ -46,7 +46,7 @@ async function check(width){
     const text=await $('#say').inputValue();
     assert.match(text,/林书妍，您好！我是云准的周明远。.*单位和联系人.*样本数量.*必填.*正整数.*样本名称.*选填/s);
     const {messages}=await read('/sales/api/notification-templates',seller2);
-    assert.equal(text,messages.invite.replaceAll('{客户}','林书妍').replaceAll('{销售}','周明远').replaceAll('{服务}',service));
+    assert.equal(text,messages.invite.replaceAll('{客户}','林书妍').replaceAll('{销售}','周明远').replaceAll('{服务}',service+'单细胞测序服务'));
     assert.doesNotMatch(text,/老师老师|待生成|7138|undefined/);
     await shot('send');
     await $('#btnCopy').click();await page.waitForFunction(()=>window.copied);

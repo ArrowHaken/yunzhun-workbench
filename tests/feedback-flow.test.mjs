@@ -20,6 +20,23 @@ test('交表留底：普通草稿不生成版本，云表推送改动保留新�
   assert.deepEqual(log.map(r=>[r.stage,r.ref,r.values.note]),[['seq','01','待核对'],['seq','01','已核对']]);
 });
 
+test('主单按登记型号生成服务全称，不改变计费分类、分析服务或既有分项',()=>{
+  const kit='10X 3端 v3.1',full=kit+'单细胞测序服务';
+  const doc=(data,order={},intake={})=>projectDocument({orders:[]},
+    {data,unitPrice:150.25,quantity:3,...order},{confirmed:true,intake},'TEST');
+  for(const row of [doc({kit}),doc({kittype:kit}),doc({kit:'  '},{},{kit}),doc({},{quoteServiceName:kit})]){
+    assert.deepEqual([row.kit,row.serviceType,row.category,row.total],[kit,full,'实验',450.75]);
+  }
+  assert.equal(doc({kit},{serviceType:'分析服务',pureAnalysis:true}).serviceType,'分析服务');
+  assert.equal(doc({kit},{parentOrderId:'main',serviceType:'加测服务'}).serviceType,'加测服务');
+  assert.equal(doc({kit:'历史自定义'}).serviceType,'历史自定义');
+  assert.equal(doc({kit:full}).serviceType,full);
+  assert.equal(doc({}).serviceType,'检测/分析服务');
+  const serviceItems=[{category:'实验',serviceType:'原服务',quantity:2,unitPrice:120,total:240}];
+  const previous=doc({kit},{serviceType:'原组合',serviceItems});
+  assert.deepEqual([previous.serviceType,previous.items,previous.total],['原组合',serviceItems,240]);
+});
+
 test('销售代填到客户签认：计划、重做、交表历史、补测、加测与按原样本追加分析',{skip:!process.env.YZ_UI_ROOT},async t=>{
   let store;
   const app=demo({original:true,liveUI:true,financeExamples:false,checkpoint:s=>{store=s;}}).listen(0,'127.0.0.1');
@@ -82,6 +99,7 @@ test('销售代填到客户签认：计划、重做、交表历史、补测、�
   assert.equal(records.at(-1).stage,'order');
   const link=await issue(),auth={'x-view-token':new URL(link.url).searchParams.get('sign')};
   const {document}=await api('/customer/api/project-sign',null,auth);
+  assert.equal(document.kit,'10X 3端 v3.1');assert.equal(document.serviceType,'10X 3端 v3.1单细胞测序服务');
   assert.equal(document.total,4000);assert.equal(document.quantity,4);assert.ok(document.planNote.includes('D 未通过'));
   assert.deepEqual(document.samples,['A-1','A-2','B','C']);
   assert.equal(document.customerContact,'联系人');assert.doesNotMatch(JSON.stringify(document),/emul|乳化|sourceSampleId/);
