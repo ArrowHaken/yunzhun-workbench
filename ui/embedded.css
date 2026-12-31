@@ -1,0 +1,22 @@
+/* Standalone pages keep their own branding. */
+.yz-embedded[data-yz-view=lab] #rail .yz-lab-brand,
+.yz-embedded[data-yz-view=staff] .brand,
+.yz-embedded[data-yz-view=sales] .top h1,
+.yz-embedded[data-yz-view=customer] .row1 .brand,
+.yz-embedded[data-yz-view=ledger] .brand .mark{display:none!important}
+.yz-embedded[data-yz-view=ledger] .brand h1{border:0;padding:0}
+.yz-embedded[data-yz-view=lab] #rail .rnav,.yz-embedded[data-yz-view=sales] #sectNav{margin-left:0}
+.yz-embedded[data-yz-view=customer] #steps{margin-left:0}
+@media(max-width:700px){
+  .yz-embedded[data-yz-view=customer] .row1 #chip{display:flex;align-items:center;min-height:50px;min-width:0;text-align:left;font-size:14px}
+  .yz-embedded[data-yz-view=customer] #switchAccount{margin-block:6px}
+}
+@media(min-width:810px){
+  .yz-embedded[data-yz-view=sales] .top{height:55px}
+  .yz-embedded[data-yz-view=lab] #rail:has(.rnav){height:55px;min-height:55px}
+}
+@media(max-width:809px){
+  .yz-embedded[data-yz-view=sales] .top{height:48px}
+  .yz-embedded[data-yz-view=sales] .top:before{content:'销售工作台';font-size:15px;color:var(--yz-ink);font-weight:600}
+  .yz-embedded[data-yz-view=sales] .top #mySignature{font-size:13px;width:auto;gap:4px}
+}

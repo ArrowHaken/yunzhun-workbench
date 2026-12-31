@@ -4,6 +4,7 @@ import { join, dirname, resolve, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
+import { present } from '../ui/page.mjs';
 
 import { createDbPool, initDatabase } from './db.mjs';
 import { createPrivateFileStore } from './files.mjs';
@@ -219,7 +220,7 @@ function loadGridsheetStaticAssets(uiRoot) {
     .replace("var BASE = '/yunzhun-gridsheet';", "var BASE = window.__YZ_BASE__ || '/app/gridsheet';")
     .replace('<head>', `<head><script>window.YZ_IDENTITY_COLUMNS=${JSON.stringify(identityColumns)}</script>`);
 
-  files.set('index.html', { type: 'text/html; charset=utf-8', body: html });
+  files.set('index.html', { type: 'text/html; charset=utf-8', body: present('grid', html) });
 
   for (const [, asset] of html.matchAll(/(?:src|href)="\.\/(assets\/[\w-]+\.(?:js|css|svg))"/g)) {
     let content = fs.readFileSync(join(gridRel, asset), 'utf8');
@@ -469,27 +470,27 @@ export async function createProductionWorkbench(options = {}) {
   });
 
   // 预加载静态资源模板
-  const consoleIndexRaw = fs
+  const consoleIndexRaw = present('console', fs
     .readFileSync(join(REPO_ROOT, 'yunzhun-console', 'public', 'index.html'), 'utf8')
-    .replace('title="当前为独立环境，未连接正式业务库"', 'title="云准工作台 · 正式环境"');
+    .replace('title="当前为独立环境，未连接正式业务库"', 'title="云准工作台 · 正式环境"'));
   const consoleShellRaw = fs.readFileSync(join(REPO_ROOT, 'yunzhun-console', 'public', 'shell.js'), 'utf8');
   const defaultPortalFallback = `https://artifact.catsco.cn/${portalAppId}/`;
-  const staffIndexRaw = fs
+  const staffIndexRaw = present('staff', fs
     .readFileSync(join(REPO_ROOT, 'yunzhun-staff-desk', 'index.html'), 'utf8')
-    .replaceAll('https://artifact.catsco.cc/yunzhun-customer-portal/', defaultPortalFallback);
-  const staffContractsRaw = fs.readFileSync(join(REPO_ROOT, 'yunzhun-staff-desk', 'contracts.html'), 'utf8');
+    .replaceAll('https://artifact.catsco.cc/yunzhun-customer-portal/', defaultPortalFallback));
+  const staffContractsRaw = present('contracts', fs.readFileSync(join(REPO_ROOT, 'yunzhun-staff-desk', 'contracts.html'), 'utf8'));
   const memberOptionsJs = fs.readFileSync(join(REPO_ROOT, 'yunzhun-staff-desk', 'member-options-settings.js'), 'utf8');
-  const salesHtmlRaw = buildProductionSalesHtml(
+  const salesHtmlRaw = present('sales', buildProductionSalesHtml(
     fs
       .readFileSync(join(REPO_ROOT, 'yunzhun-staff-desk', 'sales.html'), 'utf8')
       .replaceAll('https://artifact.catsco.cc/yunzhun-customer-portal/', defaultPortalFallback)
-  );
-  const customerHtmlRaw = fs.readFileSync(join(REPO_ROOT, 'yunzhun-customer-view', 'index.html'), 'utf8');
+  ));
+  const customerHtmlRaw = present('customer', fs.readFileSync(join(REPO_ROOT, 'yunzhun-customer-view', 'index.html'), 'utf8'));
   const confirmationFormsJs = fs.readFileSync(join(REPO_ROOT, 'yunzhun-customer-view', 'confirmation-forms.js'), 'utf8');
-  const cleanIndexLedgerHtml = buildCleanIndexLedgerHtml(
+  const cleanIndexLedgerHtml = present('ledger', buildCleanIndexLedgerHtml(
     fs.readFileSync(join(REPO_ROOT, 'yunzhun-index-ledger', 'index.html'), 'utf8')
-  );
-  const outsourceHtmlRaw = fs.readFileSync(join(REPO_ROOT, 'yunzhun-outsource', 'index.html'), 'utf8');
+  ));
+  const outsourceHtmlRaw = present('outsource', fs.readFileSync(join(REPO_ROOT, 'yunzhun-outsource', 'index.html'), 'utf8'));
 
   const labRawFields = fs.readFileSync(join(uiRoot, 'yunzhun-light-oa', 'fields.js'), 'utf8');
   const labRawIndex = fs.readFileSync(join(uiRoot, 'yunzhun-light-oa', 'index.html'), 'utf8');
@@ -503,10 +504,10 @@ export async function createProductionWorkbench(options = {}) {
       }
     }).observe(document.documentElement,{childList:true,subtree:true});
   </script>`;
-  const labHtml = labRawIndex
+  const labHtml = present('lab', labRawIndex
     .replace('</head>', `${labPreviewGuard}</head>`)
-    .replace('</body>', `${LAB_PHOTO_PAIR_WIDGET}</body>`);
-  const labReviewHtml = labRawIndex.replace('</head>', `${labPreviewGuard}</head>`);
+    .replace('</body>', `${LAB_PHOTO_PAIR_WIDGET}</body>`));
+  const labReviewHtml = present('review', labRawIndex.replace('</head>', `${labPreviewGuard}</head>`));
 
   const labStaticMap = new Map([
     ['assets/catsco-standard-footer.css', { type: 'text/css; charset=utf-8', body: fs.readFileSync(join(uiRoot, 'yunzhun-light-oa', 'assets', 'catsco-standard-footer.css'), 'utf8') }],
@@ -514,7 +515,7 @@ export async function createProductionWorkbench(options = {}) {
     ['sync.js', { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(join(uiRoot, 'yunzhun-light-oa', 'sync.js'), 'utf8') }],
     ['collaboration.js', { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(join(uiRoot, 'yunzhun-light-oa', 'collaboration.js'), 'utf8') }],
     ['app.js', { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'app.js'), 'utf8') }],
-    ['photos.html', { type: 'text/html; charset=utf-8', body: fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'photos.html'), 'utf8') }],
+    ['photos.html', { type: 'text/html; charset=utf-8', body: present('photos', fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'photos.html'), 'utf8')) }],
     ['order-list.css', { type: 'text/css; charset=utf-8', body: fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'order-list.css'), 'utf8') }],
     ['order-icons.svg', { type: 'image/svg+xml', body: fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'order-icons.svg'), 'utf8') }],
     ['order-panel.js', { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'order-panel.js'), 'utf8') }],
@@ -826,7 +827,7 @@ export async function createProductionWorkbench(options = {}) {
       return jsonOut(res, 403, { ok: false, error: '仅超级管理员可访问成员与权限管理' });
     }
     if ((req.method === 'GET' || req.method === 'HEAD') && (subPath === '/' || subPath === '/index.html')) {
-      return sendHtml(res, renderAdminPanelHtml());
+      return sendHtml(res, present('members', renderAdminPanelHtml()));
     }
     if (req.method === 'GET' && subPath === '/member-options-settings.js') {
       return sendAsset(res, { type: 'text/javascript; charset=utf-8', body: memberOptionsJs });
