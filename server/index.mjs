@@ -1401,17 +1401,22 @@ export async function createProductionWorkbench(options = {}) {
   // --------------------------------------------------------------------------
   // 处理实验工作台 (/app/lab-oa/*)
   // --------------------------------------------------------------------------
-  async function handleLabArea(req, res, subPath, account) {
-    const canReviewGrades = Boolean(account.isAdmin || account.roles.includes('reviewer'));
-    const viewer = {
+  function labViewer(account) {
+    const supervisor = account.roles.includes('reviewer');
+    return {
+      ...account.permissions,
       ok: true,
       id: account.id,
       name: account.displayName,
       username: account.displayName,
       role: 'staff',
-      canReviewGrades,
-      ...account.permissions,
+      canReviewGrades: account.isAdmin || supervisor,
+      canReviewOwnGrades: supervisor,
     };
+  }
+
+  async function handleLabArea(req, res, subPath, account) {
+    const viewer = labViewer(account);
 
     // 静态文件
     if (req.method === 'GET' || req.method === 'HEAD') {
@@ -1524,7 +1529,8 @@ export async function createProductionWorkbench(options = {}) {
         viewer: {
           id: account.id,
           username: account.displayName,
-          canReviewGrades,
+          canReviewGrades: viewer.canReviewGrades,
+          canReviewOwnGrades: viewer.canReviewOwnGrades,
           reviewLogin: false,
         },
       });
@@ -1581,20 +1587,23 @@ export async function createProductionWorkbench(options = {}) {
 
             const isReview = body.action === 'grade_review';
             if (isReview) {
-              if (!canReviewGrades) {
+              // 排队期间角色可能已被撤销，审核和授权写入按同一顺序锁定数据库中的账号。
+              const { rows } = await client.query(`SELECT * FROM yz.accounts WHERE id = $1 AND status = 'active' FOR SHARE`, [account.id]);
+              const reviewer = rows.length ? labViewer(auth.formatAccount(rows[0])) : null;
+              if (!reviewer?.canReviewGrades) {
                 resp = [403, { ok: false, error: '当前账号无评级审核权限，请联系管理员授权' }];
                 return;
               }
-              if (body.rev !== lab.rev) {
+              const targetSample = lab.SAMPLES.find((s) => s.id === body.sampleId);
+              if (body.rev !== lab.rev || targetSample?.st?.dissoc?.state !== '待审核') {
                 resp = [409, { ok: false, error: '记录已更新，请重新核对' }];
                 return;
               }
-              const targetSample = lab.SAMPLES.find((s) => s.id === body.sampleId);
-              if (!mayReview(lab, targetSample, viewer)) {
-                resp = [403, { ok: false, error: '提交人不能审核本人提交的样本，请由其他审核人复核' }];
+              if (!mayReview(lab, targetSample, reviewer)) {
+                resp = [403, { ok: false, error: '当前账号不能审核这条记录' }];
                 return;
               }
-              const next = reviewScenario(lab, body, viewer);
+              const next = reviewScenario(lab, body, reviewer);
               if (!next) {
                 resp = [409, { ok: false, error: '样本资料尚未齐全或状态已变更，请刷新核对' }];
                 return;
@@ -1603,16 +1612,16 @@ export async function createProductionWorkbench(options = {}) {
                 targetSample?.st?.dissoc?.submittedById ||
                 targetSample?.st?.dissoc?.by ||
                 'unknown-submitter';
-              const finalState = recordOperationStarts(lab, next, viewer);
+              const finalState = recordOperationStarts(lab, next, reviewer);
               await commitLabInTx(client, finalState, {
                 storeRef: store,
                 gradeAudit: {
                   orderId: targetSample.oid,
                   sampleId: targetSample.id,
                   grade: String(body.grade || '').trim().toUpperCase(),
-                  submitterId: submitterId === viewer.id ? `${submitterId}` : submitterId,
-                  reviewerId: viewer.id,
-                  reviewerName: viewer.name,
+                  submitterId,
+                  reviewerId: reviewer.id,
+                  reviewerName: reviewer.name,
                 },
               });
               resp = [200, { ok: true, rev: cachedLab.rev, state: cachedLab }];

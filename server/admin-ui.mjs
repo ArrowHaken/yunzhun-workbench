@@ -282,7 +282,7 @@ input[type="text"]{height:30px;padding:0 8px;border:1px solid var(--line);border
   <header>
     <div>
       <h1>成员、角色权限与拍照设备管理</h1>
-      <div class="sub">员工登录 CatsCo 打开工作台后自动出现在下方列表。支持一人兼任多角色；「实验主管」包含「实验员」全部操作权限并拥有风险样本评级复核权（服务端强制「本人提交样本禁自审」及「销售禁代客户确认/签署」）。</div>
+      <div class="sub">员工首次登录 CatsCo 工作台后会出现在下方列表，可兼任多个角色。「实验主管」拥有实验员全部权限，可审核本账号和其他账号提交的评级。销售不能代客户确认或签署。</div>
     </div>
     <button class="btn sec" type="button" id="refreshBtn">刷新列表</button>
   </header>
@@ -509,7 +509,7 @@ function renderAccounts() {
   tbody.innerHTML = state.accounts.map(acc => {
     const statusLabel = { active: '已启用', pending: '待审批', disabled: '已停用' }[acc.status] || acc.status;
     const roleChecks = ROLE_LABELS.map(([k, label]) =>
-      '<label' + (k === 'reviewer' ? ' title="拥有实验员全部操作权限 + 风险样本评级复核权"' : '') + '><input type="checkbox" data-role="' + k + '" onchange="onRoleCheckChange(this)"' + (acc.roles.includes(k) ? ' checked' : '') + '> ' + label + '</label>'
+      '<label' + (k === 'reviewer' ? ' title="包含实验员权限，可审核本账号和其他账号提交的评级"' : '') + '><input type="checkbox" data-role="' + k + '" onchange="onRoleCheckChange(this)"' + (acc.roles.includes(k) ? ' checked' : '') + '> ' + label + '</label>'
     ).join('');
     const permChecks = PERM_LABELS.map(([k, label]) =>
       '<label><input type="checkbox" data-perm="' + k + '"' + (acc.permissions[k] ? ' checked' : '') + '> ' + label + '</label>'

@@ -6,6 +6,7 @@ export function mayReview(state,sample,viewer){
   const stage=sample?.st?.dissoc,order=state.ORDERS.find(o=>o.id===sample?.oid);
   if(!order || order.arch?.at || order.archivedAt || order.voided || order.deletedAt || order.cancelled ||
       stage?.state!=='待审核' || sample.sourceSampleId || sample.voided || sample.deletedAt || state.D?.[sample.id]?.voided)return false;
+  if(viewer.canReviewOwnGrades===true)return true;
   return stage.submittedById ? stage.submittedById!==viewer.id : (stage.review?.by || stage.by)!==viewer.name;
 }
 

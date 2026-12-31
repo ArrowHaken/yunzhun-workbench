@@ -14,7 +14,7 @@
 
 ### 生产后端与运维目录
 
-- `server/migrations/001_init_schema.sql`：PostgreSQL 16 关系表结构（含乐观锁版本锚点、整数分财务账本、实验评级硬件禁自审约束、系统准入设置与安全审计表）。
+- `server/migrations/`：PostgreSQL 16 关系表结构、乐观锁版本锚点、整数分财务账本、系统准入设置与安全审计表。服务启动按顺序执行 `001` 和 `002`；后者仅允许已启用的实验主管审核同账号提交的评级，保留双方真实账号。
 - `server/db.mjs` / `server/files.mjs` / `server/repository.mjs`：数据库连接池、原子 `fsync` 私有原件仓及领域双向持久化。
 - `server/auth.mjs` / `server/admin-ui.mjs`：CatsCo `/_gateway/me` 身份核验、角色权限（`超管 / 内勤 / 销售 / 实验员 / 实验主管`）、测试期免审批网页开关与实验室手机 6 位配对码鉴权。
 - `server/index.mjs`：单进程三端口生产 HTTP 宿主（严格遵循事务 `COMMIT` 成功后延迟发送 HTTP 响应）。

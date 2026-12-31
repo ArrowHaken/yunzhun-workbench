@@ -416,11 +416,12 @@
   function canReviewSample(sm,grade=pendingGrade(sm)) {
     var reviewer=isGradeReviewer()?labViewer:previewReviewer();
     if (!reviewer?.id || !grade) return false;
+    if (isGradeReviewer() && reviewer.canReviewOwnGrades===true) return true;
     var stage=sm.st.dissoc;
     return stage.submittedById ? stage.submittedById!==reviewer.id : (stage.review?.by || stage.by)!==(reviewer.username || reviewer.name);
   }
   function visibleInReview(sm) {
-    // 待审是记录状态；禁自审只限制确认操作，不能从待审清单扣掉本账号提交的记录。
+    // 待审是记录状态，确认权限只影响操作，不改变待审数量。
     return isGradeReviewer() || (F.previewFlow && labViewer?.id) ? pendingGrade(sm) : null;
   }
   /* 按样本算等级：样本自己的解离数据 + 它所属订单的部位/物种。
@@ -487,7 +488,7 @@
     var targets=actionable.length?actionable:rows, target=targets.find(r=>r.sm.id===CUR) || targets[0];
     var other=pending.length-actionable.length;
     return '<div class="rv-notice" role="status"><strong>本单 '+pending.length+' 份待审核</strong>'+
-      (other?'<span>'+other+' 份'+(isGradeReviewer() || previewReviewer()?'由本账号提交，':'')+'需其他审核账号处理</span>':'')+
+      (other?'<span>'+other+' 份需由实验主管或其他审核账号处理</span>':'')+
       (target?'<button type="button" class="btn mini pri" data-rv-open="'+esc(target.sm.id)+'">进入评级审核</button>':'')+'</div>';
   }
 
@@ -1536,7 +1537,9 @@
     if (version!==identityVersion) return;
     clearTimeout(reviewExpiry);
     if (viewer?.expiresAt) reviewExpiry=setTimeout(loadMe,Math.max(1000,viewer.expiresAt-Date.now()+100));
-    if (labViewer?.id===viewer?.id && labViewer?.canReviewGrades===viewer?.canReviewGrades && labViewer?.reviewLogin===viewer?.reviewLogin && labViewer?.reviewDesk?.id===viewer?.reviewDesk?.id) return;
+    if (labViewer?.id===viewer?.id && labViewer?.canReviewGrades===viewer?.canReviewGrades &&
+        labViewer?.canReviewOwnGrades===viewer?.canReviewOwnGrades && labViewer?.reviewLogin===viewer?.reviewLogin &&
+        labViewer?.reviewDesk?.id===viewer?.reviewDesk?.id) return;
     reviewSession=null;
     labViewer=viewer;
     ME=String(viewer?.username || viewer?.name || '').trim();
@@ -5932,7 +5935,7 @@
           '<button type="button" class="rgb'+(choice===g?' on':'')+'" data-grade-set="'+g+'" aria-pressed="'+(choice===g)+'">'+g+'</button>').join('')+
         '</div><button class="btn pri" type="button" data-grade-review>'+orderIcon('Check')+'确认评级</button></div>';
       else audit+='<span class="ro-tag wait-rev">待审核 · 只读</span>'+
-        (isGradeReviewer() || previewReviewer()?' 本账号提交，需其他审核账号复核':'');
+        (isGradeReviewer() || previewReviewer()?' 本账号提交，需实验主管或其他审核账号复核':'');
       var body=readonlyTableHTML('dissoc',{oid,sid,d:active.d,audit:audit+'</section>'});
       h+='<div class="sbody is-ro">'+body+'</div>';
     } else {

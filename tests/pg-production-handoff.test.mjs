@@ -255,6 +255,7 @@ test(
       }
       const operatorMe = await reqJson(mainUrl, '/app/lab-oa/api/me', { headers: operatorHeaders });
       assert.equal(operatorMe.data.viewer.canReviewGrades, false);
+      assert.equal(operatorMe.data.viewer.canReviewOwnGrades, false);
 
       // 验证手机拍照端双模鉴权：未配对 401 -> 配对码兑换 -> 成功访问 -> 超管吊销后立即 401
       const unauthPhoto = await reqJson(photoUrl, '/api/photo-needs');
@@ -452,7 +453,7 @@ test(
       assert.equal(custOrdersAfterReview.data.orders[0].id, mainOrderId);
 
       // ======================================================================
-      // 2. 验收项二：双窗口乐观锁冲突、实验提交人禁自审、计划拆份“2份->1份->重启->2份”复用原号
+      // 2. 验收项二：双窗口乐观锁冲突、实验主管同账号审核、计划拆份“2份->1份->重启->2份”复用原号
       // ======================================================================
       const st0 = labState1.data.state;
       const labOrderId = st0.ORDERS[0].id;
@@ -516,37 +517,48 @@ test(
       });
       assert.equal(submitDissoc.status, 200);
 
-      // 禁自审测试：普通实验员无审核角色 -> 403；即使临时给实验员小王加上 reviewer 角色，审核自己提交的样本也必须被 403 拒绝！
-      const noRoleReview = await reqJson(mainUrl, '/app/lab-oa/api/state', {
-        method: 'POST',
-        headers: testViewerHeader(labOpViewer),
-        body: { action: 'grade_review', rev: submitDissoc.data.rev, sampleId: s1.id, grade: 'B' },
+      const review = (viewer, rev, sampleId) => reqJson(mainUrl, '/app/lab-oa/api/state', {
+        method: 'POST', headers: testViewerHeader(viewer),
+        body: { action: 'grade_review', rev, sampleId, grade: 'B' },
       });
-      assert.equal(noRoleReview.status, 403);
+      const setLabRoles = roles => reqJson(mainUrl, `/app/admin/api/accounts/${labOpAcc.id}`, {
+        method: 'PUT', headers: adminHeaders,
+        body: { ...grantConfigs.find(([id]) => id === labOpAcc.id)[1], roles },
+      });
+      const submittedRev = submitDissoc.data.rev;
+      assert.equal((await review(labOpViewer, submittedRev, s1.id)).status, 403);
+      assert.equal((await setLabRoles(['lab', 'admin'])).status, 200);
+      const adminOnly = await reqJson(mainUrl, '/app/lab-oa/api/me', { headers: operatorHeaders });
+      assert.equal(adminOnly.data.viewer.canReviewGrades, true);
+      assert.equal(adminOnly.data.viewer.canReviewOwnGrades, false);
+      assert.equal((await review(labOpViewer, submittedRev, s1.id)).status, 403);
 
-      await reqJson(mainUrl, `/app/admin/api/accounts/${labOpAcc.id}`, {
-        method: 'PUT',
-        headers: testViewerHeader(adminViewer),
-        body: { displayName: '实验员小王', status: 'active', roles: ['lab', 'reviewer'], permissions: { canWriteArchive: true } },
-      });
-      const selfReviewTry = await reqJson(mainUrl, '/app/lab-oa/api/state', {
-        method: 'POST',
-        headers: testViewerHeader(labOpViewer),
-        body: { action: 'grade_review', rev: submitDissoc.data.rev, sampleId: s1.id, grade: 'B' },
-      });
-      assert.equal(selfReviewTry.status, 403, '提交人严禁自审本人提交的样本');
-
-      // 审核人老李逐份完成评级审核
-      let revNo = submitDissoc.data.rev;
-      for (const sm of [s1, s2]) {
-        const revRes = await reqJson(mainUrl, '/app/lab-oa/api/state', {
-          method: 'POST',
-          headers: testViewerHeader(reviewerViewer),
-          body: { action: 'grade_review', rev: revNo, sampleId: sm.id, grade: 'B' },
-        });
-        assert.equal(revRes.status, 200);
-        revNo = revRes.data.rev;
-      }
+      assert.equal((await setLabRoles(['reviewer'])).status, 200);
+      const supervisor = await reqJson(mainUrl, '/app/lab-oa/api/me', { headers: operatorHeaders });
+      assert.equal(supervisor.data.viewer.canReviewOwnGrades, true);
+      const selfReview = await review(labOpViewer, submittedRev, s1.id);
+      assert.equal(selfReview.status, 200, '实验主管可审核本账号提交的记录');
+      const reviewed = selfReview.data.state.SAMPLES.find(s => s.id === s1.id).st.dissoc;
+      assert.equal(reviewed.submittedById, labOpAcc.id);
+      assert.equal(reviewed.review.byId, labOpAcc.id);
+      const reviewedRev = selfReview.data.rev;
+      assert.equal((await review(labOpViewer, submittedRev, s2.id)).status, 409, '旧版本不能覆盖审核结果');
+      assert.equal((await review(labOpViewer, reviewedRev, s1.id)).status, 409, '不能重复审核');
+      assert.equal((await setLabRoles(['lab'])).status, 200);
+      assert.equal((await review(labOpViewer, reviewedRev, s2.id)).status, 403, '撤销主管角色立即生效');
+      await assert.rejects(wb.pool.query(
+        `INSERT INTO yz.lab_grade_reviews (id, lab_order_id, sample_id, grade, submitter_id, reviewer_id, lab_rev)
+         VALUES ($1, $2, $3, 'B', $4, $4, $5)`, [randomUUID(), labOrderId, s2.id, labOpAcc.id, reviewedRev]
+      ), { code: '23514', constraint: 'chk_yz_supervisor_grade_review' });
+      assert.equal((await review(reviewerViewer, reviewedRev, s2.id)).status, 200, '另一主管可跨账号审核');
+      const readAudits = async () => (await wb.pool.query(
+        'SELECT sample_id, submitter_id, reviewer_id FROM yz.lab_grade_reviews WHERE lab_order_id=$1 ORDER BY lab_rev', [labOrderId]
+      )).rows;
+      const audits = [
+        { sample_id: s1.id, submitter_id: labOpAcc.id, reviewer_id: labOpAcc.id },
+        { sample_id: s2.id, submitter_id: labOpAcc.id, reviewer_id: revAcc.id },
+      ];
+      assert.deepEqual(await readAudits(), audits);
 
       // 销售获取质检报告码、标记已发报告，并发计划将样本 1 拆为 2 份、样本 2 做 0 份（共 2 份执行量，刚好总价 12,000 元！）
       const salesAfterQc = await reqJson(mainUrl, '/app/sales/api/orders', { headers: testViewerHeader(salesViewer) });
@@ -1058,6 +1070,7 @@ test(
       portalUrl = booted.portalUrl;
 
       const restoredBook = (await reqJson(mainUrl, '/app/staff-desk/api/settlement', { headers: testViewerHeader(staffViewer) })).data;
+      assert.deepEqual(await readAudits(), audits, '撤权、重启和恢复后仍保留双方真实账号');
       const restoredClient = restoredBook.clients.find((c) => c.customerId === tempCust.id);
       assert.equal(restoredClient.actualIncome, 12000);
       assert.equal(restoredClient.netReceived, 11860);

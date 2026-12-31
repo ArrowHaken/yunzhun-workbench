@@ -134,15 +134,27 @@ try{
   viewer={id:'other',name:'虚构审核人',canReviewGrades:true};
   state=fixture(['own',pending],['own2',pending],['own3',pending],['done',passed],['draft',{}]);
   await page.reload();await badge(3);await enter();
-  assert.match(await $('.rv-notice').innerText(),/3 份由本账号提交，需其他审核账号处理/);
+  assert.match(await $('.rv-notice').innerText(),/3 份需由实验主管或其他审核账号处理/);
   await $('[data-rv-open]').click();
-  await $('.rv-audit').filter({hasText:'本账号提交，需其他审核账号复核'}).waitFor();
+  await $('.rv-audit').filter({hasText:'本账号提交，需实验主管或其他审核账号复核'}).waitFor();
   assert.equal(await $('[data-grade-review],[data-grade-set]').count(),0);
   assert.equal(await $('[data-rv-pick]').count(),3);
   await $('[data-rv-back]').click();await badge(3);
   assert.equal(await $('[data-rv-sid]').count(),3);
   assert.equal(await $('.rv-action').filter({hasText:'查看'}).count(),3);
   assert.match(await $('[data-rv-sid="own"]').innerText(),/本账号提交 · 只读/);
+  viewer={...viewer,canReviewOwnGrades:true};
+  await refresh();await badge(3);
+  await $('.rv-action').filter({hasText:'审核'}).nth(2).waitFor();
+  assert.deepEqual(await $('.rv-action').allTextContents(),['审核','审核','审核']);
+  await $('[data-rv-sid="own"] .rv-action').click();
+  await $('[data-grade-review]').waitFor();
+  assert.equal(await $('[data-grade-set]').count(),4);
+  assert.doesNotMatch(await $('.rv-audit').innerText(),/只读/);
+  viewer={...viewer,canReviewOwnGrades:false};
+  await refresh();await badge(3);
+  await $('.rv-action').filter({hasText:'查看'}).nth(2).waitFor();
+  assert.equal(await $('[data-grade-review],[data-grade-set]').count(),0);
   const submitted={...pending,submittedById:'submitter'};
   state=fixture(['own',pending],['item',submitted]);
   await page.goto(base+'?standard');await badge(2);
@@ -168,5 +180,5 @@ try{
   state.ORDERS[0].archivedAt='test';state.rev++;
   await refresh();await badge(0);await $('.rv-list .al-empty').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS 详情与列表、回执与刷新、缺项与草稿、免审与已审、保存失败、自审隔离、窄屏');
+  console.log('PASS 详情与列表、回执与刷新、缺项与草稿、免审与已审、保存失败、主管同账号审核与撤权、窄屏');
 }finally{await browser.close();}

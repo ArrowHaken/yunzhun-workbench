@@ -43,11 +43,28 @@ test('审核账号未配置或与填表人同账号时不开放审核',async()=>
   }
 });
 
-test('审核人不能审自己提交的行；旧记录按提交人姓名核对',()=>{
+test('仅有跨账号审核权时不能审本账号提交的行；旧记录按提交人姓名核对',()=>{
   const state={ORDERS:[{id:'o'}]},viewer={ok:true,id:reviewAccount.id,name:reviewAccount.name,canReviewGrades:true};
   const check=by=>mayReview(state,{oid:'o',st:{dissoc:{state:'待审核',...by}}},viewer);
   assert.equal(check({submittedById:viewer.id,by:'改名前'}),false);
   assert.equal(check({by:viewer.name}),false);
   assert.equal(check({review:{by:viewer.name}}),false);
   assert.equal(check({submittedById:operator.id,by:operator.name}),true);
+});
+
+test('实验主管可审核本账号的新旧待审记录，仍需有效身份、审核权限和待审状态',()=>{
+  const viewer={...operator,canReviewGrades:true,canReviewOwnGrades:true};
+  const state={ORDERS:[{id:'o'}]};
+  const sample={id:'s',oid:'o',st:{dissoc:{state:'待审核',submittedById:viewer.id}}};
+  assert.equal(mayReview(state,sample,viewer),true);
+  for(const legacy of [{by:viewer.name},{review:{by:viewer.name}}]){
+    assert.equal(mayReview(state,{...sample,st:{dissoc:{state:'待审核',...legacy}}},viewer),true);
+  }
+  for(const invalid of [{ok:false},{id:''},{name:''},{canReviewGrades:false}]){
+    assert.equal(mayReview(state,sample,{...viewer,...invalid}),false);
+  }
+  for(const invalid of [{voided:true},{sourceSampleId:'s0'},{st:{dissoc:{state:'已提交'}}}]){
+    assert.equal(mayReview(state,{...sample,...invalid},viewer),false);
+  }
+  assert.equal(mayReview({ORDERS:[{id:'o',archivedAt:'test'}]},sample,viewer),false);
 });
