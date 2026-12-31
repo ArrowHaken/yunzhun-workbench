@@ -18,19 +18,26 @@ const lab=['collabNotice','pager','meta','chip','steps','rail','sheet','shIn','s
   window.FIELDS={stages:[]};window.GRADE={};window.OaCollaboration={};window.OaSync={serialize:JSON.stringify};
   </script><script src="app.js"></script>`;
 const grid=`<input id="workbookTitle" value="扩增建库送测"><div id="editorView"><div id="colHeaderTrack"></div>
-  <div id="gridShell"></div></div><span id="saveText">已保存</span><div id="yzSyncHint"></div>
+  <div id="gridShell"></div></div><span id="saveText">已保存</span><div id="yzSyncHint">同步状态读取中…</div>
   <button id="yzSyncBtn"><span class="yz-sync-text"></span></button><script>
   window.YZ_SCHEMA={columns:[{key:'id',label:'编号'}]};
   window.YZ={read:(r,c)=>c===0?({0:'TEST-01',4:'TEST-010',72:'TEST-02'})[r] || '':''};
-  </script><script src="adapter.js"></script>`;
+  if(location.pathname.endsWith('/d/demo')){
+    window.YZ_IDENTITY_COLUMNS=[{key:'custname'}];
+    window.YZ.currentRevision=()=>7;
+    window.YZ.applyPayload=(_,revision)=>{window.applied=revision;return true;};
+  }
+  </script><script src="/grid/adapter.js"></script>`;
 let state={ORDERS:[{id:'L1',no:'A-001'},{id:'L2',no:'B-002'}],rev:1,
   SAMPLES:[{id:'S1',oid:'L1',st:{dissoc:{state:'已提交'}}}]},sync;
+let status={ok:true,enabled:true,hasDocument:true,documentId:'book',revision:8,differences:{sheetOnly:2,sourceOnly:0}};
+let statusCount=0,postCount=0;
 const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
 page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
 await page.route('**/*',async route=>{
   const req=route.request(),path=new URL(req.url()).pathname;
-  const html={'/':shell,'/lab/':lab,'/grid/':grid}[path];
+  const html={'/':shell,'/lab/':lab,'/grid/':grid,'/grid/d/demo':grid}[path];
   if(html)return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
   if(files[path])return route.fulfill({contentType:path.endsWith('.svg')?'image/svg+xml':path.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../'+files[path],import.meta.url))});
   const data=json=>route.fulfill({json});
@@ -41,8 +48,10 @@ await page.route('**/*',async route=>{
     if(result.state)state=result.state;
     return route.fulfill({status:result.status,json:{...result.body,state}});
   }
-  if(path.endsWith('/sync/status'))return data({ok:true,enabled:true,hasDocument:true,documentId:'book',revision:8,differences:{sheetOnly:2,sourceOnly:0}});
-  if(path.endsWith('/sync')){sync=req.postDataJSON();return data({ok:true,revision:9});}
+  if(path.endsWith('/sync/status')){statusCount++;return data(await status);}
+  if(path.endsWith('/sync')){postCount++;sync=req.postDataJSON();return data({ok:true,revision:9});}
+  if(path.endsWith('/documents/demo/workbook') && req.url().endsWith('?view=identity'))
+    return data({ok:true,document:{id:'demo'},revision:9,payload:{sheets:[]}});
   errors.push(path);return route.abort();
 });
 try{
@@ -71,4 +80,39 @@ try{
   assert.deepEqual(sync,{documentId:'book',baseRevision:8});
   assert.deepEqual(errors,[]);
   console.log('PASS 原云表适配器：精确匹配、跨空行、差异提示、同步版本');
+
+  const linked={enabled:true,manual:true,hasDocument:true,documentId:'demo',revision:8};
+  const btn=frame.locator('#yzSyncBtn'),hint=frame.locator('#yzSyncHint');
+  status=linked; // 旧生产宿主漏掉 ok 时，不能永远显示“读取中”。
+  await page.locator('iframe').evaluate(el=>el.src='/grid/d/demo');
+  await hint.filter({hasText:'点击同步重试'}).waitFor();
+  status={...linked,ok:true,documentId:''};
+  await btn.click();await frame.locator('#yzSyncBtn:not(.is-busy)').waitFor();
+  assert.match(await hint.innerText(),/点击同步重试/);
+  assert.equal(postCount,1);
+
+  // 等待状态时编辑了本地内容，即使保存状态随后恢复，也不自动提交。
+  let delayed=Promise.withResolvers();
+  status=delayed.promise;
+  await btn.click();await frame.locator('#yzSyncBtn.is-busy').waitFor();
+  await frame.locator('#workbookTitle').dispatchEvent('input');
+  delayed.resolve({...linked,ok:true});
+  await frame.locator('#yzSyncBtn:not(.is-busy)').waitFor();
+  assert.equal(postCount,1);
+
+  delayed=Promise.withResolvers();status=delayed.promise;
+  const before=statusCount;
+  await page.locator('iframe').evaluate(el=>el.src='/grid/d/demo?reopen=1');
+  await hint.filter({hasText:'同步状态读取中'}).waitFor();
+  await btn.evaluate(el=>{el.click();el.click();});
+  await frame.locator('#yzSyncBtn.is-busy').waitFor();
+  status={...linked,ok:true};delayed.resolve(status);
+  await frame.locator('#yzSyncBtn:not(.is-busy)').waitFor();
+  assert.equal(await btn.evaluate(()=>window.applied),9);
+  await hint.filter({hasText:'尚未同步'}).waitFor();
+  assert.equal(statusCount-before,2,'初次加载与点击共用请求，成功后另读一次状态');
+  assert.equal(postCount,2,'重复点击只产生一次新提交');
+  assert.deepEqual(sync,{documentId:'demo',baseRevision:7},'不使用状态接口中更高的版本号覆盖本地');
+  assert.deepEqual(errors,[]);
+  console.log('PASS 云表状态异常和恢复、阻止编辑期间提交、合并等待请求、保留本地版本并回读');
 }catch(e){console.error(errors);throw e;}finally{await browser.close();}

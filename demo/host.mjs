@@ -8,6 +8,7 @@ import {COLUMN_KEYS} from '../yunzhun-gridsheet/server/yz-columns.mjs';
 import {SEQ_COLUMN_KEYS} from '../yunzhun-gridsheet/server/yz-seq-columns.mjs';
 import {labStaff,partners} from './roles.mjs';
 import {guardSubmissions} from '../yunzhun-light-oa/review-policy.mjs';
+import {withMemberOptions} from '../yunzhun-staff-desk/member-options.mjs';
 import {labRules} from './lab-rules.mjs';
 import {fixedValues,initialCheckpoint,syncWorkbook,withSequencingDefaults} from './sheet-sync.mjs';
 
@@ -233,7 +234,7 @@ export function workbookApi(books,readBody,connection){
   };
 }
 
-export function originalHost(root, rows, policy,readBody,{liveUI=false,initialBooks,scenarios=false,connection}={}) {
+export function originalHost(root, rows, policy,readBody,{liveUI=false,initialBooks,scenarios=false,connection,memberOptions}={}) {
   if(!root)throw Error('原版预览需要指定 YZ_UI_ROOT 静态资源目录');
   const local=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
   const source=file=>readFileSync(resolve(root,file),'utf8');
@@ -305,7 +306,10 @@ export function originalHost(root, rows, policy,readBody,{liveUI=false,initialBo
     if(/^\/gridsheet\/d\/[\w-]+\/?$/.test(path))path='/gridsheet/';
     if(req.method==='GET' && files.has(path)){
       const file=files.get(path);
-      const text=typeof file==='function'?file():file;
+      let text=typeof file==='function'?file():file;
+      if(memberOptions && ['/lab/','/lab/review.html','/gridsheet/'].includes(path)){
+        text=withMemberOptions(text,await memberOptions(),'/console/app/members/choices');
+      }
       res.writeHead(200,{'content-type':(mime[path.split('.').pop()] || 'text/html')+'; charset=utf-8','content-security-policy':policy});
       res.end(text);return true;
     }

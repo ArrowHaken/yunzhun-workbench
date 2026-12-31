@@ -37,7 +37,7 @@ async function check(width){
       assert.match(fail.error,/第 1 行.*第 2 行.*重复/);assert.deepEqual(store,initial);
     }
     await $('[data-k=type] button').first().click();await $('[data-k=species] button').first().click();
-    await $('[data-k=seqMode] [data-v="不测序"]').click();
+    assert.equal(await $('[data-k=seqMode]').count(),0,'分析服务无需选择是否测序');
     const count=$('#fCount'),submit=$('#bAct'),remark=$('input[data-k=remark]');
     const marked=() => $('#fRows [aria-invalid=true]').evaluateAll(els=>els.map(el=>Number(el.dataset.nameIn)+1));
     const hint=i=>$(`[data-name="${i-1}"] .sample-name-error`);
@@ -79,8 +79,21 @@ async function check(width){
     const expected=['Q12-A','Q12-B','Ｑ12-C','Q12-D','Q12-E'];
     assert.equal(submissions.length,2);assert.deepEqual(submissions[1].names,expected);
     const order=store.orders.find(o=>o.inviteId===inviteId);
-    assert.deepEqual(order.samples.map(s=>s.name),expected);assert.deepEqual(errors,[]);
-    console.log('PASS',width,'实时行号、调整数量、重绘、聚焦、返回编辑及修正后转单');
+    assert.deepEqual(order.samples.map(s=>s.name),expected);
+
+    const second=await (await fetch(origin+'/sales/api/invites',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({requestId:crypto.randomUUID(),customerId:customer.id,serviceName:'分析服务'})})).json();
+    await page.goto(origin+'/customer/?'+new URLSearchParams({code:customer.code,to:'new',invite:second.inviteId}));
+    await $('[data-k=type] button').first().click();await $('[data-k=species] button').first().click();
+    await count.fill('4');await submit.click();await $('#cfOk').waitFor();
+    const blank=['','','',''];
+    assert.equal(submissions.at(-1).count,4);assert.deepEqual(submissions.at(-1).names,blank);
+    assert.deepEqual(await $('.cfsam-i .n').allTextContents(),['1','2','3','4']);
+    await $('#cfOk').click();await $('.done-no b').waitFor();
+    const unnamed=store.orders.find(o=>o.inviteId===second.inviteId);
+    assert.equal(unnamed.sampleCount,4);assert.deepEqual(unnamed.samples.map(s=>s.name),blank);
+    assert.deepEqual(errors,[]);
+    console.log('PASS',width,'实时行号、调整数量、重绘、聚焦、返回编辑、重名修正和四个空名称转单');
   }finally{await context.close();server.closeAllConnections();server.close();}
 }
 

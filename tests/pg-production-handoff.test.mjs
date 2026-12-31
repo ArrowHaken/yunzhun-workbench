@@ -191,6 +191,72 @@ test(
       });
       assert.equal(salesTryStaff.status, 403, '销售越权访问内勤财务必须 403');
 
+      const optionsPath = '/app/admin/api/member-options';
+      const adminHeaders = testViewerHeader(adminViewer);
+      const operatorHeaders = testViewerHeader(labOpViewer);
+      const readOverview = async () => (await reqJson(mainUrl, '/app/admin/api/overview', { headers: adminHeaders })).data;
+      const grantHeaders = { ...adminHeaders, 'x-yz-admin': 'accounts', origin: mainUrl };
+      const batch = (accounts, headers = grantHeaders) => reqJson(mainUrl, '/app/admin/api/accounts', {
+        method: 'PUT', headers, body: { accounts },
+      });
+      const patch = (view, target, fields) => ({ id: target.id, version: view.accounts.find(a => a.id === target.id).version, ...fields });
+      const before = await readOverview();
+      const owner = adminMe.data.account;
+      const strict = findAcc(strictGuest.uid);
+      const first = patch(before, strict, { displayName: '备用成员', roles: ['staff'], status: 'disabled' });
+      const second = patch(before, staffAcc, { permissions: { canReassignFinance: false } });
+      assert.ok(first.version);
+      assert.equal((await batch([first], adminHeaders)).status, 403);
+      assert.equal((await batch([first], { ...grantHeaders, origin: 'https://unrelated.invalid' })).status, 403);
+      assert.equal((await batch([first], { ...operatorHeaders, 'x-yz-admin': 'accounts' })).status, 403);
+      for (const bad of [first, { ...second, version: '' }, { ...second, roles: ['unknown'] },
+        { ...second, permissions: { canWriteRecords: true } }, { ...second, permissions: { canWriteFinance: 1 } },
+        { ...second, displayName: '  ' }, { ...second, username: 'invalid' }]) {
+        assert.equal((await batch([first, bad])).status, 400);
+      }
+      assert.equal((await batch([first, patch(before, owner, { status: 'disabled' })])).status, 409);
+      assert.equal((await batch([first, { ...second, customerIds: ['unavailable'] }])).status, 409);
+      assert.equal((await readOverview()).accounts.find(a => a.id === strict.id).version, first.version);
+      const concurrent = await Promise.all([batch([first, second]), batch([first, second])]);
+      assert.deepEqual(concurrent.map(r => r.status).sort(), [200, 409]);
+      assert.deepEqual(concurrent.find(r => r.status === 200).data, { ok: true, updated: 2 });
+      const after = await readOverview();
+      assert.equal(after.accounts.find(a => a.id === strict.id).displayName, '备用成员');
+      assert.equal(after.accounts.find(a => a.id === staffAcc.id).permissions.canReassignFinance, false);
+      assert.equal(after.accounts.find(a => a.id === staffAcc.id).permissions.canWriteFinance, true);
+      assert.equal(after.accounts.find(a => a.id === labOpAcc.id).version, before.accounts.find(a => a.id === labOpAcc.id).version);
+      assert.equal((await batch([patch(after, strict, { status: 'active', roles: ['admin'] }),
+        patch(after, staffAcc, { permissions: { canReassignFinance: true } })])).status, 200);
+      const twoAdmins = await readOverview();
+      assert.equal((await batch([patch(twoAdmins, strict, { status: 'disabled' }), patch(twoAdmins, owner, { roles: [] })])).status, 409);
+      assert.equal((await batch([patch(twoAdmins, strict, { status: 'pending', roles: [] })])).status, 200);
+      const excelPath = `${mainUrl}/app/admin/exceljs.min.js`;
+      assert.equal((await fetch(excelPath, { headers: operatorHeaders })).status, 403);
+      const excel = await fetch(excelPath, { headers: adminHeaders });
+      assert.match(excel.headers.get('content-type'), /javascript/);
+      assert.ok((await excel.arrayBuffer()).byteLength > 100000);
+      assert.equal((await reqJson(mainUrl, optionsPath, { headers: operatorHeaders })).status, 403);
+      const settings = await reqJson(mainUrl, optionsPath, { headers: adminHeaders });
+      assert.equal(settings.data.revision, 0);
+      const options = { revision: 0, operator: [labOpAcc.id], operatorNames: ['共享甲', ' 实验员小王 ', '共享甲'], checker: [], checkerNames: ['共享乙'] };
+      const updateOptions = (headers) => reqJson(mainUrl, optionsPath, { method: 'POST', headers, body: options });
+      assert.equal((await updateOptions(adminHeaders)).status, 403);
+      const adminWrite = { ...adminHeaders, 'x-yz-admin': 'member-options', origin: mainUrl };
+      assert.equal((await reqJson(mainUrl, optionsPath, { method: 'POST', headers: adminWrite, body: { ...options, checkerNames: ['=1'] } })).status, 400);
+      const writes = await Promise.all([updateOptions(adminWrite), updateOptions(adminWrite)]);
+      assert.deepEqual(writes.map(r => r.status).sort(), [200, 409]);
+      const choices = { operator: ['实验员小王', '共享甲'], checker: ['共享乙'] };
+      assert.equal((await readOverview()).accounts.length, before.accounts.length);
+      for (const app of ['lab-oa', 'gridsheet']) {
+        const html = await (await fetch(`${mainUrl}/app/${app}/`, { headers: operatorHeaders })).text();
+        assert.ok(html.includes(`window.YZ_MEMBER_OPTIONS=${JSON.stringify(choices)};`));
+        const result = await reqJson(mainUrl, `/app/${app}/api/member-choices`, { headers: operatorHeaders });
+        assert.deepEqual(result.data, { ok: true, choices });
+      }
+      const operatorMe = await reqJson(mainUrl, '/app/lab-oa/api/me', { headers: operatorHeaders });
+      assert.equal(operatorMe.data.viewer.canReviewGrades, false);
+      assert.equal(operatorMe.data.viewer.canReviewOwnGrades, false);
+
       // 验证手机拍照端双模鉴权：未配对 401 -> 配对码兑换 -> 成功访问 -> 超管吊销后立即 401
       const unauthPhoto = await reqJson(photoUrl, '/api/photo-needs');
       assert.equal(unauthPhoto.status, 401);
@@ -215,6 +281,10 @@ test(
         headers: { cookie: photoCookie },
       });
       assert.equal(authedPhotoNeeds.status, 200);
+      const phoneHeaders = { cookie: photoCookie };
+      const phonePage = await fetch(`${photoUrl}/`, { headers: phoneHeaders });
+      assert.match(await phonePage.text(), /capture="environment"/);
+      assert.equal((await fetch(`${photoUrl}/order-icons.svg`, { headers: phoneHeaders })).status, 200);
 
       // ======================================================================
       // 1. 验收项一：同名客户防合并、临时客户转单、销售禁代确认、连续两次确认幂等 + 重启留存
@@ -237,11 +307,9 @@ test(
       assert.equal(setTaxRes.status, 200);
 
       // 超管把该正式客户也授权给销售小张
-      await reqJson(mainUrl, `/app/admin/api/accounts/${salesAcc.id}`, {
-        method: 'PUT',
-        headers: testViewerHeader(adminViewer),
-        body: { displayName: '销售小张', status: 'active', roles: ['sales'], permissions: {}, customerIds: [formalCustId] },
-      });
+      assert.equal((await batch([patch(await readOverview(), salesAcc, { customerIds: [formalCustId] })])).status, 200);
+      assert.equal((await batch([patch(await readOverview(), salesAcc, { permissions: { canReadFinance: false } })])).status, 200);
+      assert.deepEqual((await readOverview()).grants[salesAcc.id], [formalCustId]);
 
       // 销售小张另建同名临时客户「林老师」
       const tempCustRes = await reqJson(mainUrl, '/app/sales/api/ct/customer', {
@@ -260,6 +328,17 @@ test(
       assert.equal(salesList.data.portalUrl, `${portalUrl}/`, '对客门户地址必须指向独立客户页入口');
       const tempCustWithCode = salesList.data.customers.find((c) => c.id === tempCust.id);
       assert.ok(tempCustWithCode?.code, '临时客户必须生成专属码');
+
+      const salesHeaders = testViewerHeader(salesViewer);
+      const profileWrite = await reqJson(mainUrl, '/app/sales/api/my-signature', {
+        method: 'POST', headers: salesHeaders,
+        body: { sellerId: salesAcc.id, revision: 0, displayName: '测试工作姓名', phone: '020-00000001' },
+      });
+      assert.equal(profileWrite.status, 200);
+      assert.equal((await reqJson(mainUrl, '/app/sales/api/intake', {
+        method: 'POST', headers: salesHeaders,
+        body: { requestId: 'missing-count', customerId: tempCust.id, names: ['A'] },
+      })).data.code, 'INVALID_SAMPLE_COUNT');
 
       // 销售为临时客户代填一份送样登记（2 份样本，普通测序，单价 6000 元/份）
       const intakeRes = await reqJson(mainUrl, '/app/sales/api/intake', {
@@ -320,6 +399,7 @@ test(
       assert.equal(confirm1.data.orderId, confirm2.data.orderId, '连续确认两次必须返回同一张主单');
       const mainOrderId = confirm1.data.orderId;
       const mainOrderNo = confirm1.data.orderNo;
+      assert.match(mainOrderNo, /^PO-20261229-\d{2}$/);
 
       // 关闭进程并彻底重启新实例，核验抗重启持久化！
       await wb.close();
@@ -335,6 +415,14 @@ test(
       });
       assert.equal(salesOrdersAfterRestart.data.intakes.length, 0, '已转单登记重启后不再占用待转单列表');
       assert.equal(salesOrdersAfterRestart.data.orders.length, 1, '重启后只存在一张主单');
+      assert.equal(salesOrdersAfterRestart.data.orders[0].data.salesname, '测试工作姓名');
+      const profile = await reqJson(mainUrl, '/app/sales/api/my-profile', { headers: salesHeaders });
+      assert.deepEqual(profile.data, { ok: true, sellerId: salesAcc.id, name: '销售小张', displayName: '测试工作姓名', revision: 1 });
+      const restoredChoices = await reqJson(mainUrl, '/app/lab-oa/api/member-choices', { headers: operatorHeaders });
+      assert.deepEqual(restoredChoices.data.choices, choices);
+      const reset = await reqJson(mainUrl, optionsPath, { method: 'POST', headers: { ...adminWrite, origin: mainUrl }, body: { revision: 1, checker: null } });
+      assert.deepEqual(reset.data.checkerNames, []);
+      assert.deepEqual(reset.data.operatorNames, ['共享甲', '实验员小王']);
 
       const labState1 = await reqJson(mainUrl, '/app/lab-oa/api/state', { headers: testViewerHeader(labOpViewer) });
       assert.equal(labState1.status, 200);
@@ -342,12 +430,20 @@ test(
       assert.equal(labState1.data.state.LIBRARIES.length, 0, '新单发计划前没有文库编号');
 
       // 内勤将临时客户「林老师」补档转正，原专属码与原会话仍能查到该订单
+      const directory = await reqJson(mainUrl, '/app/staff-desk/api/companies', { headers: testViewerHeader(staffViewer) });
+      assert.equal(directory.data.supportsReviewGroup, true);
       const reviewTempRes = await reqJson(mainUrl, '/app/staff-desk/api/ct/customer-review', {
         method: 'POST',
-        headers: testViewerHeader(staffViewer),
-        body: { id: tempCust.id, name: '林老师', company: '东湖医学院', kind: 'company' },
+        headers: { ...testViewerHeader(staffViewer), 'x-directory-revision': String(directory.data.directoryRevision) },
+        body: { id: tempCust.id, name: '林老师', company: '东湖医学院', kind: 'company', newGroupName: '测试组' },
       });
       assert.equal(reviewTempRes.status, 200);
+      assert.equal(reviewTempRes.data.customer.id, tempCust.id);
+      assert.equal(reviewTempRes.data.customer.code, tempCustWithCode.code);
+      const groupResult = await reqJson(mainUrl, '/app/staff-desk/api/groups', { headers: testViewerHeader(staffViewer) });
+      const newGroup = groupResult.data.groups.find(g => g.id === reviewTempRes.data.customer.groupId);
+      assert.equal(newGroup.name, '测试组');
+      assert.equal(newGroup.companyId, reviewTempRes.data.customer.companyId);
 
       const custOrdersAfterReview = await reqJson(mainUrl, '/app/customer-portal/api/orders', {
         headers: { 'x-view-token': custSessionToken },
@@ -357,7 +453,7 @@ test(
       assert.equal(custOrdersAfterReview.data.orders[0].id, mainOrderId);
 
       // ======================================================================
-      // 2. 验收项二：双窗口乐观锁冲突、实验提交人禁自审、计划拆份“2份->1份->重启->2份”复用原号
+      // 2. 验收项二：双窗口乐观锁冲突、实验主管同账号审核、计划拆份“2份->1份->重启->2份”复用原号
       // ======================================================================
       const st0 = labState1.data.state;
       const labOrderId = st0.ORDERS[0].id;
@@ -421,41 +517,54 @@ test(
       });
       assert.equal(submitDissoc.status, 200);
 
-      // 禁自审测试：普通实验员无审核角色 -> 403；即使临时给实验员小王加上 reviewer 角色，审核自己提交的样本也必须被 403 拒绝！
-      const noRoleReview = await reqJson(mainUrl, '/app/lab-oa/api/state', {
-        method: 'POST',
-        headers: testViewerHeader(labOpViewer),
-        body: { action: 'grade_review', rev: submitDissoc.data.rev, sampleId: s1.id, grade: 'B' },
+      const review = (viewer, rev, sampleId) => reqJson(mainUrl, '/app/lab-oa/api/state', {
+        method: 'POST', headers: testViewerHeader(viewer),
+        body: { action: 'grade_review', rev, sampleId, grade: 'B' },
       });
-      assert.equal(noRoleReview.status, 403);
+      const setLabRoles = roles => reqJson(mainUrl, `/app/admin/api/accounts/${labOpAcc.id}`, {
+        method: 'PUT', headers: adminHeaders,
+        body: { ...grantConfigs.find(([id]) => id === labOpAcc.id)[1], roles },
+      });
+      const submittedRev = submitDissoc.data.rev;
+      assert.equal((await review(labOpViewer, submittedRev, s1.id)).status, 403);
+      assert.equal((await setLabRoles(['lab', 'admin'])).status, 200);
+      const adminOnly = await reqJson(mainUrl, '/app/lab-oa/api/me', { headers: operatorHeaders });
+      assert.equal(adminOnly.data.viewer.canReviewGrades, true);
+      assert.equal(adminOnly.data.viewer.canReviewOwnGrades, false);
+      assert.equal((await review(labOpViewer, submittedRev, s1.id)).status, 403);
 
-      await reqJson(mainUrl, `/app/admin/api/accounts/${labOpAcc.id}`, {
-        method: 'PUT',
-        headers: testViewerHeader(adminViewer),
-        body: { displayName: '实验员小王', status: 'active', roles: ['lab', 'reviewer'], permissions: { canWriteArchive: true } },
-      });
-      const selfReviewTry = await reqJson(mainUrl, '/app/lab-oa/api/state', {
-        method: 'POST',
-        headers: testViewerHeader(labOpViewer),
-        body: { action: 'grade_review', rev: submitDissoc.data.rev, sampleId: s1.id, grade: 'B' },
-      });
-      assert.equal(selfReviewTry.status, 403, '提交人严禁自审本人提交的样本');
-
-      // 审核人老李逐份完成评级审核
-      let revNo = submitDissoc.data.rev;
-      for (const sm of [s1, s2]) {
-        const revRes = await reqJson(mainUrl, '/app/lab-oa/api/state', {
-          method: 'POST',
-          headers: testViewerHeader(reviewerViewer),
-          body: { action: 'grade_review', rev: revNo, sampleId: sm.id, grade: 'B' },
-        });
-        assert.equal(revRes.status, 200);
-        revNo = revRes.data.rev;
-      }
+      assert.equal((await setLabRoles(['reviewer'])).status, 200);
+      const supervisor = await reqJson(mainUrl, '/app/lab-oa/api/me', { headers: operatorHeaders });
+      assert.equal(supervisor.data.viewer.canReviewOwnGrades, true);
+      const selfReview = await review(labOpViewer, submittedRev, s1.id);
+      assert.equal(selfReview.status, 200, '实验主管可审核本账号提交的记录');
+      const reviewed = selfReview.data.state.SAMPLES.find(s => s.id === s1.id).st.dissoc;
+      assert.equal(reviewed.submittedById, labOpAcc.id);
+      assert.equal(reviewed.review.byId, labOpAcc.id);
+      const reviewedRev = selfReview.data.rev;
+      assert.equal((await review(labOpViewer, submittedRev, s2.id)).status, 409, '旧版本不能覆盖审核结果');
+      assert.equal((await review(labOpViewer, reviewedRev, s1.id)).status, 409, '不能重复审核');
+      assert.equal((await setLabRoles(['lab'])).status, 200);
+      assert.equal((await review(labOpViewer, reviewedRev, s2.id)).status, 403, '撤销主管角色立即生效');
+      await assert.rejects(wb.pool.query(
+        `INSERT INTO yz.lab_grade_reviews (id, lab_order_id, sample_id, grade, submitter_id, reviewer_id, lab_rev)
+         VALUES ($1, $2, $3, 'B', $4, $4, $5)`, [randomUUID(), labOrderId, s2.id, labOpAcc.id, reviewedRev]
+      ), { code: '23514', constraint: 'chk_yz_supervisor_grade_review' });
+      assert.equal((await review(reviewerViewer, reviewedRev, s2.id)).status, 200, '另一主管可跨账号审核');
+      const readAudits = async () => (await wb.pool.query(
+        'SELECT sample_id, submitter_id, reviewer_id FROM yz.lab_grade_reviews WHERE lab_order_id=$1 ORDER BY lab_rev', [labOrderId]
+      )).rows;
+      const audits = [
+        { sample_id: s1.id, submitter_id: labOpAcc.id, reviewer_id: labOpAcc.id },
+        { sample_id: s2.id, submitter_id: labOpAcc.id, reviewer_id: revAcc.id },
+      ];
+      assert.deepEqual(await readAudits(), audits);
 
       // 销售获取质检报告码、标记已发报告，并发计划将样本 1 拆为 2 份、样本 2 做 0 份（共 2 份执行量，刚好总价 12,000 元！）
       const salesAfterQc = await reqJson(mainUrl, '/app/sales/api/orders', { headers: testViewerHeader(salesViewer) });
       const salesOrderView = salesAfterQc.data.orders.find((o) => o.id === mainOrderId);
+      assert.equal(salesOrderView.data.kit, '10X 3端 v4（GEMX）');
+      assert.equal(salesOrderView.serviceType, '10X 3端 v4（GEMX）单细胞测序服务');
       assert.ok(salesOrderView.reportCode, '两份样本审核通过后应生成质检报告码');
 
       const sentRes = await reqJson(mainUrl, `/app/sales/api/orders/${labOrderId}/report-sent`, {
@@ -631,17 +740,53 @@ test(
       assert.equal(pdfDownload.status, 200);
       assert.equal(pdfDownload.headers.get('content-type'), 'application/pdf');
 
-      // 云表同步：首次同步拉入 2 个编号，重复同步不造行
-      const bookBefore = await reqJson(mainUrl, '/app/gridsheet/api/documents/demo/workbook', {
-        headers: testViewerHeader(staffViewer),
-      });
+      // 生产云表必须和浏览器使用相同的成功标记、关联工作簿和版本。
+      const gridRoot = '/yunzhun-workbench/app/gridsheet';
+      const sheetHeaders = testViewerHeader(staffViewer);
+      for (const suffix of ['/d/demo', '/d/demo/']) {
+        const page = await fetch(mainUrl + gridRoot + suffix, { headers: sheetHeaders });
+        assert.equal(page.status, 200);
+        const paths = [...(await page.text()).matchAll(/(?:src|href)="([^"]+)"/g)]
+          .map(([, path]) => new URL(path, page.url).pathname);
+        assert.ok(paths.includes(gridRoot + '/yz-adapter.js'));
+        assert.ok(paths.some(path => path.startsWith(gridRoot + '/assets/') && path.endsWith('.js')));
+      }
+      const gridGet = async path => {
+        const result = await reqJson(mainUrl, gridRoot + '/api/' + path, { headers: sheetHeaders });
+        assert.equal(result.status, 200);
+        assert.equal(result.data.ok, true);
+        return result.data;
+      };
+      const snapshot = () => gridGet('documents/demo/workbook?view=identity');
+      const bookBefore = await snapshot();
+      const syncStatus = await gridGet('sync/status');
+      assert.equal(syncStatus.enabled, true);
+      assert.equal(syncStatus.hasDocument, true);
+      assert.equal(syncStatus.documentId, 'demo');
+      assert.equal(syncStatus.revision, bookBefore.revision);
+      const originalVersion = { documentId: syncStatus.documentId, baseRevision: bookBefore.revision };
       const sync1 = await reqJson(mainUrl, '/app/gridsheet/api/sync', {
         method: 'POST',
-        headers: testViewerHeader(staffViewer),
-        body: { documentId: 'demo', baseRevision: bookBefore.data.revision },
+        headers: sheetHeaders,
+        body: originalVersion,
       });
       assert.equal(sync1.status, 200);
+      assert.equal(sync1.data.ok, true);
       assert.equal(sync1.data.stats.added, 2);
+      const stale = await reqJson(mainUrl, gridRoot + '/api/sync', {
+        method: 'POST', headers: sheetHeaders, body: originalVersion,
+      });
+      assert.equal(stale.status, 409);
+      assert.match(stale.data.error.message, /版本已变化/);
+      const synced = await snapshot();
+      assert.equal(synced.revision, sync1.data.revision);
+      assert.equal((await gridGet('sync/status')).revision, synced.revision);
+      assert.deepEqual(synced.oaRows.map(row => row.ref).sort(), [...initialLibNos].sort());
+      for (const sheetId of ['sheet-1', 'sheet-seq']) {
+        const sheet = synced.payload.sheets.find(s => s.id === sheetId);
+        const refs = Object.entries(sheet.cells).filter(([pos, cell]) => pos.endsWith(':0') && cell.v).map(([, cell]) => cell.v);
+        assert.deepEqual(refs.sort(), [...initialLibNos].sort());
+      }
 
       const sync2 = await reqJson(mainUrl, '/app/gridsheet/api/sync', {
         method: 'POST',
@@ -649,6 +794,7 @@ test(
         body: { documentId: 'demo', baseRevision: sync1.data.revision },
       });
       assert.equal(sync2.status, 200);
+      assert.equal(sync2.data.ok, true);
       assert.equal(sync2.data.stats.added, 0, '重复同步云表绝不重复造行');
 
       // ======================================================================
@@ -676,7 +822,7 @@ test(
       await reqJson(mainUrl, '/app/sales/api/my-signature', {
         method: 'POST',
         headers: testViewerHeader(salesViewer),
-        body: { sellerId: salesAcc.id, revision: 0, phone: '13600008888', signature: sigPng },
+        body: { sellerId: salesAcc.id, revision: 1, phone: '13600008888', signature: sigPng },
       });
       await reqJson(mainUrl, '/app/staff-desk/api/templates', {
         method: 'POST',
@@ -700,8 +846,43 @@ test(
       assert.equal(signIssue.status, 200);
       assert.ok(signIssue.data.url.startsWith(`${portalUrl}/?sign=`), '签认链接必须指向独立客户页端口');
       const signKey = new URL(signIssue.data.url).searchParams.get('sign');
-      assert.match(signKey, /^[a-f0-9]{64}$/);
+      assert.ok(/^[a-f0-9]{64}$/.test(signKey), '签认凭证格式错误');
       const issuedVersion = signIssue.data.version;
+
+      // 销售刷新后直接重发首发链接。仅比较布尔值，避免失败日志输出签认凭证或签章。
+      const displayHeaders = (viewer) => ({ ...testViewerHeader(viewer), 'X-Report-View': 'display' });
+      const readSignOrder = async (path, headers) => {
+        const { status, data } = await reqJson(mainUrl, path, { headers });
+        assert.equal(status, 200);
+        const order = data.orders.find((o) => o.id === mainOrderId);
+        assert.ok(order, '列表应包含已签发的主单');
+        const { sign } = order;
+        assert.ok(sign?.token === undefined && sign?.code === undefined && order.signCode === undefined, '列表不得暴露原始签认凭证');
+        for (const doc of [sign, sign?.draft, sign?.snapshot, ...(order.signedVersions || [])]) {
+          assert.ok(!doc?.sellerSignature && !doc?.companySeal && !doc?.signature, '列表不得暴露销售签名、公司章或客户签名');
+        }
+        return order;
+      };
+      const pendingOrder = await readSignOrder('/app/sales/api/orders', displayHeaders(salesViewer));
+      assert.ok(pendingOrder.signLink === signIssue.data.url, '本人销售刷新后应获得与首发完全一致的独立客户页链接');
+
+      // 仅通过请求头模拟公网网关，工作台与独立客户页请求均发往本机回环端口。
+      const forwarded = { 'x-forwarded-host': 'artifact.catsco.cc', 'x-forwarded-proto': 'https' };
+      const mountedOrder = await readSignOrder('/yunzhun-workbench/app/sales/api/orders', {
+        ...displayHeaders(salesViewer), ...forwarded,
+      });
+      assert.ok(mountedOrder.signLink === `https://artifact.catsco.cc/yunzhun-portal/?sign=${signKey}`, '公网工作台应映射到独立客户页并沿用首发凭证');
+      const mountedPreview = await reqJson(portalUrl, '/yunzhun-portal/api/project-sign', {
+        headers: { ...forwarded, 'x-view-token': signKey },
+      });
+      assert.equal(mountedPreview.status, 200);
+      assert.ok(mountedPreview.data.canSign && mountedPreview.data.version === issuedVersion, '独立客户页应可签署首发版本');
+
+      const staffOrder = await readSignOrder('/app/staff-desk/api/orders', testViewerHeader(staffViewer));
+      assert.ok(!staffOrder.signLink, '内勤不得获得客户签署入口');
+      const otherSales = await reqJson(mainUrl, '/app/sales/api/orders', { headers: displayHeaders(trialGuest) });
+      assert.equal(otherSales.status, 200);
+      assert.ok(!otherSales.data.orders.some((o) => o.id === mainOrderId) && !JSON.stringify(otherSales.data).includes(signKey), '其他销售不得获得该订单或签署入口');
 
       // 校验单据签认 key 不能用于访问客户订单列表或余额
       const signTokenTryOrders = await reqJson(portalUrl, '/api/orders', {
@@ -726,6 +907,10 @@ test(
       });
       assert.equal(doSign.status, 200);
       assert.equal(doSign.data.document.total, 12000);
+      assert.equal(doSign.data.document.kit, salesOrderView.data.kit);
+      assert.equal(doSign.data.document.serviceType, salesOrderView.serviceType);
+      const signedOrder = await readSignOrder('/app/sales/api/orders', displayHeaders(salesViewer));
+      assert.ok(signedOrder.signed && !signedOrder.signLink, '客户签认后本人销售列表不再返回待签链接');
 
       // 重试第二次签署返回 409
       const replaySign = await reqJson(portalUrl, '/api/project-sign', {
@@ -963,6 +1148,7 @@ test(
       portalUrl = booted.portalUrl;
 
       const restoredBook = (await reqJson(mainUrl, '/app/staff-desk/api/settlement', { headers: testViewerHeader(staffViewer) })).data;
+      assert.deepEqual(await readAudits(), audits, '撤权、重启和恢复后仍保留双方真实账号');
       const restoredClient = restoredBook.clients.find((c) => c.customerId === tempCust.id);
       assert.equal(restoredClient.actualIncome, 12000);
       assert.equal(restoredClient.netReceived, 11860);
@@ -984,6 +1170,20 @@ test(
       });
       assert.equal(restoredPdf.status, 200);
       assert.equal(restoredPdf.headers.get('content-type'), 'application/pdf');
+
+      const blankIntake = await reqJson(mainUrl, '/app/sales/api/intake', {
+        method: 'POST', headers: salesHeaders,
+        body: { customerId: tempCust.id, requestId: 'optional-names', count: 3, names: ['', 'B'] },
+      });
+      assert.equal(blankIntake.status, 200);
+      const lookup = await reqJson(portalUrl, '/api/lookup', { method: 'POST', body: { code: tempCustWithCode.code } });
+      const confirmed = await reqJson(portalUrl, '/api/intake/confirm', {
+        method: 'POST', headers: { 'x-view-token': lookup.data.token }, body: { id: blankIntake.data.id },
+      });
+      assert.equal(confirmed.status, 200);
+      const latest = await reqJson(mainUrl, '/app/lab-oa/api/state', { headers: operatorHeaders });
+      const added = latest.data.state.ORDERS.find(o => o.sourceOrderId === confirmed.data.orderId);
+      assert.deepEqual(latest.data.state.SAMPLES.filter(s => s.oid === added.id).map(s => s.name), ['', 'B', '']);
     } finally {
       if (wb) await wb.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });

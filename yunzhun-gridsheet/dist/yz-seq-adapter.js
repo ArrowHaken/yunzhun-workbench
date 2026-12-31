@@ -71,7 +71,7 @@
     }
     if (['orderG','orderM'].includes(col.key) && /^\d+(?:\.\d+)?$/.test(v)) return null;
     if (col.type === 'num') return /^-?\d+(\.\d+)?$/.test(v) ? null : '要填数字，不要带单位';
-    if (col.type === 'staff') return STAFF.indexOf(v) >= 0 ? null : '要从人员名单里选';
+    if (col.type === 'staff') return (col.memberOptions || STAFF).includes(v) ? null : '要从人员名单里选';
     if (col.type === 'select') {
       var list = col.options || [];
       return list.indexOf(v) >= 0 ? null : '要从清单里选';
@@ -315,7 +315,7 @@
   function optionsFor(c) {
     var col = COLS[c];
     if (!col || col.readonly) return null;
-    if (col.type === 'staff') return STAFF.slice();
+    if (col.type === 'staff') return (col.memberOptions || STAFF).slice();
     if (col.type === 'select') return (col.options || []).slice();
     return null;
   }

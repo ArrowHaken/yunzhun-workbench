@@ -4,11 +4,13 @@ import { join, dirname, resolve, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
+import { present } from '../ui/page.mjs';
 
 import { createDbPool, initDatabase } from './db.mjs';
 import { createPrivateFileStore } from './files.mjs';
 import { createRepository } from './repository.mjs';
-import { createAuthManager, VALID_ROLES } from './auth.mjs';
+import { createAuthManager } from './auth.mjs';
+import { updateAccountGrants } from './account-grants.mjs';
 import {
   renderLoginGateHtml,
   renderPendingApprovalHtml,
@@ -19,6 +21,7 @@ import {
 
 import { book, customerBalance, financeRoutes } from '../yunzhun-staff-desk/finance.mjs';
 import { businessRoutes } from '../yunzhun-staff-desk/bridge.mjs';
+import { memberOptionsRoute, readMemberOptions, withMemberOptions } from '../yunzhun-staff-desk/member-options.mjs';
 import { registerRoute, recordsRoute } from '../shared-register.mjs';
 import { ownsOrder, customerOrder, customerIntake, openInvite, acceptSignature, signatureDocument } from '../yunzhun-staff-desk/operations.mjs';
 import { syncLabOrders, signatureContext } from '../demo/order-sync.mjs';
@@ -29,7 +32,6 @@ import {
   projectDocument,
   orderSummary,
   signableSnapshot,
-  projectKey,
 } from '../demo/project-confirmation.mjs';
 import { editSamples } from '../demo/sample-edits.mjs';
 import { changeRecord, recordOperationStarts } from '../yunzhun-light-oa/order-record.mjs';
@@ -218,7 +220,7 @@ function loadGridsheetStaticAssets(uiRoot) {
     .replace("var BASE = '/yunzhun-gridsheet';", "var BASE = window.__YZ_BASE__ || '/app/gridsheet';")
     .replace('<head>', `<head><script>window.YZ_IDENTITY_COLUMNS=${JSON.stringify(identityColumns)}</script>`);
 
-  files.set('index.html', { type: 'text/html; charset=utf-8', body: html });
+  files.set('index.html', { type: 'text/html; charset=utf-8', body: present('grid', html) });
 
   for (const [, asset] of html.matchAll(/(?:src|href)="\.\/(assets\/[\w-]+\.(?:js|css|svg))"/g)) {
     let content = fs.readFileSync(join(gridRel, asset), 'utf8');
@@ -468,26 +470,27 @@ export async function createProductionWorkbench(options = {}) {
   });
 
   // 预加载静态资源模板
-  const consoleIndexRaw = fs
+  const consoleIndexRaw = present('console', fs
     .readFileSync(join(REPO_ROOT, 'yunzhun-console', 'public', 'index.html'), 'utf8')
-    .replace('title="当前为独立环境，未连接正式业务库"', 'title="云准工作台 · 正式环境"');
+    .replace('title="当前为独立环境，未连接正式业务库"', 'title="云准工作台 · 正式环境"'));
   const consoleShellRaw = fs.readFileSync(join(REPO_ROOT, 'yunzhun-console', 'public', 'shell.js'), 'utf8');
   const defaultPortalFallback = `https://artifact.catsco.cn/${portalAppId}/`;
-  const staffIndexRaw = fs
+  const staffIndexRaw = present('staff', fs
     .readFileSync(join(REPO_ROOT, 'yunzhun-staff-desk', 'index.html'), 'utf8')
-    .replaceAll('https://artifact.catsco.cc/yunzhun-customer-portal/', defaultPortalFallback);
-  const staffContractsRaw = fs.readFileSync(join(REPO_ROOT, 'yunzhun-staff-desk', 'contracts.html'), 'utf8');
-  const salesHtmlRaw = buildProductionSalesHtml(
+    .replaceAll('https://artifact.catsco.cc/yunzhun-customer-portal/', defaultPortalFallback));
+  const staffContractsRaw = present('contracts', fs.readFileSync(join(REPO_ROOT, 'yunzhun-staff-desk', 'contracts.html'), 'utf8'));
+  const memberOptionsJs = fs.readFileSync(join(REPO_ROOT, 'yunzhun-staff-desk', 'member-options-settings.js'), 'utf8');
+  const salesHtmlRaw = present('sales', buildProductionSalesHtml(
     fs
       .readFileSync(join(REPO_ROOT, 'yunzhun-staff-desk', 'sales.html'), 'utf8')
       .replaceAll('https://artifact.catsco.cc/yunzhun-customer-portal/', defaultPortalFallback)
-  );
-  const customerHtmlRaw = fs.readFileSync(join(REPO_ROOT, 'yunzhun-customer-view', 'index.html'), 'utf8');
+  ));
+  const customerHtmlRaw = present('customer', fs.readFileSync(join(REPO_ROOT, 'yunzhun-customer-view', 'index.html'), 'utf8'));
   const confirmationFormsJs = fs.readFileSync(join(REPO_ROOT, 'yunzhun-customer-view', 'confirmation-forms.js'), 'utf8');
-  const cleanIndexLedgerHtml = buildCleanIndexLedgerHtml(
+  const cleanIndexLedgerHtml = present('ledger', buildCleanIndexLedgerHtml(
     fs.readFileSync(join(REPO_ROOT, 'yunzhun-index-ledger', 'index.html'), 'utf8')
-  );
-  const outsourceHtmlRaw = fs.readFileSync(join(REPO_ROOT, 'yunzhun-outsource', 'index.html'), 'utf8');
+  ));
+  const outsourceHtmlRaw = present('outsource', fs.readFileSync(join(REPO_ROOT, 'yunzhun-outsource', 'index.html'), 'utf8'));
 
   const labRawFields = fs.readFileSync(join(uiRoot, 'yunzhun-light-oa', 'fields.js'), 'utf8');
   const labRawIndex = fs.readFileSync(join(uiRoot, 'yunzhun-light-oa', 'index.html'), 'utf8');
@@ -501,10 +504,10 @@ export async function createProductionWorkbench(options = {}) {
       }
     }).observe(document.documentElement,{childList:true,subtree:true});
   </script>`;
-  const labHtml = labRawIndex
+  const labHtml = present('lab', labRawIndex
     .replace('</head>', `${labPreviewGuard}</head>`)
-    .replace('</body>', `${LAB_PHOTO_PAIR_WIDGET}</body>`);
-  const labReviewHtml = labRawIndex.replace('</head>', `${labPreviewGuard}</head>`);
+    .replace('</body>', `${LAB_PHOTO_PAIR_WIDGET}</body>`));
+  const labReviewHtml = present('review', labRawIndex.replace('</head>', `${labPreviewGuard}</head>`));
 
   const labStaticMap = new Map([
     ['assets/catsco-standard-footer.css', { type: 'text/css; charset=utf-8', body: fs.readFileSync(join(uiRoot, 'yunzhun-light-oa', 'assets', 'catsco-standard-footer.css'), 'utf8') }],
@@ -512,7 +515,7 @@ export async function createProductionWorkbench(options = {}) {
     ['sync.js', { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(join(uiRoot, 'yunzhun-light-oa', 'sync.js'), 'utf8') }],
     ['collaboration.js', { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(join(uiRoot, 'yunzhun-light-oa', 'collaboration.js'), 'utf8') }],
     ['app.js', { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'app.js'), 'utf8') }],
-    ['photos.html', { type: 'text/html; charset=utf-8', body: fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'photos.html'), 'utf8') }],
+    ['photos.html', { type: 'text/html; charset=utf-8', body: present('photos', fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'photos.html'), 'utf8')) }],
     ['order-list.css', { type: 'text/css; charset=utf-8', body: fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'order-list.css'), 'utf8') }],
     ['order-icons.svg', { type: 'image/svg+xml', body: fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'order-icons.svg'), 'utf8') }],
     ['order-panel.js', { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(join(REPO_ROOT, 'yunzhun-light-oa', 'order-panel.js'), 'utf8') }],
@@ -700,7 +703,7 @@ export async function createProductionWorkbench(options = {}) {
         };
       },
       createOrder: (s, _v, i) => {
-        const samples = (i.names || []).map((name) => ({ name }));
+        const samples = Array.from({ length: i.count }, (_, index) => ({ name: i.names[index] }));
         const seller = sellersRef.find((x) => x.id === i.salesId);
         const at = i.send || i.visitDate || new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
         return {
@@ -715,7 +718,7 @@ export async function createProductionWorkbench(options = {}) {
           data: {
             custname: i.customer,
             custorg: i.company,
-            salesname: seller?.name || i.sales || '',
+            salesname: i.sales || seller?.name || '',
             stype: i.type,
             type: i.type,
             kit: i.kit,
@@ -741,7 +744,7 @@ export async function createProductionWorkbench(options = {}) {
             intakeId: i.id,
           },
           samples,
-          sampleCount: samples.length,
+          sampleCount: i.count,
           signed: false,
           lifecycleLabel: '客户已确认',
           lifecycleGroup: 'doing',
@@ -757,11 +760,63 @@ export async function createProductionWorkbench(options = {}) {
       canSign: (s, o, _v, context) => ['待发起签认', '待客户签认'].includes(projectStatus(s, o, context)),
       signDocument: (s, o, context) => projectDocument(s, o, context, o.no),
       issueLink: () => ({ token: randomUUID() }),
-      publicSignUrl: (o) => {
-        const key = projectKey(o.sign);
-        return key ? `${portalBase}?sign=${key}` : '';
-      },
+      publicSignUrl: (o) => projectLink(o.sign, portalBase),
     });
+  }
+
+  // 候选名单与账号角色分开存储。业务页只拿到姓名。
+  function memberDirectory(db) {
+    return {
+      async readStore() {
+        const { rows } = await db.query("SELECT value FROM yz.system_settings WHERE key = 'member_options'");
+        return { memberOptions: rows[0]?.value };
+      },
+      async listMembers() {
+        const { rows } = await db.query(`SELECT id, COALESCE(NULLIF(display_name, ''), username) AS name, true AS active
+          FROM yz.accounts WHERE status = 'active' ORDER BY created_at, id`);
+        return rows;
+      },
+    };
+  }
+
+  const memberChoices = () => readMemberOptions(memberDirectory(pool));
+
+  function fromAdminPage(req, action) {
+    return (!action || req.headers['x-yz-admin'] === action) &&
+      (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin') &&
+      (!req.headers.origin || req.headers.origin === new URL(resolveBaseMountUrl(req)).origin);
+  }
+
+  async function handleMemberOptions(req, res, account) {
+    const writing = req.method === 'POST';
+    if (writing && !fromAdminPage(req, 'member-options')) {
+      return jsonOut(res, 403, { ok: false, error: '请从成员与权限页面提交名单' });
+    }
+    let response;
+    const run = (db) => memberOptionsRoute({
+      ...memberDirectory(db), readBody,
+      json: (_res, code, body) => { response = [code, body]; },
+      serial: (fn) => fn(),
+      async canManageMembers(viewer) {
+        if (!writing) return viewer.isAdmin;
+        const result = await db.query(`SELECT id FROM yz.accounts
+          WHERE id = $1 AND status = 'active' AND 'admin' = ANY(roles) FOR SHARE`, [viewer.id]);
+        return result.rowCount === 1;
+      },
+      async writeStore({ memberOptions }) {
+        await db.query(`INSERT INTO yz.system_settings (key, value, updated_by)
+          VALUES ('member_options', $1::jsonb, $2)
+          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+          [JSON.stringify(memberOptions), account.id]);
+      },
+    }, req, res, account);
+    if (writing) {
+      await enqueueSerial(() => repo.withTransaction({ lockStore: true }, run));
+      if (response[0] === 200) await auth.logAudit('member_options_updated', {
+        actorRole: 'admin', actorId: account.id, req, detail: { revision: response[1].revision },
+      });
+    } else await run(pool);
+    return jsonOut(res, ...response);
   }
 
   // --------------------------------------------------------------------------
@@ -772,13 +827,22 @@ export async function createProductionWorkbench(options = {}) {
       return jsonOut(res, 403, { ok: false, error: '仅超级管理员可访问成员与权限管理' });
     }
     if ((req.method === 'GET' || req.method === 'HEAD') && (subPath === '/' || subPath === '/index.html')) {
-      return sendHtml(res, renderAdminPanelHtml());
+      return sendHtml(res, present('members', renderAdminPanelHtml()));
     }
+    if (req.method === 'GET' && subPath === '/member-options-settings.js') {
+      return sendAsset(res, { type: 'text/javascript; charset=utf-8', body: memberOptionsJs });
+    }
+    if (req.method === 'GET' && subPath === '/exceljs.min.js') {
+      const file = createRequire(import.meta.url).resolve('exceljs/dist/exceljs.min.js');
+      return sendAsset(res, { type: 'text/javascript; charset=utf-8', body: await fs.promises.readFile(file) });
+    }
+    if (subPath === '/api/member-options') return handleMemberOptions(req, res, account);
     if (req.method === 'GET' && subPath === '/api/overview') {
-      const [accRes, custRes, grantRes, devRes, trialAutoApprove] = await Promise.all([
-        pool.query('SELECT * FROM yz.accounts ORDER BY created_at ASC'),
-        pool.query('SELECT id, name, payload FROM yz.customers WHERE deleted_at IS NULL AND NOT disabled ORDER BY sort_order ASC'),
-        pool.query('SELECT sales_account_id, customer_id FROM yz.sales_customer_grants'),
+      const [accRes, custRes, devRes, trialAutoApprove] = await Promise.all([
+        pool.query(`SELECT a.*, a.updated_at::text AS version,
+          ARRAY(SELECT customer_id FROM yz.sales_customer_grants WHERE sales_account_id = a.id::text) AS grants
+          FROM yz.accounts a ORDER BY created_at ASC`),
+        pool.query('SELECT id, name, payload, created_by_id FROM yz.customers WHERE deleted_at IS NULL AND NOT disabled ORDER BY sort_order ASC'),
         pool.query(
           `SELECT p.id, p.device_name, p.paired_at, p.last_used_at, p.session_expires_at, a.display_name AS operator_name
            FROM yz.photo_device_pairings p
@@ -788,21 +852,17 @@ export async function createProductionWorkbench(options = {}) {
         ),
         auth.isTrialAutoApproveEnabled(),
       ]);
-      const grants = {};
-      for (const g of grantRes.rows) {
-        (grants[g.sales_account_id] ??= []).push(g.customer_id);
-      }
       return jsonOut(res, 200, {
         ok: true,
         trialAutoApprove,
-        accounts: accRes.rows.map(auth.formatAccount),
+        accounts: accRes.rows.map(row => ({ ...auth.formatAccount(row), version: row.version })),
         customers: custRes.rows.map((r) => ({
           id: r.id,
           name: r.name,
           company: r.payload?.company || '',
-          createdById: r.payload?.createdById || '',
+          createdById: r.payload?.createdById || r.created_by_id || '',
         })),
-        grants,
+        grants: Object.fromEntries(accRes.rows.map(row => [row.id, row.grants])),
         devices: devRes.rows.map((d) => ({
           id: d.id,
           deviceName: d.device_name,
@@ -822,59 +882,26 @@ export async function createProductionWorkbench(options = {}) {
     }
 
     const accMatch = /^\/api\/accounts\/([a-f0-9-]{36})$/i.exec(subPath);
-    if (accMatch && req.method === 'PUT') {
-      const targetId = accMatch[1];
-      const body = JSON.parse((await readBody(req, 64_000)) || '{}');
-      const displayName = String(body.displayName || '').trim().slice(0, 60);
-      if (!displayName) return jsonOut(res, 400, { ok: false, error: '请填写成员显示姓名' });
-      const status = ['active', 'pending', 'disabled'].includes(body.status) ? body.status : 'pending';
-      const roles = Array.isArray(body.roles) ? body.roles.filter((r) => VALID_ROLES.includes(r)) : [];
-
-      // 防止最后一个超级管理员把自己降权或停用导致系统锁死
-      if (targetId === account.id && (status !== 'active' || !roles.includes('admin'))) {
-        const otherAdmins = await pool.query(
-          `SELECT count(*)::int AS cnt FROM yz.accounts WHERE id <> $1 AND status = 'active' AND 'admin' = ANY(roles)`,
-          [account.id]
-        );
-        if (otherAdmins.rows[0].cnt === 0) {
-          return jsonOut(res, 409, { ok: false, error: '不能移除系统最后一个超级管理员权限' });
-        }
+    if ((subPath === '/api/accounts' || accMatch) && req.method === 'PUT') {
+      const legacy = Boolean(accMatch);
+      if (!fromAdminPage(req, legacy ? null : 'accounts')) {
+        return jsonOut(res, 403, { ok: false, error: '请从成员与权限页面提交授权' });
       }
-
-      const permissions = typeof body.permissions === 'object' && body.permissions ? body.permissions : {};
-      const customerIds = Array.isArray(body.customerIds)
-        ? body.customerIds.filter((c) => typeof c === 'string' && c.length <= 80)
-        : [];
-
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        const upd = await client.query(
-          `UPDATE yz.accounts SET display_name = $2, status = $3, roles = $4::text[], permissions = $5::jsonb, updated_at = now()
-           WHERE id = $1 RETURNING *`,
-          [targetId, displayName, status, roles, JSON.stringify(permissions)]
-        );
-        if (!upd.rows.length) {
-          await client.query('ROLLBACK');
-          return jsonOut(res, 404, { ok: false, error: '成员不存在' });
-        }
-        await client.query('DELETE FROM yz.sales_customer_grants WHERE sales_account_id = $1', [targetId]);
-        for (const cid of [...new Set(customerIds)]) {
-          await client.query(
-            `INSERT INTO yz.sales_customer_grants (sales_account_id, customer_id, granted_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-            [targetId, cid, account.id]
-          );
-        }
-        await client.query('COMMIT');
-      } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-      } finally {
-        client.release();
+      if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
+        return jsonOut(res, 415, { ok: false, error: '请提交 JSON 授权信息' });
       }
+      const body = JSON.parse((await readBody(req, legacy ? 64_000 : 2_000_000)) || '{}');
+      if (!legacy && (!body?.accounts || Object.keys(body).length !== 1)) {
+        return jsonOut(res, 400, { ok: false, error: '请核对授权信息' });
+      }
+      const changes = legacy ? [{ ...body, id: accMatch[1] }] : body.accounts;
+      const updated = await enqueueSerial(() => repo.withTransaction({ lockStore: true }, db =>
+        updateAccountGrants(db, account.id, changes, { legacy })));
+      await Promise.all(updated.map(({ id, status, roles }) => auth.logAudit('admin_account_updated', {
+        actorRole: 'admin', actorId: account.id, targetId: id, req, detail: { status, roles },
+      })));
       await refreshRoster();
-      await auth.logAudit('admin_account_updated', { actorRole: 'admin', actorId: account.id, targetId, req, detail: { status, roles } });
-      return jsonOut(res, 200, { ok: true });
+      return jsonOut(res, 200, { ok: true, updated: updated.length });
     }
 
     const devMatch = /^\/api\/devices\/([a-f0-9-]{36})$/i.exec(subPath);
@@ -1213,7 +1240,7 @@ export async function createProductionWorkbench(options = {}) {
     }
 
     // GET 类的 businessRoutes (/api/templates, /api/notification-templates, /api/my-signature, /api/invites)
-    if (req.method === 'GET' && /^\/api\/(templates|notification-templates|my-signature|invites)(?:\/|$)/.test(rel)) {
+    if (req.method === 'GET' && /^\/api\/(templates|notification-templates|my-profile|my-signature|invites)(?:\/|$)/.test(rel)) {
       // 文件下载 (?download=intake|confirmation) 直接写二进制流
       const store = await repo.withTransaction({}, (c) => repo.hydrateStore(c));
       const roBiz = businessRoutes({
@@ -1244,13 +1271,7 @@ export async function createProductionWorkbench(options = {}) {
       if (area === 'sales' && req.headers['x-report-view'] === 'display') {
         item = displayOrder(item, cachedLab);
       }
-      item = orderSummary(item, cachedLab, store, viewer, viewer.role === 'staff');
-      // 重建对客签署完整 URL，确保服务重启或换域名后原签认链接仍有效
-      if (item.sign?.token && item.sign?.version && !item.sign?.revokedAt && !item.signed) {
-        const key = projectKey(item.sign);
-        if (key) item.signLink = `${portalUrl}?sign=${key}`;
-      }
-      return item;
+      return orderSummary(item, cachedLab, store, viewer, viewer.role === 'staff', portalUrl);
     });
 
     const orders = isCustomer
@@ -1260,12 +1281,17 @@ export async function createProductionWorkbench(options = {}) {
     if (viewer.role === 'staff') orders.unshift(...staffRows(cachedLab, reports.snapshot(), store));
     if (isCustomer && viewer.scope === 'customer') orders.unshift(...portalRows(reports.snapshot(), viewer.customerId, store.orders));
 
-    const activeIntakes = (store.intakes || []).filter(
-      (i) =>
-        !i.discardedAt &&
-        !i.orderId &&
-        (viewer.role === 'staff' || (isCustomer ? viewer.scope === 'customer' && i.customerId === viewer.customerId : i.salesId === viewer.id))
-    );
+    const converted = new Map();
+    for (const order of store.orders) {
+      const id = order.intakeId || order.data?.intakeId;
+      if (id && !order.parentOrderId) converted.set(id, order);
+    }
+    const activeIntakes = (store.intakes || []).filter((i) => {
+      if (i.discardedAt || i.revokedAt || i.orderId || i.confirmedAt || i.status === 'converted') return false;
+      const order = converted.get(i.id);
+      if (order && order.customerId === i.customerId && order.salesId === i.salesId) return false;
+      return viewer.role === 'staff' || (isCustomer ? viewer.scope === 'customer' && i.customerId === viewer.customerId : i.salesId === viewer.id);
+    });
     const intakes = isCustomer ? activeIntakes.map((i) => customerIntake(viewer, i)) : activeIntakes;
     const balance = () => (isCustomer && viewer.scope === 'customer' ? customerBalance(book(store, projectRows(store)), viewer) : {});
     const isMain = (o) => !(o.analysisParentId || (o.serviceKind === 'analysis' && o.parentOrderId));
@@ -1366,22 +1392,28 @@ export async function createProductionWorkbench(options = {}) {
   // --------------------------------------------------------------------------
   // 处理实验工作台 (/app/lab-oa/*)
   // --------------------------------------------------------------------------
-  async function handleLabArea(req, res, subPath, account) {
-    const canReviewGrades = Boolean(account.isAdmin || account.roles.includes('reviewer'));
-    const viewer = {
+  function labViewer(account) {
+    const supervisor = account.roles.includes('reviewer');
+    return {
+      ...account.permissions,
       ok: true,
       id: account.id,
       name: account.displayName,
       username: account.displayName,
       role: 'staff',
-      canReviewGrades,
-      ...account.permissions,
+      canReviewGrades: account.isAdmin || supervisor,
+      canReviewOwnGrades: supervisor,
     };
+  }
+
+  async function handleLabArea(req, res, subPath, account) {
+    const viewer = labViewer(account);
 
     // 静态文件
     if (req.method === 'GET' || req.method === 'HEAD') {
-      if (subPath === '/' || subPath === '/index.html') return sendHtml(res, labHtml);
-      if (subPath === '/review.html') return sendHtml(res, labReviewHtml);
+      if (subPath === '/' || subPath === '/index.html' || subPath === '/review.html') {
+        return sendHtml(res, withMemberOptions(subPath === '/review.html' ? labReviewHtml : labHtml, await memberChoices()));
+      }
       if (subPath === '/fields.js') {
         const roster = await refreshRoster();
         const dynamicFields = buildProductionLabFields(labRawFields, account.displayName, roster.labStaff, roster.reviewers);
@@ -1488,7 +1520,8 @@ export async function createProductionWorkbench(options = {}) {
         viewer: {
           id: account.id,
           username: account.displayName,
-          canReviewGrades,
+          canReviewGrades: viewer.canReviewGrades,
+          canReviewOwnGrades: viewer.canReviewOwnGrades,
           reviewLogin: false,
         },
       });
@@ -1545,20 +1578,23 @@ export async function createProductionWorkbench(options = {}) {
 
             const isReview = body.action === 'grade_review';
             if (isReview) {
-              if (!canReviewGrades) {
+              // 排队期间角色可能已被撤销，审核和授权写入按同一顺序锁定数据库中的账号。
+              const { rows } = await client.query(`SELECT * FROM yz.accounts WHERE id = $1 AND status = 'active' FOR SHARE`, [account.id]);
+              const reviewer = rows.length ? labViewer(auth.formatAccount(rows[0])) : null;
+              if (!reviewer?.canReviewGrades) {
                 resp = [403, { ok: false, error: '当前账号无评级审核权限，请联系管理员授权' }];
                 return;
               }
-              if (body.rev !== lab.rev) {
+              const targetSample = lab.SAMPLES.find((s) => s.id === body.sampleId);
+              if (body.rev !== lab.rev || targetSample?.st?.dissoc?.state !== '待审核') {
                 resp = [409, { ok: false, error: '记录已更新，请重新核对' }];
                 return;
               }
-              const targetSample = lab.SAMPLES.find((s) => s.id === body.sampleId);
-              if (!mayReview(lab, targetSample, viewer)) {
-                resp = [403, { ok: false, error: '提交人不能审核本人提交的样本，请由其他审核人复核' }];
+              if (!mayReview(lab, targetSample, reviewer)) {
+                resp = [403, { ok: false, error: '当前账号不能审核这条记录' }];
                 return;
               }
-              const next = reviewScenario(lab, body, viewer);
+              const next = reviewScenario(lab, body, reviewer);
               if (!next) {
                 resp = [409, { ok: false, error: '样本资料尚未齐全或状态已变更，请刷新核对' }];
                 return;
@@ -1567,16 +1603,16 @@ export async function createProductionWorkbench(options = {}) {
                 targetSample?.st?.dissoc?.submittedById ||
                 targetSample?.st?.dissoc?.by ||
                 'unknown-submitter';
-              const finalState = recordOperationStarts(lab, next, viewer);
+              const finalState = recordOperationStarts(lab, next, reviewer);
               await commitLabInTx(client, finalState, {
                 storeRef: store,
                 gradeAudit: {
                   orderId: targetSample.oid,
                   sampleId: targetSample.id,
                   grade: String(body.grade || '').trim().toUpperCase(),
-                  submitterId: submitterId === viewer.id ? `${submitterId}` : submitterId,
-                  reviewerId: viewer.id,
-                  reviewerName: viewer.name,
+                  submitterId,
+                  reviewerId: reviewer.id,
+                  reviewerName: reviewer.name,
                 },
               });
               resp = [200, { ok: true, rev: cachedLab.rev, state: cachedLab }];
@@ -1658,7 +1694,13 @@ export async function createProductionWorkbench(options = {}) {
 
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (subPath === '/' || subPath === '/index.html' || /^\/d\/[\w-]+\/?$/.test(subPath)) {
-        return sendAsset(res, gridsheetFiles.get('index.html'));
+        let html = gridsheetFiles.get('index.html').body;
+        // 直接刷新 /d/<id> 时，相对资源也要回到云表根目录，保留网关前缀。
+        if (subPath.startsWith('/d/')) {
+          const root = subPath.endsWith('/') ? '../../' : '../';
+          html = html.replace(/\b(src|href)="\.\//g, `$1="${root}`);
+        }
+        return sendHtml(res, withMemberOptions(html, await memberChoices()));
       }
       const assetKey = subPath.slice(1);
       if (gridsheetFiles.has(assetKey)) return sendAsset(res, gridsheetFiles.get(assetKey));
@@ -1678,7 +1720,7 @@ export async function createProductionWorkbench(options = {}) {
         );
         cachedLab = labBundle.lab;
         const api = workbookApi(books, readBody, { get: () => cachedLab, commit: () => {} });
-        return api(req, res, gridPath, (b) => jsonOut(res, 200, b), jsonOut);
+        return api(req, res, gridPath, (body) => jsonOut(res, 200, { ok: true, ...body }), jsonOut);
       }
 
       // 写入工作簿或与实验台双向同步：在单一 PostgreSQL 事务中原子落盘
@@ -1707,7 +1749,7 @@ export async function createProductionWorkbench(options = {}) {
             res,
             gridPath,
             (body) => {
-              resp = { kind: 'json', code: 200, body };
+              resp = { kind: 'json', code: 200, body: { ok: true, ...body } };
             },
             (_r, code, body) => {
               resp = { kind: 'json', code, body };
@@ -1936,6 +1978,9 @@ export async function createProductionWorkbench(options = {}) {
           return jsonOut(res, 403, { ok: false, error: '当前账号无权访问该模块' });
         }
 
+        if (['lab-oa', 'gridsheet'].includes(modId) && rawSub === '/api/member-choices' && req.method === 'GET') {
+          return jsonOut(res, 200, { ok: true, choices: await memberChoices() });
+        }
         if (modId === 'admin') return await handleAdminArea(req, res, rawSub, account);
         if (modId === 'staff-desk') return await handleBusinessArea(req, res, 'staff', rawSub, url, account);
         if (modId === 'sales') return await handleBusinessArea(req, res, 'sales', rawSub, url, account);
@@ -2000,6 +2045,9 @@ export async function createProductionWorkbench(options = {}) {
 
       if ((req.method === 'GET' || req.method === 'HEAD') && (pathname === '/' || pathname === '/index.html')) {
         return sendAsset(res, labStaticMap.get('photos.html'));
+      }
+      if (req.method === 'GET' && pathname === '/order-icons.svg') {
+        return sendAsset(res, labStaticMap.get('order-icons.svg'));
       }
 
       if (pathname.startsWith('/api/photo')) {

@@ -74,12 +74,13 @@ export async function initDatabase(pool, {
   configDir,
   defaultTrialAutoApprove = process.env.DEFAULT_TRIAL_AUTO_APPROVE === '1',
 } = {}) {
-  const migrationFile = join(__dirname, 'migrations', '001_init_schema.sql');
-  const sql = fs.readFileSync(migrationFile, 'utf8');
+  const migrations = ['001_init_schema.sql', '002_supervisor_grade_reviews.sql'];
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(sql);
+    for (const file of migrations) {
+      await client.query(fs.readFileSync(join(__dirname, 'migrations', file), 'utf8'));
+    }
 
     // 初始化三本空工作簿（仅当尚不存在时写入）
     const existingBooks = await client.query('SELECT count(*)::int AS cnt FROM yz.grid_workbooks');

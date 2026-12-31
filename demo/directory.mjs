@@ -139,6 +139,17 @@ function referenced(store,id){
       a.history?.some(h=>h.from===id || h.to===id));
 }
 
+function saveGroup(groups,co,b,now,current){
+  const name=field(b.name ?? current?.name,40);
+  if(!name || !co || personal(co))fail('请填写组名并选择所属单位，个人不设组别');
+  if(current && current.companyId!==co.id)fail('不能跨单位移动组别',409);
+  if(groups.some(x=>x!==current && x.companyId===co.id && text(x.name)===name))fail('该单位已有同名组别',409);
+  const g=current || {id:randomUUID(),at:now};
+  Object.assign(g,{name,companyId:co.id,company:co.name,lead:field(b.lead ?? g.lead),note:field(b.note ?? g.note,1000),updatedAt:now});
+  if(!current)groups.push(g);
+  return g;
+}
+
 function change(store,section,id,method,b,viewer){
   const records=directory(store);
   const {companies,groups,customers,companyOf,groupOf}=records;
@@ -194,21 +205,17 @@ function change(store,section,id,method,b,viewer){
     return {company:companyView(co,tax)};
   }
   if(section==='groups'){
-    const g=id?find(groups,id):{id:randomUUID(),at:now};
-    if(!g)fail('组别不存在',404);
-    const members=customers.filter(c=>groupOf(c)===g.id);
+    const current=id?find(groups,id):undefined;
+    if(id && !current)fail('组别不存在',404);
+    const members=id?customers.filter(c=>groupOf(c)===id):[];
     if(method==='DELETE'){
       if(members.length)fail('组内还有客户，请先调整客户组别',409);
-      groups.splice(groups.indexOf(g),1);
+      groups.splice(groups.indexOf(current),1);
       return {};
     }
-    const co=find(companies,field(b.companyId ?? g.companyId)),name=field(b.name ?? g.name,40);
-    if(!name || !co || personal(co))fail('请填写组名并选择所属单位，个人不设组别');
-    if(id && g.companyId!==co.id)fail('不能跨单位移动组别',409);
-    if(groups.some(x=>x!==g && x.companyId===co.id && x.name===name))fail('该单位已有同名组别',409);
-    if(members.length && g.name!==name)revise();
-    Object.assign(g,{name,companyId:co.id,company:co.name,lead:field(b.lead ?? g.lead),note:field(b.note ?? g.note,1000),updatedAt:now});
-    if(!id)groups.push(g);
+    const co=find(companies,field(b.companyId ?? current?.companyId)),previousName=current?.name;
+    const g=saveGroup(groups,co,b,now,current);
+    if(members.length && previousName!==g.name)revise();
     for(const c of members)Object.assign(c,{groupId:g.id,groupName:g.name,groupLead:g.lead});
     return {group:g};
   }
@@ -242,8 +249,12 @@ function change(store,section,id,method,b,viewer){
   if(b.kind!==undefined && b.kind!==(individual?'personal':'company'))fail('档案类型不一致，请核对单位或个人',409);
   if(individual && customers.some(x=>x!==c && companyOf(x)===co))fail('该个人档案已有客户，请直接编辑原档案',409);
   if(id && !review && old && co!==old && referenced(store,id))fail('已有业务记录，不能直接更换归属单位，请核对原始凭据',409);
-  const groupId=field(b.groupId ?? groupOf(c)),g=groupId && find(groups,groupId);
-  if(groupId && (!g || individual || g.companyId!==co.id))fail('组别与所属单位不匹配，请重新选择');
+  const creatingGroup=b.newGroupName!==undefined,selected=field(b.groupId ?? (creatingGroup?'':groupOf(c)));
+  if(creatingGroup && selected)fail('请选择已有组别或新增组别，不能同时提交');
+  // 补档只接收组名；归属取自本次核对的单位，和客户一起写入同一个副本。
+  const g=creatingGroup?saveGroup(groups,co,{name:b.newGroupName},now):selected && find(groups,selected);
+  if(selected && (!g || individual || g.companyId!==co.id))fail('组别与所属单位不匹配，请重新选择');
+  const groupId=g?.id || '';
   // 忽略旧表单提交的税号。同单位的历史原值只读，不能随转正或换单位带出。
   if(review || co!==old || individual){
     if(id && !review && old && co!==old)retainLegacyTax(records,c);
@@ -308,7 +319,7 @@ export async function handleDirectory(req,res,rel,viewer,{readStore,writeStore,r
         counts.set(id,(counts.get(id) || 0)+1);
       }
       const taxes=section==='companies' && resolveTaxes(records);
-      const data=section==='groups'?{groups}:{companies:companies.map(co=>{
+      const data=section==='groups'?{groups}:{supportsReviewGroup:true,companies:companies.map(co=>{
         const number=taxes.byCompany.get(co.id);
         return {...companyView(co,number),taxNoOptions:number?[number]:[...(taxes.legacy.get(co.id) || [])],orderCount:counts.get(co.id) || 0};
       })};
@@ -316,8 +327,12 @@ export async function handleDirectory(req,res,rel,viewer,{readStore,writeStore,r
     }else{
       const body=method==='DELETE'?{}:JSON.parse(await readBody(req) || '{}');
       if(!body || typeof body!=='object' || Array.isArray(body))fail('档案内容格式无效');
-      const store=structuredClone(readStore()),revision=store.directoryRevision || 0;
       const expected=req.headers?.['x-directory-revision'];
+      if(body.newGroupName!==undefined){
+        if(section!=='ct/customer-review')fail('仅内勤补档时可同时新增组别',403);
+        if(expected==null)fail('新增组别需要档案版本，请刷新后重新核对',409);
+      }
+      const store=structuredClone(readStore()),revision=store.directoryRevision || 0;
       if(expected!=null && String(expected)!==String(revision))fail('档案已更新，请刷新后重新核对',409);
       const result=temp?temporaryCustomer(store,body,viewer):change(store,section,rawId?decodeURIComponent(rawId):'',method,body,viewer);
       if(result.customer)result.customer=directoryCustomer(result.customer);

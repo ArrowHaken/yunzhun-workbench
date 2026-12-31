@@ -44,9 +44,9 @@ async function check(width){
     await $('#kit').selectOption(service);await $('#price1').fill('7138.25');
     await $('#btnCopy:enabled').waitFor();
     const text=await $('#say').inputValue();
-    assert.match(text,/林书妍，您好！我是云准的周明远。.*单位和联系人.*每份样本的名称/s);
+    assert.match(text,/林书妍，您好！我是云准的周明远。.*单位和联系人.*样本数量.*必填.*正整数.*样本名称.*选填/s);
     const {messages}=await read('/sales/api/notification-templates',seller2);
-    assert.equal(text,messages.invite.replaceAll('{客户}','林书妍').replaceAll('{销售}','周明远').replaceAll('{服务}',service));
+    assert.equal(text,messages.invite.replaceAll('{客户}','林书妍').replaceAll('{销售}','周明远').replaceAll('{服务}',service+'单细胞测序服务'));
     assert.doesNotMatch(text,/老师老师|待生成|7138|undefined/);
     await shot('send');
     await $('#btnCopy').click();await page.waitForFunction(()=>window.copied);
@@ -75,16 +75,24 @@ async function check(width){
     const platforms=['Illumina X plus','Illumina NovaSeq 6000','华大','真迈'];
     assert.deepEqual(await p('.pick[data-k=platform] [data-v]').evaluateAll(els=>els.map(el=>el.dataset.v)),platforms);
     await p('.pick[data-k=platform] [data-v="Illumina NovaSeq 6000"]').click();
-    await p('#fCount').fill('3');
+    assert.equal(await p('label[for=fCount] .rq').textContent(),'*');
+    assert.equal(await p('#fCount').evaluate(el=>el.required),true);
+    await p('#fCount').fill('4');
+    assert.equal(await p('#fRows .rq,#fRows [required]').count(),0);
     await p('input[data-k=phone]').fill('00000000000');
     await p('input[data-k=remark]').fill('示例备注 <复核>');
     const names=['NL-081','NL-082','NL-083'];
-    for(const i of [0,2])await p('[data-name-in="'+i+'"]').fill(names[i]);
-    await p('#bAct').click();await p('[data-name-in="1"]:focus').waitFor();
+    await p('[data-name-in="1"]').fill(names[1]);
+    for(const invalid of ['','0','-2','1.5','25']){
+      await p('#fCount').fill(invalid);await p('#bAct').click();await p('#fCount[aria-invalid=true]:focus').waitFor();
+      assert.equal(await p('#fCount').inputValue(),invalid);
+    }
     assert.equal((await read('/staff/api/intakes')).intakes.length,0);
-    await p('[data-name-in="1"]').fill(names[1]);await p('#bAct').click();await p('#cfOk').waitFor();
+    await p('#fCount').fill('4');await p('#bAct').click();await p('#cfOk').waitFor();
     assert.deepEqual(await pending(),filled);
-    assert.deepEqual(await p('.cfsam-i .t').allTextContents(),names);
+    assert.deepEqual(await p('.cfsam-i .n').allTextContents(),['1','2','3','4']);
+    assert.deepEqual(await p('.cfsam-i .t').allTextContents(),['名称未填写',names[1],'名称未填写','名称未填写']);
+    assert.deepEqual((await read('/staff/api/intakes')).intakes[0].names,['',names[1],'','']);
     await p('.cf-document summary').click();
     const receipt=await p('#pager').innerText();
     assert.match(receipt,/送样信息确认单.*本单为送样登记凭证，不构成合同、不产生费用、无需签章/s);
@@ -94,6 +102,10 @@ async function check(width){
     assert.ok(await p('.cfbox').evaluate(el=>el.scrollWidth<=el.clientWidth));
     assert.equal((await read('/lab/api/state')).state.ORDERS.length,23);
     await p('#cfEdit').click();await p('#fCount').waitFor();assert.deepEqual(await pending(),sent);
+    assert.equal(await p('#fCount').inputValue(),'4');
+    assert.deepEqual(await p('[data-name-in]').evaluateAll(rows=>rows.map(r=>r.value)),['',names[1],'','']);
+    await p('#fCount').fill('3');
+    for(const i of [0,2])await p('[data-name-in="'+i+'"]').fill(names[i]);
     await p('#bAct').click();await p('#cfOk').waitFor();assert.deepEqual(await pending(),filled);
     await p('#cfOk').click();await p('.done-no b').waitFor();
     assert.deepEqual(await pending(),[]);
@@ -142,12 +154,17 @@ async function check(width){
 
     await $('#rpX').click();await $('[data-sect=new]').click();await $('[data-mode=fill]').click();
     for(const id of ['typePick','speciesPick','seqPick'])await $('#'+id+' button').last().click();
-    await $('#send').fill('2027-01-01');await $('#cnt').fill('3');
-    const delegated=['NL-091','NL-092','NL-093'],inputs=$('#names input');
-    for(const i of [0,2])await inputs.nth(i).fill(delegated[i]);
-    await $('#btnSubmit').click();await $('#names input[data-i="1"]:focus').waitFor();
+    await $('#send').fill('2027-01-01');
+    assert.equal(await $('label.req[for=cnt]+#cnt[required]').count(),1);
+    for(const invalid of ['','0','-2','1.5','201']){
+      await $('#cnt').fill(invalid);await $('#btnSubmit').click();await $('#cnt[aria-invalid=true]:focus').waitFor();
+      assert.equal(await $('#cnt').inputValue(),invalid);
+    }
     assert.equal((await read('/staff/api/intakes')).intakes.length,0);
-    await inputs.nth(1).fill(delegated[1]);await $('#btnSubmit').click();await $('#doneNo').waitFor();
+    const delegated=['',width<700?'NL-092':'','',''];
+    await $('#cnt').fill('4');assert.equal(await $('#names input:not([required])').count(),4);
+    if(delegated[1])await $('#names input').nth(1).fill(delegated[1]);
+    await $('#btnSubmit').click();await $('#doneNo').waitFor();
     // 销售代填只生成登记单，沿核对链接由客户确认后才有正式订单号。
     assert.equal((await read('/lab/api/state')).state.ORDERS.length,24);
     await $('#copyIntake').click();
@@ -155,17 +172,23 @@ async function check(width){
     assert.equal(confirmUrl.origin,origin);
     assert.equal(confirmUrl.searchParams.get('intakeId'),await $('#done').getAttribute('data-intake-id'));
     await portal.goto(confirmUrl.href);await p('#cfOk').waitFor();
-    assert.deepEqual(await p('.cfsam-i .t').allTextContents(),delegated);
+    assert.deepEqual(await p('.cfsam-i .n').allTextContents(),['1','2','3','4']);
+    assert.deepEqual(await p('.cfsam-i .t').allTextContents(),delegated.map(n=>n || '名称未填写'));
     await p('#cfOk').click();await p('.done-no b').waitFor();
     const delegatedNo=await p('.done-no b').innerText();
     const bySales=(await read('/sales/api/orders',seller2)).orders.find(o=>o.no===delegatedNo);
     assert.equal(bySales.customerId,order.customerId);assert.equal(bySales.salesId,order.salesId);
-    assert.equal(bySales.sampleCount,3);assert.deepEqual(bySales.samples.map(s=>s.name),delegated);
+    assert.equal(bySales.sampleCount,4);assert.deepEqual(bySales.samples.map(s=>s.name),delegated);
     assert.ok(!(await read('/sales/api/orders')).orders.some(o=>o.no===delegatedNo));
     assert.equal(delegatedNo,'PO-20270101-01');
     const after=(await read('/lab/api/state')).state;
     assert.equal(after.ORDERS.length,25);assert.equal(new Set(after.ORDERS.map(o=>o.no)).size,25);
     assert.deepEqual(after.SAMPLES.filter(s=>s.oid===bySales.labOrderId).map(s=>s.name),delegated);
+    await portal.goto(url.href);
+    const card=p('[data-open="'+bySales.id+'"]');await card.waitFor();
+    assert.equal(await card.locator('.ord-sam').innerText(),'4 管');
+    await card.click();await p('.iv-chip').first().waitFor();
+    assert.deepEqual(await p('.iv-chip').allTextContents(),delegated.map((n,i)=>n || '样本 '+(i+1)));
     const staffOrder=async id=>(await read('/staff/api/orders')).orders.find(o=>o.id===id);
     assert.equal(after.ORDERS.find(o=>o.id===order.labOrderId).actualStartedAt,'');
     assert.ok(!(await staffOrder(order.id)).actualStartedAt);

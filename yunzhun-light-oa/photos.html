@@ -318,7 +318,10 @@
 
   var $ = function(id){ return document.getElementById(id); };
   var home = document.documentElement.hasAttribute('data-photo-home');
-  var cameraButtons = home || navigator.maxTouchPoints>0 || matchMedia('(pointer: coarse)').matches;
+  // iPadOS 的桌面模式可能同时报告 Macintosh 和 MacIntel。
+  var iosCamera = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints>1 && (navigator.platform==='MacIntel' || /Macintosh/.test(navigator.userAgent)));
+  var cameraButtons = home || iosCamera || navigator.maxTouchPoints>0 || matchMedia('(pointer: coarse)').matches;
   function icon(name){return '<svg class="photo-icon" aria-hidden="true"><use href="'+(home?'photo-icons':'order-icons')+'.svg#'+name+'"></use></svg>';}
   if(home){
     $('title').textContent='云准拍照';
@@ -674,7 +677,10 @@
     DATA.orders[DATA.orders.indexOf(order)]=OPEN;
     return true;
   }
-  var picking=false,camera=null;
+  var picking=null,camera=null;
+  // 旧版系统选择器取消时可能不发 cancel。等用户再次操作页面才解锁，
+  // 不能用回前台或定时器猜测取消：大图的 change 可能更晚才到。
+  document.addEventListener('click',function(e){if(e.isTrusted)picking=null;},true);
   function cancelRefresh(){
     requestNo++;refreshing=false;
     if(home)$('photoRefresh').disabled=false;
@@ -687,16 +693,19 @@
       };
     });
     $('view').querySelectorAll('[data-up],[data-native]').forEach(function(inp){
-      // Returning from the phone camera may fire visibilitychange before the file arrives.
-      inp.onclick=function(){if(!leaveCheck())return false;picking=true;cancelRefresh();};
-      inp.oncancel=function(){picking=false;};
+      var hit=all[inp.dataset.up ?? inp.dataset.native];
+      inp.onclick=function(){
+        if(!leaveCheck())return false;
+        cancelRefresh();inp.value='';picking=inp;
+      };
+      inp.oncancel=function(){if(picking===inp)picking=null;};
       inp.onchange = function(){
-        picking=false;
-        var i = Number(inp.dataset.up ?? inp.dataset.native);
-        var hit = all[i];
         var f = inp.files && inp.files[0];
-        if (!hit || !f) return;
-        cancelRefresh();inp.value='';upload(hit, f);
+        inp.value='';
+        if(!inp.isConnected || (picking && picking!==inp))return;
+        picking=null;
+        if (!hit || !f || camera || $('busy')) return;
+        cancelRefresh();upload(hit, f);
       };
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-del]"), function(b){
@@ -713,9 +722,12 @@
   /* ---------- 手机取景 ---------- */
   function openCamera(hit,button){
     var actions=button.closest('.photo-actions'),album=actions.querySelector('input:not([capture])');
-    var native=actions.querySelector('input[capture]'),dialog=document.createElement('dialog');
+    var native=actions.querySelector('input[capture]');
+    // iOS 网页取景可能只有黑帧，必须在本次点击内同步唤起系统相机。
+    if(iosCamera){native.click();return;}
+    var dialog=document.createElement('dialog');
     if(!dialog.showModal){album.click();return;}
-    cancelRefresh();picking=false;
+    cancelRefresh();picking=null;
     dialog.id='camera';dialog.setAttribute('aria-labelledby','cameraTitle');
     dialog.innerHTML=`<header>
       <button type="button" id="closeCamera" aria-label="关闭相机" title="关闭相机">${icon('X')}</button>
@@ -923,13 +935,13 @@
 
   var requestNo=0,refreshing=false;
   function refresh(quiet){
-    if(camera)return;
+    if(camera || picking || $('busy'))return;
     if(editForm && (quiet===true || !leaveCheck()))return;
     quiet=quiet===true;
-    if(quiet && (refreshing || picking || $('busy') || document.hidden || window.frameElement?.hidden))return;
+    if(quiet && (refreshing || document.hidden || window.frameElement?.hidden))return;
     var request=++requestNo;
     refreshing=true;
-    if(home && !quiet){$('photoRefresh').disabled=true;picking=false;}
+    if(home && !quiet)$('photoRefresh').disabled=true;
     return fetch('api/photo-needs',{cache:'no-store',signal:window.AbortSignal?.timeout?.(15000)}).then(function(r){
       if(!r.ok)throw Error();return r.json();
     }).then(function(j){
@@ -982,7 +994,7 @@
     window.addEventListener('popstate',function(e){
       if(camera)camera.close();
       if(!leaveCheck()){history.pushState({photoOrder:OPEN.id},'');return;}
-      picking=false;
+      picking=null;
       var order=DATA?.orders.find(function(o){return o.id===e.state?.photoOrder;});
       if(order){renderOrder(order);window.scrollTo(0,0);}else backToList();
     });
@@ -993,12 +1005,12 @@
     if(OPEN)backToList();else location.href = "./";
   };
 
-  /* 手机从相册返回时不一定触发 resize，但切回页面时刷新一次最稳 */
-  function resume(){if(!document.hidden && !$('busy') && !picking && !editForm)refresh();}
+  function resume(){if(!document.hidden && !editForm)refresh();}
   document.addEventListener('visibilitychange',function(){
     if(document.hidden)camera?.interrupt();else resume();
   });
   window.addEventListener('pagehide',function(){camera?.close();});
+  window.addEventListener('pageshow',function(e){if(e.persisted)resume();});
   var ticks=0;
   setInterval(function(){
     var pending=OPEN && CUR_STAGE==='dissoc' && OPEN.samples.some(sm=>sm.slots.some(sl=>sl.countRead?.status==='pending'));

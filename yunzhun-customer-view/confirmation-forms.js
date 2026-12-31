@@ -8,29 +8,37 @@
       text-align:left;white-space:normal;overflow-wrap:anywhere;font:10.5pt/20pt SimSun,'宋体','Songti SC',STSong,'Noto Serif CJK SC',serif;
       font-variant-numeric:normal;-webkit-text-size-adjust:none;text-size-adjust:none;letter-spacing:0;print-color-adjust:exact}
     yz-sheet .yz-page *{box-sizing:border-box;letter-spacing:0}
-    yz-sheet .yz-intake{padding:72pt 90pt}
+    yz-sheet .yz-intake{padding:36pt}
     yz-sheet .yz-confirmation{padding:36pt}
     yz-sheet .yz-company{text-align:center;font-weight:700;line-height:19pt}
     yz-sheet .yz-intake .yz-company{font-size:14pt;line-height:23pt}
     yz-sheet .yz-title{text-align:center;line-height:18pt;padding-bottom:18pt}
-    yz-sheet .yz-intake .yz-title{display:grid;grid-template-columns:1fr 1fr;align-items:baseline;text-align:left;padding-left:127.5pt;line-height:20pt}
-    yz-sheet .yz-intake .yz-title span:first-child{width:172.5pt}
-    yz-sheet .yz-intake .yz-title span:last-child{min-width:0}
+    yz-sheet .yz-intake .yz-title{font-size:12pt;font-weight:bold;line-height:20pt;padding-bottom:1pt}
+    yz-sheet .yz-intake .yz-order{text-align:right;white-space:nowrap;line-height:17pt}
     yz-sheet .yz-info{display:grid;grid-template-columns:172.5pt 1fr;line-height:21.5pt;min-height:43pt}
     yz-sheet .yz-info>span{min-width:0;padding-right:3pt}
+    yz-sheet .yz-intake .yz-info{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:10pt;line-height:18pt;min-height:0}
+    yz-sheet .yz-intake .yz-info>span{padding-right:0}
+    yz-sheet .yz-intake .yz-org{grid-column:1/-1;line-break:strict;text-wrap:balance}
+    yz-sheet .yz-intake .yz-info>span:nth-child(3){text-align:center}
+    yz-sheet .yz-intake .yz-info>span:last-child{text-align:right}
     yz-sheet .yz-confirmation .yz-info{grid-template-columns:142.5pt 150pt 1fr;padding-left:21pt;min-height:22pt}
     yz-sheet .yz-heading{font-weight:bold;line-height:20pt;padding:3pt 0 4.8pt;break-after:avoid}
-    yz-sheet .yz-intake .yz-heading{padding-bottom:4.7pt}
+    yz-sheet .yz-intake .yz-heading{padding:4pt 0 3pt;line-height:17pt}
     yz-sheet .yz-page table{display:table;table-layout:fixed;border-collapse:collapse;border-spacing:0;min-width:0;width:492.7pt;margin:0 auto;
       color:inherit;font:inherit;cursor:auto;box-shadow:none;border:0;background:white}
-    yz-sheet .yz-intake table{width:425.85pt;margin-left:-5.4pt}
+    yz-sheet .yz-intake table{width:100%}
     yz-sheet .yz-page tr, yz-sheet .yz-page tr:hover{background:white;cursor:auto;break-inside:avoid}
     yz-sheet .yz-page table :is(th,td){position:static;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;min-width:0;
       padding:1pt 2pt;color:black;background:white;text-align:center;vertical-align:middle;box-shadow:none;line-height:16pt;
       border:.75pt solid #1f3864;font-weight:400;font-size:10.5pt;height:23.16pt}
     yz-sheet .yz-page table th{height:43.6pt;line-height:20pt}
     yz-sheet .yz-page th span{display:block}
-    yz-sheet .yz-page.yz-intake table th{height:38.35pt;line-height:17.5pt;font-size:9pt}
+    yz-sheet .yz-page.yz-intake table th{height:25pt;line-height:16pt;font-weight:bold}
+    yz-sheet .yz-intake th span{display:inline}
+    yz-sheet .yz-intake table td{line-height:14pt}
+    yz-sheet .yz-intake thead{break-inside:avoid}
+    yz-sheet .yz-intake .yz-lines+.yz-paragraph{break-after:avoid}
     yz-sheet .yz-page .yz-lines tbody tr:last-child{break-after:avoid}
     yz-sheet .yz-page .yz-lines .yz-total{height:31.2pt;vertical-align:top;line-height:20pt;white-space:normal}
     yz-sheet .yz-total span{display:inline-block;min-width:60pt;line-height:14pt;min-height:14pt;border-bottom:.75pt solid currentColor;vertical-align:baseline}
@@ -48,6 +56,7 @@
     yz-sheet .yz-day span{display:inline-block;text-align:center;width:21pt}
     yz-sheet .yz-day span:first-child{width:31.5pt}
     yz-sheet .yz-paragraph{margin-top:8.3pt;text-align:justify;line-break:strict;overflow-wrap:anywhere;orphans:2;widows:2}
+    yz-sheet .yz-intake .yz-paragraph{margin-top:5pt;line-height:17pt;text-wrap:pretty}
     yz-sheet .yz-list{counter-reset:clause}
     yz-sheet .yz-list .yz-paragraph{padding-left:21.25pt;counter-increment:clause}
     yz-sheet .yz-list .yz-paragraph:before{content:counter(clause) '.';float:left;width:21.25pt;margin-left:-21.25pt;text-align:left}
@@ -57,12 +66,12 @@
       yz-sheet:not([expanded]){height:var(--paper-height,auto)}
     }
     @page yz-project{size:A4;margin:36pt}
-    @page yz-intake{size:A4;margin:72pt 82pt}
+    @page yz-intake{size:A4;margin:36pt}
     @media print{
       yz-sheet,yz-sheet[expanded]{overflow:visible}
       yz-sheet .yz-page{width:100%;min-height:0;margin:0;padding:0}
       yz-sheet .yz-confirmation{page:yz-project}
-      yz-sheet .yz-intake{page:yz-intake;padding-inline:8pt}
+      yz-sheet .yz-intake{page:yz-intake}
       yz-sheet .yz-changed{background:none}
     }`;
 
@@ -72,9 +81,11 @@
         const style=document.createElement('style');style.id='yz-paper-style';style.textContent=css;document.head.append(style);
       }
       const page=this.firstElementChild;
+      const zoom=this.closest('.cf-document')?.querySelector('[data-size]');
       this.observer=new ResizeObserver(()=>{
         if(!this.clientWidth || !page.offsetWidth)return;
         const scale=Math.min(1,this.clientWidth/page.offsetWidth);
+        if(zoom)zoom.hidden=scale===1;
         this.style.setProperty('--paper-scale',scale);
         this.style.setProperty('--paper-height',Math.ceil(page.offsetHeight*scale)+'px');
       });
@@ -115,10 +126,11 @@
       s?.type || it.type || it.stype,1,kinds,sizes,s?.remark || (i===0?it.remark:'')]);
     if(it && !rows.length)rows.push([1,it.species,'',it.type || it.stype,it.count || it.sampleCount,kinds,sizes,it.remark]);
     const [title,orderLabel]=p[1].trim().split(/\s+/),[customer,company]=p[3].trim().split(/\s+/),[day,phone]=p[4].trim().split(/\s+/);
-    return `<div class="yz-title"><span>${title}</span><span>${orderLabel}${escape(it?.no)}</span></div>`+
-      `<div class="yz-info"><span>${customer}${escape(it?.customer || it?.cust || it?.custname)}</span><span>${company}${escape(it?.company || it?.org || it?.custorg)}</span>`+
-      `<span>${day}${date(it?.send || it?.senddate || it?.visitDate)}</span><span>${phone}${escape(it?.phone)}</span></div>`+
-      `<div class="yz-heading">${p[5]}</div>`+grid(p.slice(6,14),[858,858,1346,1222,716,1598,871,1048],rows)+
+    return `<div class="yz-title">${title}</div><div class="yz-order">${orderLabel}${escape(it?.no)}</div>`+
+      `<div class="yz-info"><span class="yz-org">${company}${escape(it?.company || it?.org || it?.custorg)}</span>`+
+      `<span>${customer}${escape(it?.customer || it?.cust || it?.custname)}</span><span>${day}${date(it?.send || it?.senddate || it?.visitDate)}</span>`+
+      `<span>${phone}${escape(it?.phone)}</span></div>`+
+      `<div class="yz-heading">${p[5]}</div>`+grid(p.slice(6,14),[600,900,1800,1300,1000,1900,1000,1500],rows)+
       `<div class="yz-paragraph"><strong>${p[30]}</strong></div><div class="yz-list">${[31,32,33,34,35].map(paragraph).join('')}</div>`+paragraph(36);
   }
   function project(p,doc,paragraph){

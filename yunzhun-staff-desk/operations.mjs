@@ -34,7 +34,7 @@ export function customerOrder(viewer,o) {
   return {...select(o,['id','no','legacyNo','at','stage','stageLabel','lifecycleLabel','sampleCount','signed']),data,
     ...(viewer.scope==='customer' && o.serviceKind==='analysis' && o.parentOrderId?{analysisParentId:o.parentOrderId}:{}),
     lifecycleGroup:['todo','doing','done'].includes(o.lifecycleGroup)?o.lifecycleGroup:(o.stage==='completed' || o.archive?.at?'done':'doing'),
-    samples:(o.samples || []).map(s=>typeof s==='string'?s:select(s,['name','sampleName'])),
+    samples:(o.samples || []).map(s=>s==null?'':typeof s==='string'?s:select(s,['name','sampleName'])),
     progress:(o.progress || []).map(p=>p?select(p,['status','name','label','at','updatedAt']):null),
     qc:{ready:o.qc?.ready===true}};
 }
@@ -42,11 +42,14 @@ export function customerIntake(viewer,item) {
   required(viewer?.id && viewer.role==='customer' && item?.id && !item.discardedAt &&
     ((viewer.scope==='customer' && viewer.customerId && viewer.customerId===item.customerId) ||
       (viewer.scope==='intake' && viewer.intakeId===item.id)),'无权查看该登记');
+  const names=Array.isArray(item.names)?item.names:[];
+  const count=sampleCount(item.count ?? names.length,200);
   return {...select(item,['id','no','at','customer','company','agent','phone','send','visit','addr','visitDate',
-    'type','species','site','collect','ship','kit','seq','platform','model','readlen','sortHas','sort','sortNote','sales','count','status','orderId','confirmedAt']),
+    'type','species','site','collect','ship','kit','seq','platform','model','readlen','sortHas','sort','sortNote','sales','status','orderId','confirmedAt']),
     ...(item.authorRole==='customer'?select(item,['remark']):{}),
     ...(item.paper?.key==='intake' && item.paper.layout===1?{paper:structuredClone(item.paper)}:{}),
-    names:(item.names || []).filter(x=>typeof x==='string'),parts:(item.parts || []).map(p=>select(p,['name','amount','unit']))};
+    count,names:sampleSlots(names,count || names.length),
+    parts:(item.parts || []).map(p=>select(p,['name','amount','unit']))};
 }
 
 // Only an explicit business classification can waive the load milestone. No sequencing is not a waiver.
@@ -147,22 +150,37 @@ export function saveInvite(store,viewer,body) {
       prior.unitPrice===unitPrice,'原邀约已变更');
     return prior;
   }
+  const displayName=store.sellerSignatures?.find(s=>s.sellerId===viewer.id)?.displayName;
   const invite={id:randomUUID(),requestId,customerId,customerName:customer.name,company:customer.company,
-    salesId:viewer.id,sales:viewer.name,serviceName,unitPrice,at:new Date().toISOString(),status:'saved'};
+    salesId:viewer.id,sales:displayName || viewer.name,serviceName,unitPrice,at:new Date().toISOString(),status:'saved'};
   (store.invites ||= []).push(invite);
   return invite;
 }
 
 export function listInvites(store,viewer) {
   const customers=registrationCustomerIds(store,viewer);
-  // Converted invitations keep their original quote and may still be marked 'filled'.
-  const converted=new Set((store.orders || []).map(o=>o.inviteId).filter(Boolean));
-  for(const item of store.intakes || []){
-    if(item.inviteId && (item.orderId || item.confirmedAt || item.status==='converted'))converted.add(item.inviteId);
+  const pending=new Map(),byIntake=new Map();
+  for(const i of store.invites || []){
+    if(!i.id || i.salesId!==viewer.id || !customers.has(i.customerId) || i.revokedAt || i.discardedAt ||
+      i.orderNo || i.orderId || i.confirmedAt || !['saved','sent','filled'].includes(i.status))continue;
+    pending.set(i.id,i);
+    if(i.intakeId)byIntake.set(i.intakeId,i);
   }
-  return (store.invites || []).filter(i=>i.id && i.salesId===viewer.id && customers.has(i.customerId) &&
-    !i.revokedAt && !i.orderNo && !i.orderId && !converted.has(i.id) && ['saved','sent','filled'].includes(i.status))
-    .reverse().map(i=>select(i,['id','at','customerId','customerName','company','serviceName','status','intakeNo']));
+  // 旧单可能只保留订单 -> 登记 -> 邀约这条关联。只反查本人记录，不回写历史报价或状态。
+  for(const item of store.intakes || []){
+    const invite=pending.get(item.inviteId);
+    if(!invite || item.discardedAt || item.revokedAt || (item.salesId && item.salesId!==viewer.id) ||
+      (item.customerId && item.customerId!==invite.customerId))continue;
+    if(item.orderId || item.confirmedAt || item.status==='converted')pending.delete(invite.id);
+    else if(item.id)byIntake.set(item.id,invite);
+  }
+  for(const order of store.orders || []){
+    if(order.salesId && order.salesId!==viewer.id)continue;
+    const id=order.inviteId || order.data?.inviteId;
+    const invite=id?pending.get(id):byIntake.get(order.intakeId || order.data?.intakeId);
+    if(invite && (!order.customerId || order.customerId===invite.customerId))pending.delete(invite.id);
+  }
+  return [...pending.values()].reverse().map(i=>select(i,['id','at','customerId','customerName','company','sales','serviceName','status','intakeNo']));
 }
 
 // Only the customer identified by the host can open an unused sales invitation.
@@ -205,9 +223,27 @@ export function confirmQuote(store,order,viewer,body) {
   return at;
 }
 
-// 只比较本次登记的原始名称，不改原文，也不检查后续排期拆出的执行行。
-function checkIntakeNames(names) {
-  if(!Array.isArray(names))return;
+function sampleCount(value,max){
+  if(typeof value==='string' && /^\d+$/.test(value.trim()))value=Number(value);
+  return Number.isInteger(value) && value>=1 && value<=max?value:0;
+}
+
+function sampleSlots(names,count){
+  return Array.from({length:count},(_,i)=>{
+    const value=names?.[i];
+    return typeof value==='string' && value.trim()?value:'';
+  });
+}
+
+// 数量决定原始样本行数；只比较非空名称，不改原文，也不检查后续排期拆出的执行行。
+function intakeSamples({count,names},role) {
+  const max=role==='customer'?24:200;
+  count=sampleCount(count,max);
+  if(!count)
+    throw Object.assign(new Error(`样本数量必填，请输入 1 至 ${max} 的正整数`),{code:'INVALID_SAMPLE_COUNT'});
+  if(names!=null && (!Array.isArray(names) || names.length>count || names.some(n=>n!=null && typeof n!=='string')))
+    throw Object.assign(new Error('请按样本数量逐行填写名称，未命名的行可留空'),{code:'INVALID_SAMPLE_NAMES'});
+  names=sampleSlots(names,count);
   const groups=new Map();
   names.forEach((name,i)=>{
     const key=clean(name).normalize('NFKC').toLowerCase();
@@ -216,7 +252,7 @@ function checkIntakeNames(names) {
     groups.get(key).push(i+1);
   });
   const conflicts=[...groups.values()].filter(rows=>rows.length>1);
-  if(!conflicts.length)return;
+  if(!conflicts.length)return {count,names};
   const message=conflicts.map(rows=>rows.map(n=>`第 ${n} 行`).join('、')+'样本名称重复').join('；');
   throw Object.assign(new Error(message+'，请修改后再提交。'),{code:'DUPLICATE_SAMPLE_NAME'});
 }
@@ -249,12 +285,13 @@ export function intakeOnce(store,viewer,body,create) {
     return prior;
   }
   if(invite)required(openInvite(store,client,inviteId),'该邀约已有登记或已失效');
-  checkIntakeNames(content.names);
-  const item=create(content);
+  const samples=intakeSamples(content,viewer.role);
+  const item=create({...content,...samples});
   required(item?.id && item.no && !(store.intakes || []).some(i=>i.id===item.id || i.no===item.no),'缺少或重复的登记编号');
   if(viewer.role==='sales'){
     if(clean(content.unitPrice))fen(content.unitPrice);
-    Object.assign(item,{salesId:viewer.id,sales:viewer.name,unitPrice:clean(content.unitPrice),status:'pending'});
+    const displayName=store.sellerSignatures?.find(s=>s.sellerId===viewer.id)?.displayName;
+    Object.assign(item,{salesId:viewer.id,sales:displayName || viewer.name,unitPrice:clean(content.unitPrice),status:'pending'});
   }
   if(invite){
     Object.assign(item,{inviteId:invite.id,salesId:invite.salesId,sales:invite.sales,quotePending:content.quotePending,
@@ -263,7 +300,7 @@ export function intakeOnce(store,viewer,body,create) {
     else item.unitPrice=invite.unitPrice;
     Object.assign(invite,{status:'filled',intakeNo:item.no,quotePending:content.quotePending});
   }
-  Object.assign(item,{requestId,requestDigest:digest,authorId:viewer.id,authorRole:viewer.role,customerId:client});
+  Object.assign(item,samples,{requestId,requestDigest:digest,authorId:viewer.id,authorRole:viewer.role,customerId:client});
   (store.intakes ||= []).push(item);
   return item;
 }
@@ -273,17 +310,27 @@ export function confirmOnce(store,viewer,body,create) {
   required(viewer?.id && item && !item.discardedAt && viewer.role==='customer' &&
     ((viewer.scope==='customer' && viewer.customerId && viewer.customerId===item.customerId) ||
       (viewer.scope==='intake' && viewer.intakeId===item.id)), '请由客户确认送样信息');
-  if (item.orderId) {
-    const existing=store.orders.find(o=>o.id===item.orderId && o.customerId===item.customerId);
-    required(existing,'原订单待核对，未重复生成');
+  // 登记漏写回执时按订单上的登记 ID 找原主单；关联冲突不能重建，也不能返回另一张单。
+  const prior=store.orders.filter(o=>!o.parentOrderId && (item.orderId ? o.id===item.orderId :
+    item.id && (o.intakeId===item.id || o.data?.intakeId===item.id)));
+  if(item.orderId || prior.length){
+    const [existing]=prior;
+    const source=existing?.inviteId || existing?.data?.inviteId;
+    const sameSeller=item.salesId ? existing?.salesId===item.salesId : !!item.orderId;
+    required(prior.length===1 && existing.id && existing.no && existing.customerId===item.customerId && sameSeller &&
+      (!source || source===item.inviteId) && (!existing.intakeId || existing.intakeId===item.id) &&
+      (!existing.data?.intakeId || existing.data.intakeId===item.id),'原订单待核对，未重复生成');
     return existing;
   }
   required(!item.confirmedAt && item.status!=='converted','登记状态待核对');
   const invite=item.inviteId && (store.invites || []).find(i=>i.id===item.inviteId && i.customerId===item.customerId &&
     i.salesId===item.salesId && i.intakeNo===item.no && !i.revokedAt && !i.orderNo);
   if(item.inviteId)required(invite,'原邀约已变更');
-  checkIntakeNames(item.names);
-  const order=create(structuredClone(item));
+  const draft=structuredClone(item);
+  // 仅旧登记可能没有 count，确认请求不能覆盖已登记的数量或名称。
+  if(draft.count===undefined && Array.isArray(draft.names))draft.count=draft.names.length;
+  const samples=intakeSamples(draft,item.authorRole);
+  const order=create({...draft,...samples});
   if(requiresLoad(order))order.planRequired=true;
   if(item.authorRole==='sales' && clean(item.unitPrice)!==''){
     fen(item.unitPrice);
@@ -294,13 +341,14 @@ export function confirmOnce(store,viewer,body,create) {
     required(!order.salesId || order.salesId===item.salesId,'销售归属冲突');
     order.salesId=item.salesId;
   }
+  order.intakeId=item.id;
   if(invite){
     order.inviteId=invite.id;
     order.quotePending=item.quotePending;
     if(order.quotePending){order.quoteVersion=randomUUID();order.quoteServiceName=item.quoteServiceName;}
     if(!order.quotePending && invite.unitPrice!=='')order.unitPrice=invite.unitPrice;
     else delete order.unitPrice;
-    invite.orderNo=order.no;
+    Object.assign(invite,{status:'converted',intakeId:item.id,orderId:order.id,orderNo:order.no});
   }
   store.orders.push(order);
   Object.assign(item,{orderId:order.id,status:'converted',confirmedAt:new Date().toISOString()});

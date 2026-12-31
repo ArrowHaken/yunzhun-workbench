@@ -1,0 +1,119 @@
+#sectNew,#sectCommission{max-width:1100px;min-width:0;margin-inline:auto;padding-top:26px}
+#sectNew [hidden]{display:none!important}
+#sectNew:not([hidden]){display:grid;grid-template-columns:minmax(292px,36%) minmax(0,1fr);gap:18px 34px;align-items:start}
+.issue-heading{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.issue-heading .newcu{margin:0}.issue-heading h2,#sectCommission h2{font-size:26px;line-height:1.45;font-weight:700;margin:0}
+.issue-heading #btnNewCu,.issue-body .btn,.issue-body .tabs button,.issue-body h2,.issue-service,#pkClear,#ncSave{display:inline-flex;align-items:center;justify-content:center;gap:8px;letter-spacing:0}
+.issue-heading #btnNewCu{border-color:#c7d8d3;color:#176950;font-weight:550;min-height:38px}
+.issue-heading #btnNewCu:hover{background:var(--accS)}
+#sectNew>.card{padding:18px 0;margin:0;border-top:1px solid var(--line)}
+#sectNew>.card h2{display:flex;align-items:center;font-size:17px;gap:8px;margin-bottom:14px}
+#sectNew>.card h2 label{font-size:17px;color:var(--ink);font-weight:600}
+.issue-count{display:inline-block;line-height:21px;min-width:22px;text-align:center;color:#476269;font-weight:600;font-size:13px;background:#e4ebec;border-radius:6px}
+.issue-count:empty,#sectNew:has(.picked.on) .issue-count,.issue-search:has([hidden]){display:none}
+.issue-search{position:relative}.issue-search svg{position:absolute;left:12px;top:12px;color:var(--mut)}
+#sectNew :is(input,select,textarea):focus-visible{outline:0;box-shadow:0 0 0 3px #08785f21;border-color:var(--acc)}
+.issue-search #q{padding-left:39px}
+#sectNew .inp,#sectNew .say{border-color:#d2dcdf;border-radius:6px;font:400 15px/1.5 var(--yz-font);min-height:42px}
+#sectNew .say{min-height:154px;line-height:1.75}
+#sectNew .list{margin-top:12px;max-height:min(54dvh,516px);background:white;border-radius:8px;scrollbar-width:thin}
+#sectNew .item{display:grid;grid-template-columns:38px minmax(0,1fr) 19px;gap:2px 11px;align-items:center;padding:11px 14px}
+#sectNew .item .monogram{grid-row:1/3;width:36px;height:36px;font-size:15px}
+#sectNew .item .nm{color:var(--ink);font-size:16px;min-width:0;max-width:100%}
+#sectNew .item .co{grid-row:2;grid-column:2;margin:0;text-align:left;line-height:1.5;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#sectNew .item .yz-icon{grid-row:1/3;grid-column:3;color:#8ba0a6}
+#sectNew .picked.on{display:grid;grid-template-columns:1fr auto;padding:16px;border:1px solid #c6dfd5;border-radius:8px;background:#eef9f4}
+#sectNew .picked .nm{font-size:17px;color:#135746}#sectNew .picked .co{grid-column:1/-1;grid-row:2;margin:0;font-size:14px}
+#pkClear{grid-column:2;grid-row:1;color:var(--acc);gap:6px;font-size:14px}
+#sectNew:has(.newcuform.on:not([hidden])) :is(.issue-search,.list){display:none}
+#sectNew .newcuform.on{padding:0}
+.issue-body{min-width:0}
+#sectNew .tabs{border-radius:8px;background:#e6ecee;gap:4px;padding:4px}
+#sectNew .tabs button{font-size:15px;min-height:40px;padding:7px 10px;font-weight:500;color:#4a5d63;border-radius:6px}
+#sectNew .tabs button.on{color:var(--acc);font-weight:600;background:white}
+#sectNew :is(.issue-service,.issue-body h2){font-size:17px;font-weight:600;line-height:1.5;margin:0 0 12px}
+#sectNew #panelLink .issue-service{margin:22px 0 0}
+.issue-service .yz-icon,.issue-body h2 .yz-icon{color:var(--acc)}
+#sectNew .panel .card{padding:20px 0}
+#sectNew .quote-fields .f{margin:0}
+#sectNew #panelLink .quote-fields{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(135px,1fr);gap:14px;padding-top:13px}
+#sectNew .picks button{border-color:#d4dfe2;color:#41555b;min-height:38px;font-size:14px;font-weight:500}
+#sectNew .picks button.on{background:#e0f3eb;color:#05674f;border-color:#76bba5;font-weight:600}
+#sectNew .btn.pri{padding:9px 17px;min-height:42px;font-size:15px}
+#sectNew .btn.pri:hover{background:#005e49}
+#sectNew #sayBox:empty{display:none}
+#sectNew .card:has(#btnSubmit){padding-block:4px}
+#sectCommission .mine-head{margin:0 0 20px;grid-template-columns:1fr auto auto;gap:14px}
+.mine-range{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);font-size:14px}
+.mine-range label{color:var(--ink2);font-weight:500}.mine-range input{height:40px;min-height:40px;border-color:#d6dfe1;font-size:14px}
+#mineAll{color:var(--ink2);border:1px solid var(--line);background:white;padding:0 10px;border-radius:6px;font-weight:500;min-height:40px}
+#mineAll:hover{background:var(--accS);text-decoration:none}
+#sectCommission .mine-totals{background:#fff;border:1px solid var(--line);border-radius:8px;text-align:left;padding:23px 0;gap:0}
+#sectCommission .mine-totals div{padding:0 26px;min-width:0}
+#sectCommission .mine-totals div+div{border-left:1px solid var(--line)}
+#sectCommission .mine-totals small{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut);font-weight:500;margin-bottom:5px}
+#sectCommission .mine-totals div:nth-child(2) .yz-icon{color:#a45c04}
+#sectCommission .mine-totals div:last-child .yz-icon{color:var(--acc)}
+#sectCommission .mine-totals b{font-size:25px;line-height:1.45;font-weight:650}
+#sectCommission .mine-totals div:nth-child(2) b{color:#95570e}
+#sectCommission h3{font-size:17px;margin:25px 0 12px}
+#sectCommission details{padding-inline:21px;border:1px solid var(--line);border-width:0 1px 1px}
+#sectCommission details:first-of-type{border-radius:8px 8px 0 0;border-top-width:1px}
+#sectCommission details:last-child{border-radius:0 0 8px 8px}
+#sectCommission details:only-of-type{border-radius:8px}
+#sectCommission details:has(summary:hover){background:#f7fbfa}
+#sectCommission summary{padding:16px 0;gap:24px}
+#sectCommission summary b{font-size:16px}
+#sectCommission summary b>span{margin-left:14px;font-size:14px;font-weight:500;color:#394f55}
+#sectCommission summary small{font-size:13px;margin-top:4px;color:var(--mut)}
+#sectCommission .mine-value{max-width:none;display:flex;align-items:center;gap:36px}
+#sectCommission .mine-value b{font-size:17px}
+#sectCommission .mine-value small{margin-top:0}
+#sectCommission .mine-value small>span:first-child{padding:5px 9px;display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:500;border-radius:6px;background:#fcecea}
+#sectCommission .mine-value small>span.pending{background:#fff2dd;color:#945106}
+#sectCommission .mine-value small>span.confirmed{background:#dcf4e9;color:#146848}
+#sectCommission .mine-value .yz-icon{width:16px;height:16px}
+#sectCommission dl{padding:16px 0;gap:10px 16px}#sectCommission dd,#sectCommission dt{font-size:14px}#sectCommission dd{font-weight:500}
+#sectCommission [role=alert]{padding:12px;background:#fff0ec;border-radius:6px;color:var(--yz-danger)}
+#sectCommission [role=status]{padding:45px 10px;text-align:center;color:var(--mut)}
+#signatureDialog:not(.expanded) .pb-b{background:white}#signatureDialog .pb-h{background:white}
+#signatureDialog .subtle{color:var(--mut)}#signatureDialog .inp{border-color:#d0dcdf;border-radius:6px}
+#signatureDialog .pb-f{border-top:1px solid var(--line);background:#fafcfc}
+@media(max-width:920px){
+  #sectNew:not([hidden]){gap:16px 22px;grid-template-columns:minmax(259px,36%) minmax(0,1fr)}
+  #sectNew #panelLink .quote-fields{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:760px){
+  #sectNew,#sectCommission{padding-top:16px;max-width:none}
+  #sectNew:not([hidden]){display:block}
+  .issue-heading{margin-bottom:7px}.issue-heading h2,#sectCommission h2{font-size:22px}
+  #sectNew>.card{border:0;padding:10px 0 18px}
+  #sectNew .list{max-height:237px}
+  #sectNew .inp,#sectNew .say{font-size:16px;min-height:44px}
+  #sectNew .say{min-height:158px}
+  #sectNew .item{padding:8px 10px;gap:0 9px}
+  #sectNew .tabs button{font-size:14px;padding:8px 3px;gap:5px;min-height:42px}
+  #sectNew .tabs .yz-icon{width:16px;height:16px}
+  #sectCommission .mine-head{grid-template-columns:1fr auto;gap:10px;margin-bottom:13px}
+  #mineAll{grid-column:2;grid-row:1}.mine-range{grid-column:1/-1;grid-row:2;gap:6px}
+  .mine-range input{padding-inline:6px}
+  #sectCommission .mine-totals{padding:16px 0}#sectCommission .mine-totals div{padding:0 12px}
+  #sectCommission .mine-totals small{font-size:13px;gap:4px}#sectCommission .mine-totals b{font-size:19px}
+  #sectCommission details{padding-inline:14px}#sectCommission summary{gap:12px}
+  #sectCommission .mine-value{display:block}#sectCommission .mine-value small{margin-top:5px}
+  #sectCommission .mine-value small>span:first-child{padding:3px 6px;font-size:13px}
+}
+@media(max-width:530px){
+  #sectCommission .mine-totals{grid-template-columns:1fr 1fr;gap:12px 0}
+  #sectCommission .mine-totals div:first-child{grid-column:1/-1;padding-bottom:11px;border-bottom:1px solid var(--line)}
+  #sectCommission .mine-totals div:first-child b{font-size:24px}
+  #sectCommission .mine-totals div:nth-child(2){border:0}
+  #sectCommission summary b>span{display:block;margin:3px 0 0;font-size:13px}
+  #sectCommission summary small{font-size:12px}
+  #sectCommission summary{gap:6px;grid-template-columns:minmax(0,1fr) minmax(105px,auto) 10px}
+  #sectCommission .mine-value small>span:first-child .yz-icon{display:none}
+}
+@media(max-width:360px){
+  #sectNew .tabs button{font-size:13px}#sectNew .tabs .yz-icon{display:none}
+  #sectCommission .mine-range label{display:none}#sectCommission .mine-range{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+}

@@ -1017,7 +1017,7 @@ export function createRepository(pool, fileStore) {
       );
     }
 
-    // 评级审核独立审计表（触发数据库级 CHECK (reviewer_id <> submitter_id) 硬防线）
+    // 审计保留双方真实身份；同账号写入时数据库再次核实实验主管角色。
     if (gradeAudit) {
       await client.query(
         `INSERT INTO yz.lab_grade_reviews (

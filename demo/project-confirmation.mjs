@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {signatureStage,requiresLoad,signatureDocument,acceptSignature} from '../yunzhun-staff-desk/operations.mjs';
 import {fen} from '../yunzhun-staff-desk/settlement.mjs';
 import {signatureContext} from './order-sync.mjs';
+import {labRules} from './lab-rules.mjs';
 import {serviceCategory,deleteReason} from '../yunzhun-staff-desk/services.mjs';
 
 // A quote only becomes a document at explicit issue time. Never post these values to a ledger.
@@ -39,10 +40,22 @@ export function projectStatus(store,order,context){
   return stage==='待发起签认' && !projectTerms(store,order,context) ? '项目金额或数量待核' : stage;
 }
 
+// 原始型号用于匹配登记与实验记录。服务全称只用于展示和新签单，不参与计费分类。
+function projectService(order,context){
+  const d=order.data || {};
+  const kit=String(d.kit || '').trim() || String(d.kittype || '').trim() || String(context.intake?.kit || '').trim();
+  const original=String(order.serviceType || d.serviceType || order.quoteServiceName || '').trim() || kit;
+  const model=kit || original;
+  if(model && !order.parentOrderId && !order.serviceItems?.length && requiresLoad(order) && labRules().rules.has(model)){
+    return {kit:model,serviceType:model+'单细胞测序服务',category:serviceCategory(original)};
+  }
+  return {kit,serviceType:original,category:serviceCategory(original || '检测/分析服务')};
+}
+
 export function projectDocument(store,order,context,displayNo){
   const {intake={},loadJudge:judge}=context,d=order.data || {};
   const customer=store.customers?.find(c=>c.id===order.customerId);
-  const service=order.serviceType || d.serviceType || order.quoteServiceName || d.kit || '检测/分析服务';
+  const {kit,serviceType,category}=projectService(order,context);
   const terms=projectTerms(store,order,context);
   if(!terms)throw Error('项目金额或数量待核');
   const company=store.companies?.find(c=>c.id===(customer?.companyId || order.companyId));
@@ -54,10 +67,10 @@ export function projectDocument(store,order,context,displayNo){
     judge?.done?'原送 '+(intake.count || order.sampleCount || order.samples?.length || judge.total)+' 份，计划 '+judge.total+' 份，合格 '+judge.qty+
       ' 份，本次计费 '+judge.qty+' 份。'+(judge.failed?.length?judge.failed.join('、')+' 未通过，不计费。':''):'';
   return {kind:'project',orderNo:order.no,displayNo,...terms,
-    category:serviceCategory(service),customerContact:intake.agent || d.agent || order.customerName || d.custname,companyType:type,planNote,
+    category,customerContact:intake.agent || d.agent || order.customerName || d.custname,companyType:type,planNote,
     customerName:order.customerName || d.custname,companyName:order.companyName || d.custorg,
     sendDate:d.senddate || d.send || intake.send || d.visitDate || intake.visitDate || order.at,phone:intake.phone || d.phone || customer?.phone || customer?.phones?.[0] || '',
-    provider:'云准医药科技（广州）有限公司',serviceType:service,kit:d.kit || d.kittype || '',
+    provider:'云准医药科技（广州）有限公司',serviceType:serviceType || '检测/分析服务',kit,
     libraryType:[...new Set((intake.parts?.length?intake.parts:d.parts || []).map(p=>p.name).filter(Boolean))].join('、'),
     note:intake.authorRole==='customer'?intake.remark || '':'',
     samples:judge?.passed || (order.samples || []).map(s=>typeof s==='string'?s:s.name || s.sampleName || '')};
@@ -100,9 +113,9 @@ export function projectKey(sign){
   if(!sign?.token || !sign.version || sign.revokedAt)return '';
   return createHash('sha256').update(JSON.stringify(['project-sign',sign.token,sign.version])).digest('hex');
 }
-export function projectLink(sign){
+export function projectLink(sign,portalBase='/customer/'){
   const key=projectKey(sign);
-  return key?'/customer/?sign='+key:'';
+  return key?portalBase+'?sign='+key:'';
 }
 
 async function handwriting(src){
@@ -164,7 +177,7 @@ export async function confirmationPreview(req,res,url,store,{json,readBody},loca
   return json(res,200,{ok:true,document,version:sign.version,canSign:canSign()});
 }
 
-export function orderSummary(o,labState,store,viewer,staffView){
+export function orderSummary(o,labState,store,viewer,staffView,portalBase){
   const source=viewer.role!=='customer' && !o.labPreview && store.orders.find(row=>row.id===o.id);
   const context=source && signatureContext(labState,store,source);
   if(viewer.role==='sales'){
@@ -175,23 +188,29 @@ export function orderSummary(o,labState,store,viewer,staffView){
     o={...o,serviceSamples:context.confirmed && !context.invalid?context.serviceSamples || []:[],
       canEditServiceItems:viewer.role==='sales' && !!context.confirmed && store.confirmationTotals?.[source.id]==null};
   }
+  let signLink='';
   if(source && !o.signed && !o.sign?.signedAt && !o.sign?.snapshot){
     const projectStage=projectStatus(store,source,context);
+    // 在列表脱敏前按原单版本生成链接，不采用旧列表缓存的阶段或地址。
+    if(!staffView && viewer.role==='sales' && source.salesId===viewer.id && projectStage==='待客户签认'){
+      signLink=projectLink(source.sign,portalBase);
+    }
+    const serviceType=o.sign?.draft?.serviceType || projectService(source,context).serviceType;
     const ready=['待发起签认','待客户签认'].includes(projectStage);
-    o={...o,projectStage,requiresLoad:requiresLoad(source),canIssueProject:projectStage==='待发起签认',
+    o={...o,projectStage,...(serviceType?{serviceType}:{}),requiresLoad:requiresLoad(source),canIssueProject:projectStage==='待发起签认',
       ...(context.loadJudge?{loadJudge:context.loadJudge}:{}),
       ...(ready?{lifecycle:'sign',lifecycleGroup:'staff',lifecycleLabel:projectStage}:
         projectStage==='无合格份数'?{lifecycleLabel:'无合格份数，不计费'}:
         o.lifecycle==='sign'?{lifecycle:'pending',lifecycleLabel:projectStage}:{})};
   }
-  if(o.sign || o.signedVersions){
+  if(o.sign || o.signedVersions || o.signLink || signLink){
     o=structuredClone(o);
     for(const doc of [o.sign?.draft,o.sign?.snapshot,...(o.signedVersions || [])])if(doc){
       delete doc.sellerSignature;delete doc.companySeal;delete doc.confirmationTemplate;delete doc.signature;delete doc.providerPhone;delete doc.paper;
       if(doc.kind==='project'){delete doc.phone;delete doc.note;delete doc.samples;}
     }
     delete o.signCode;
-    if(!staffView && viewer.role==='sales' && o.salesId===viewer.id && o.projectStage==='待客户签认')o.signLink=projectLink(o.sign);
+    if(signLink)o.signLink=signLink;
     else delete o.signLink;
     if(o.sign){delete o.sign.token;delete o.sign.code;delete o.sign.signature;}
   }
