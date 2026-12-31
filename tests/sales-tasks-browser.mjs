@@ -22,13 +22,16 @@ async function run(width,height){
     reportSentAt:'2026-12-18',code:'fixture-next',qc:{ready:true}});
   const sign=order('main',{no:'PO-20261217-01',customerName:'郑老师',canIssueProject:true,requiresLoad:false});
   const child={...sign,id:'child',no:sign.no+'-FX',serviceKind:'analysis',parentOrderId:sign.id,parentOrderNo:sign.no};
+  const signLink=origin+'/customer/?sign='+'a'.repeat(64);
+  const issued=order('issued',{lifecycle:'sign',projectStage:'待客户签认',signLink,labReports:true,labOrderId:'lab-issued',
+    reportCode:'fixture-issued',qc:{ready:true},reportSentAt:'2026-12-18',serviceSamples:[{id:'sm-1'}]});
   const others=[order('price',{unitPrice:''}),order('quote',{quotePending:true,quoteVersion:1}),
-    order('archived',{archive:{at:'2026-12-18',reason:'已交付'}}),order('waiting',{lifecycleLabel:'待收样'}),
-    order('issued',{signLink:origin+'/customer/?sign='+'a'.repeat(64)}),order('blocked',{canIssueProject:true,loadJudge:{missing:['SL-08']}}),
+    order('archived',{signLink,archive:{at:'2026-12-18',reason:'已交付'}}),order('waiting',{lifecycleLabel:'待收样'}),
+    issued,order('blocked',{canIssueProject:true,loadJudge:{missing:['SL-08']}}),
     order('review',{lifecycle:'loadplan',qc:{ready:false,pending:1,pendingReview:1}}),
     {...plan,id:'no-samples',no:'PO-EMPTY',samples:[]},{...plan,id:'no-link',no:'PO-LINK',reportSentAt:null,code:''},
-    {...plan,id:'done',no:'PO-DONE',lifecycleGroup:'done'},{...plan,id:'signed',no:'PO-SIGNED',signed:true},
-    {...plan,id:'void',no:'PO-VOID',cancelled:true},{...sign,id:'revoked',no:'PO-REVOKED',sign:{revokedAt:'2026-12-18'}},
+    {...plan,id:'done',no:'PO-DONE',lifecycleGroup:'done'},{...plan,id:'signed',no:'PO-SIGNED',signed:true,signLink},
+    {...plan,id:'void',no:'PO-VOID',cancelled:true,signLink},{...sign,id:'revoked',no:'PO-REVOKED',signLink,sign:{revokedAt:'2026-12-18'}},
     {...sign,id:'foreign',salesId:'other',data:{salesname:salesIdentity}},{...sign,id:'unowned',salesId:''}];
   let extra=[plan,sign,child],offline=false;
   page.on('pageerror',e=>errors.push(e.message));
@@ -80,6 +83,21 @@ async function run(width,height){
     assert.equal(await $('#invCount').innerText(),'1');assert.ok(Number(await $('#pendingCount').innerText())>3);
     assert.equal(await $('#ord-foreign,#ord-unowned').count(),0);assert.equal(await $('#ord-business').count(),1);
     assert.ok(await $('#ord-business [data-act=quote]').isVisible());await shot('orders');
+    assert.equal(await $(':is(#ord-signed,#ord-void,#ord-revoked,#ord-archived) [data-act=sign]').count(),0);
+    await stage.selectOption('待客户签认');
+    assert.deepEqual(await $('#ord-issued [data-act]').allTextContents(),['重发确认单','重发质检报告','追加服务']);
+    assert.equal(await $('#ord-issued [data-task]').count(),0);
+    const buttons=$('#ord-issued .ord-act');
+    await buttons.evaluate(el=>el.scrollIntoView({block:'center'}));
+    assert.ok(await buttons.evaluate(el=>el.querySelector('[data-act=sign]').offsetTop===el.querySelector('[data-act=report]').offsetTop));
+    await shot('resend');
+    await $('#ord-issued [data-act=sign]').click();await $('#sfCopy:enabled').click();
+    await $('#sfTxt').waitFor({state:'detached'});
+    assert.ok(await $('body').evaluate((_,link)=>window.copied.endsWith(link),signLink));
+    await $('#ord-issued .ord-no').click();await shot('resend-detail');
+    assert.deepEqual(await $('#detailActions [data-act]').allTextContents(),['重发确认单','重发质检报告','追加服务']);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(writes,[]);await count(3);
     await $('[data-scope=todo]').click();await stage.selectOption('已归档');await query.fill('无匹配');
     await filter.click();assert.equal(await stage.inputValue(),'');assert.equal(await query.inputValue(),'');
     assert.deepEqual((await $('.ord').evaluateAll(rows=>rows.map(r=>r.id))).sort(),['ord-business','ord-child','ord-lab-next','ord-main']);

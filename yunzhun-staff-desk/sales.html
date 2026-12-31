@@ -427,6 +427,11 @@
   .ord-act .btn.sm{padding:7px 10px;min-height:38px;line-height:1.5}
   .ord-act .btn.danger{color:var(--red)}
   .ord-act .btn.danger:hover{border-color:var(--red);background:var(--redS)}
+  .ord-act:has([data-resend=sign] + [data-act=report]){display:grid;grid-template-columns:0.9fr 1.1fr;column-gap:6px}
+  .ord-act:has([data-resend=sign] + [data-act=report]) .sales-link{grid-column:2;justify-self:end}
+  @media(min-width:810px){
+    .ord-act:has([data-resend=sign] + [data-act=report]) .btn.sm{font-size:13px;padding-inline:4px}
+  }
   .ord-follow{grid-column:1/-1;padding-top:8px;border-top:1px dashed var(--line);color:#775021;font-size:13px}
   .sample-list{color:var(--acc);min-width:0}
   .sample-list summary{cursor:pointer;font-weight:600;line-height:24px}
@@ -540,6 +545,9 @@
   .desk-dialog .pb-h h2{overflow-wrap:anywhere;min-width:0}
   .desk-dialog .pb-h button{flex:none}
   .desk-dialog .pb-f button{white-space:normal}
+  @media(max-width:550px){
+    #detailActions:has([data-resend=sign] + [data-act=report]){display:grid;grid-template-columns:1fr 1fr}
+  }
   #detailBody .addition{padding:8px 0;border-top:1px solid var(--line)}
   #detailBody .addition small{font-size:14px;display:block;color:var(--mut)}
   @media(max-width:375px){.desk-dialog .picks button{padding-inline:4px}.quick-date{gap:8px}}
@@ -2218,7 +2226,7 @@ SOFTWARE. -->
       var issued=!!o.signLink;
       stage=issued?'待客户签认':o.projectStage || '待上机完成';
       if(issued && signUrl(o.signLink)){
-        actions.push(['sign','转发项目服务确认单']);todo=true;
+        actions.push(['sign','重发确认单']);todo=true;
       }else if(beforeIssue && o.canIssueProject===true && o.customerId && !missing){
         stage='待发起签认';todo=true;nextStep('sign','发起项目服务确认单签署');
         if(!judge || o.requiresLoad===false)notes.push(o.requiresLoad===false?'无上机环节 · 业务已确认':'上机已完成');
@@ -2267,7 +2275,7 @@ SOFTWARE. -->
     }
     if(parent && o.id && o.no && !archived && !cancelled && !o.labPreview && !o.sign?.revokedAt &&
        o.canAddService!==false && o.serviceSamples?.some(s=>s?.id)){
-      (actions.length>1?more:actions).push(['add','追加服务']);
+      (actions.length>1 && !o.signLink?more:actions).push(['add','追加服务']);
     }
     var follow='',followedUpDate='';
     if(!cancelled && done && (archived || reason)){
@@ -2298,8 +2306,9 @@ SOFTWARE. -->
       if(a[0]==='delete')return '<button type="button" class="btn sm danger" data-act="delete" data-id="'+esc(row.order.id)+
         '" aria-haspopup="dialog" title="删除订单 '+esc(row.order.no)+'">'+(detail?'删除订单':'删除')+'</button>';
       var primary=row.todo && !i && !['edit','add'].includes(a[0]) && !(a[0]==='report' && row.order.reportSentAt);
+      var resend=a[0]==='sign' && row.order.signLink;
       return '<button type="button" class="btn sm'+(primary?' pri':'')+'" data-act="'+a[0]+'" data-id="'+esc(row.order.id)+'"'+
-        (primary?' data-jump="'+esc(row.order.id)+'" data-task="'+a[0]+'"':'')+'>'+a[1]+'</button>';
+        (resend?' data-resend="sign"':primary?' data-jump="'+esc(row.order.id)+'" data-task="'+a[0]+'"':'')+'>'+a[1]+'</button>';
     }).join('');
   }
   // 分析按原单统计，行内签发和详情仍按各自的业务 ID 操作。只关联本次授权范围内的同一客户。
@@ -2734,7 +2743,7 @@ SOFTWARE. -->
       drawOrders(true);
       openSignForward(o);
     }catch(e){toast(e.message===signatureUpgrade?signatureUpgrade:failure,true,6000);}
-    finally{orderWriting=false;if(button){button.disabled=false;button.textContent=o.signLink?'转发项目服务确认单':'发起项目服务确认单签署';}}
+    finally{orderWriting=false;if(button){button.disabled=false;button.textContent=o.signLink?'重发确认单':'发起项目服务确认单签署';}}
   }
   function signUrl(value){
     if(typeof value!=='string' || !value)return '';

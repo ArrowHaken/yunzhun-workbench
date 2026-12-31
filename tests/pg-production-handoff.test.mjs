@@ -846,8 +846,43 @@ test(
       assert.equal(signIssue.status, 200);
       assert.ok(signIssue.data.url.startsWith(`${portalUrl}/?sign=`), '签认链接必须指向独立客户页端口');
       const signKey = new URL(signIssue.data.url).searchParams.get('sign');
-      assert.match(signKey, /^[a-f0-9]{64}$/);
+      assert.ok(/^[a-f0-9]{64}$/.test(signKey), '签认凭证格式错误');
       const issuedVersion = signIssue.data.version;
+
+      // 销售刷新后直接重发首发链接。仅比较布尔值，避免失败日志输出签认凭证或签章。
+      const displayHeaders = (viewer) => ({ ...testViewerHeader(viewer), 'X-Report-View': 'display' });
+      const readSignOrder = async (path, headers) => {
+        const { status, data } = await reqJson(mainUrl, path, { headers });
+        assert.equal(status, 200);
+        const order = data.orders.find((o) => o.id === mainOrderId);
+        assert.ok(order, '列表应包含已签发的主单');
+        const { sign } = order;
+        assert.ok(sign?.token === undefined && sign?.code === undefined && order.signCode === undefined, '列表不得暴露原始签认凭证');
+        for (const doc of [sign, sign?.draft, sign?.snapshot, ...(order.signedVersions || [])]) {
+          assert.ok(!doc?.sellerSignature && !doc?.companySeal && !doc?.signature, '列表不得暴露销售签名、公司章或客户签名');
+        }
+        return order;
+      };
+      const pendingOrder = await readSignOrder('/app/sales/api/orders', displayHeaders(salesViewer));
+      assert.ok(pendingOrder.signLink === signIssue.data.url, '本人销售刷新后应获得与首发完全一致的独立客户页链接');
+
+      // 仅通过请求头模拟公网网关，工作台与独立客户页请求均发往本机回环端口。
+      const forwarded = { 'x-forwarded-host': 'artifact.catsco.cc', 'x-forwarded-proto': 'https' };
+      const mountedOrder = await readSignOrder('/yunzhun-workbench/app/sales/api/orders', {
+        ...displayHeaders(salesViewer), ...forwarded,
+      });
+      assert.ok(mountedOrder.signLink === `https://artifact.catsco.cc/yunzhun-portal/?sign=${signKey}`, '公网工作台应映射到独立客户页并沿用首发凭证');
+      const mountedPreview = await reqJson(portalUrl, '/yunzhun-portal/api/project-sign', {
+        headers: { ...forwarded, 'x-view-token': signKey },
+      });
+      assert.equal(mountedPreview.status, 200);
+      assert.ok(mountedPreview.data.canSign && mountedPreview.data.version === issuedVersion, '独立客户页应可签署首发版本');
+
+      const staffOrder = await readSignOrder('/app/staff-desk/api/orders', testViewerHeader(staffViewer));
+      assert.ok(!staffOrder.signLink, '内勤不得获得客户签署入口');
+      const otherSales = await reqJson(mainUrl, '/app/sales/api/orders', { headers: displayHeaders(trialGuest) });
+      assert.equal(otherSales.status, 200);
+      assert.ok(!otherSales.data.orders.some((o) => o.id === mainOrderId) && !JSON.stringify(otherSales.data).includes(signKey), '其他销售不得获得该订单或签署入口');
 
       // 校验单据签认 key 不能用于访问客户订单列表或余额
       const signTokenTryOrders = await reqJson(portalUrl, '/api/orders', {
@@ -874,6 +909,8 @@ test(
       assert.equal(doSign.data.document.total, 12000);
       assert.equal(doSign.data.document.kit, salesOrderView.data.kit);
       assert.equal(doSign.data.document.serviceType, salesOrderView.serviceType);
+      const signedOrder = await readSignOrder('/app/sales/api/orders', displayHeaders(salesViewer));
+      assert.ok(signedOrder.signed && !signedOrder.signLink, '客户签认后本人销售列表不再返回待签链接');
 
       // 重试第二次签署返回 409
       const replaySign = await reqJson(portalUrl, '/api/project-sign', {

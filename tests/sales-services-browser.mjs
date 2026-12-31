@@ -236,6 +236,7 @@ async function run(width){
     assert.deepEqual([pureDraft.serviceType,pureDraft.kit,pureDraft.total],['分析服务','分析服务',3400.67]);
     const legacyStore=structuredClone(store);
     const snapshot=structuredClone(await issue(main.orderId));
+    const mainLink=(await copied()).split('\n').at(-1);
     assert.deepEqual([snapshot.serviceType,snapshot.kit],[serviceType,kit]);assert.equal(original().data.kit,kit);
     assert.deepEqual([snapshot.unitPrice,snapshot.quantity,snapshot.total],[150.25,3,450.75]);
     assert.ok(!posts.some(r=>r.url().endsWith('/service-items')));
@@ -266,7 +267,16 @@ async function run(width){
     await $('#orderStage').selectOption('待发起签认');assert.equal(await parent.count(),0);
     assert.equal(await child.locator('[data-act=sign]').count(),1);await fits('仅命中分析子行');
     assert.equal((await issue(fx.orderId)).total,71);await $('[data-scope=all]').click();await $('#resetOrders').click();
-    assert.equal(await child.locator('[data-act=sign]').innerText(),'转发项目服务确认单');
+    const childLink=(await copied()).split('\n').at(-1),writesBeforeResend=posts.length;
+    assert.notEqual(childLink,mainLink);
+    for(const [row,link] of [[parent,mainLink],[child,childLink]]){
+      const resend=row.locator('[data-act=sign]');
+      assert.equal(await resend.innerText(),'重发确认单');
+      await resend.click();await $('#sfCopy:enabled').waitFor();
+      assert.equal((await $('#sfTxt').inputValue()).split('\n').at(-1),link);
+      await $('#sfClose').click();
+    }
+    assert.equal(posts.length,writesBeforeResend);
     assert.deepEqual(await counts(),beforeAnalysis);
     console.log('PASS',width,'分析挂原单、主子行独立筛选与签发、订单及待办按原单计数');
     await add('extra');

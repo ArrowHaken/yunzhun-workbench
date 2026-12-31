@@ -387,6 +387,12 @@ async function run(width,height){
     const signTail=`\n\n${link.href}`;
     assert.equal(text,'许嘉宁请周景然核对PO-20261231-03。'+signTail);
     await checkLayout('forward');
+    await $('#sfX').click();await $('#sfTxt').waitFor({state:'detached'});
+    assert.equal(await projectAction.innerText(),'重发确认单');
+    const afterIssueCount=await $('#taskCount').textContent();
+    await projectAction.click();await $('#sfCopy:enabled').waitFor();
+    assert.equal(await $('#sfTxt').inputValue(),text);
+    assert.equal(posts('sign-link').length,1);
     await $('#sfTxt').fill('重新核对确认单');
     await $('#sfCopy').click();await $('#sfTxt').waitFor({state:'detached'});
     assert.equal(await copied(),'重新核对确认单'+signTail);
@@ -415,7 +421,14 @@ async function run(width,height){
     assert.ok(!Object.hasOwn(listed,'signCode') && !Object.hasOwn(listed.sign,'code'));
     assert.doesNotMatch(JSON.stringify(listed),/data:image|sellerSignature|providerPhone|companySeal/);
     const readsBeforeForward=profileReads();
-    await projectAction.click();await $('#sfCopy:enabled').waitFor();
+    assert.equal(await projectAction.innerText(),'重发确认单');
+    assert.equal(await $('#taskCount').textContent(),afterIssueCount);
+    await $('#ord-'+completed.id+' .ord-no').click();
+    assert.doesNotMatch(await $('#detailBody').innerText(),/请核对原单和签认链接/);
+    const resend=$('#detailActions [data-act=sign]');
+    assert.equal(await resend.innerText(),'重发确认单');await checkLayout('resend');
+    await resend.click();await $('#sfCopy:enabled').waitFor();
+    assert.ok(await $('#orderDetail').isHidden());
     assert.equal(profileReads(),readsBeforeForward);
     assert.equal(await $('#sfTxt').inputValue(),'请再次核对。'+signTail);
     await page.route(templates,r=>r.abort(),{times:1});

@@ -31,7 +31,6 @@ import {
   projectDocument,
   orderSummary,
   signableSnapshot,
-  projectKey,
 } from '../demo/project-confirmation.mjs';
 import { editSamples } from '../demo/sample-edits.mjs';
 import { changeRecord, recordOperationStarts } from '../yunzhun-light-oa/order-record.mjs';
@@ -760,10 +759,7 @@ export async function createProductionWorkbench(options = {}) {
       canSign: (s, o, _v, context) => ['待发起签认', '待客户签认'].includes(projectStatus(s, o, context)),
       signDocument: (s, o, context) => projectDocument(s, o, context, o.no),
       issueLink: () => ({ token: randomUUID() }),
-      publicSignUrl: (o) => {
-        const key = projectKey(o.sign);
-        return key ? `${portalBase}?sign=${key}` : '';
-      },
+      publicSignUrl: (o) => projectLink(o.sign, portalBase),
     });
   }
 
@@ -1274,13 +1270,7 @@ export async function createProductionWorkbench(options = {}) {
       if (area === 'sales' && req.headers['x-report-view'] === 'display') {
         item = displayOrder(item, cachedLab);
       }
-      item = orderSummary(item, cachedLab, store, viewer, viewer.role === 'staff');
-      // 重建对客签署完整 URL，确保服务重启或换域名后原签认链接仍有效
-      if (item.sign?.token && item.sign?.version && !item.sign?.revokedAt && !item.signed) {
-        const key = projectKey(item.sign);
-        if (key) item.signLink = `${portalUrl}?sign=${key}`;
-      }
-      return item;
+      return orderSummary(item, cachedLab, store, viewer, viewer.role === 'staff', portalUrl);
     });
 
     const orders = isCustomer

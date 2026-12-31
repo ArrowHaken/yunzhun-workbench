@@ -113,9 +113,9 @@ export function projectKey(sign){
   if(!sign?.token || !sign.version || sign.revokedAt)return '';
   return createHash('sha256').update(JSON.stringify(['project-sign',sign.token,sign.version])).digest('hex');
 }
-export function projectLink(sign){
+export function projectLink(sign,portalBase='/customer/'){
   const key=projectKey(sign);
-  return key?'/customer/?sign='+key:'';
+  return key?portalBase+'?sign='+key:'';
 }
 
 async function handwriting(src){
@@ -177,7 +177,7 @@ export async function confirmationPreview(req,res,url,store,{json,readBody},loca
   return json(res,200,{ok:true,document,version:sign.version,canSign:canSign()});
 }
 
-export function orderSummary(o,labState,store,viewer,staffView){
+export function orderSummary(o,labState,store,viewer,staffView,portalBase){
   const source=viewer.role!=='customer' && !o.labPreview && store.orders.find(row=>row.id===o.id);
   const context=source && signatureContext(labState,store,source);
   if(viewer.role==='sales'){
@@ -188,8 +188,13 @@ export function orderSummary(o,labState,store,viewer,staffView){
     o={...o,serviceSamples:context.confirmed && !context.invalid?context.serviceSamples || []:[],
       canEditServiceItems:viewer.role==='sales' && !!context.confirmed && store.confirmationTotals?.[source.id]==null};
   }
+  let signLink='';
   if(source && !o.signed && !o.sign?.signedAt && !o.sign?.snapshot){
     const projectStage=projectStatus(store,source,context);
+    // 在列表脱敏前按原单版本生成链接，不采用旧列表缓存的阶段或地址。
+    if(!staffView && viewer.role==='sales' && source.salesId===viewer.id && projectStage==='待客户签认'){
+      signLink=projectLink(source.sign,portalBase);
+    }
     const serviceType=o.sign?.draft?.serviceType || projectService(source,context).serviceType;
     const ready=['待发起签认','待客户签认'].includes(projectStage);
     o={...o,projectStage,...(serviceType?{serviceType}:{}),requiresLoad:requiresLoad(source),canIssueProject:projectStage==='待发起签认',
@@ -198,14 +203,14 @@ export function orderSummary(o,labState,store,viewer,staffView){
         projectStage==='无合格份数'?{lifecycleLabel:'无合格份数，不计费'}:
         o.lifecycle==='sign'?{lifecycle:'pending',lifecycleLabel:projectStage}:{})};
   }
-  if(o.sign || o.signedVersions){
+  if(o.sign || o.signedVersions || o.signLink || signLink){
     o=structuredClone(o);
     for(const doc of [o.sign?.draft,o.sign?.snapshot,...(o.signedVersions || [])])if(doc){
       delete doc.sellerSignature;delete doc.companySeal;delete doc.confirmationTemplate;delete doc.signature;delete doc.providerPhone;delete doc.paper;
       if(doc.kind==='project'){delete doc.phone;delete doc.note;delete doc.samples;}
     }
     delete o.signCode;
-    if(!staffView && viewer.role==='sales' && o.salesId===viewer.id && o.projectStage==='待客户签认')o.signLink=projectLink(o.sign);
+    if(signLink)o.signLink=signLink;
     else delete o.signLink;
     if(o.sign){delete o.sign.token;delete o.sign.code;delete o.sign.signature;}
   }
