@@ -2,6 +2,7 @@ import { APPS as catalogue } from './apps.js';
 
 const stage = document.getElementById('stage');
 const tabs = document.getElementById('tabs');
+const header = document.querySelector('header.top');
 const APPS = catalogue.filter(a => a.id !== 'mail-archive');
 const appById = id => APPS.find(a => a.id === id);
 const orderViews = new Set(['lab-oa', 'gridsheet', 'index-ledger']);
@@ -65,6 +66,7 @@ tabs.addEventListener('keydown', e => {
 });
 
 function paintTabs() {
+  header.hidden = state.app === 'sales' && !!kept.get('sales')?.signing;
   if (orderViews.has(state.app) && state.app !== jump?.target) jump = null;
   labContext.hidden = state.app !== jump?.target;
   linkedNo.textContent = jump?.no || '';
@@ -88,9 +90,14 @@ function deliverFocus(view) {
   view.focus = null;
 }
 window.addEventListener('message', event => {
-  const msg = event.data, source = kept.get(state.app)?.frame;
-  if (event.origin !== location.origin || !source || event.source !== source.contentWindow || source.hidden ||
-      msg?.type !== 'yunzhun-open-order' || msg.target === state.app || !appById(msg.target)) return;
+  const msg = event.data, active = kept.get(state.app), source = active?.frame;
+  if (event.origin !== location.origin || !source || event.source !== source.contentWindow || source.hidden) return;
+  if (state.app === 'sales' && msg?.type === 'yunzhun-signature-pad' && typeof msg.expanded === 'boolean') {
+    active.signing = msg.expanded;
+    header.hidden = active.signing;
+    return;
+  }
+  if (msg?.type !== 'yunzhun-open-order' || msg.target === state.app || !appById(msg.target)) return;
   const internal = orderViews.has(state.app) && orderViews.has(msg.target);
   const dispatch = (state.app === 'lab-oa' && msg.target === 'outsource') || (state.app === 'outsource' && msg.target === 'lab-oa');
   if (!internal && !dispatch) return;
@@ -149,6 +156,10 @@ function paintStage() {
     loading.remove();
     const current=kept.get(app.id);
     if (current?.frame===f && current.loading===loading) current.loading=null;
+    if (current?.frame === f && current.signing) {
+      current.signing = false;
+      if (state.app === app.id) header.hidden = false;
+    }
     f.classList.add('ready');
     deliverFocus(current);
   });

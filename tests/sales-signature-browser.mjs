@@ -26,6 +26,7 @@ async function check(width,height){
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',r=>{if(r.method()==='POST')posts.push(r);});
   const dialog=$('#signatureDialog'),canvas=$('#signatureCanvas'),img=$('#signaturePreview img');
+  const padDone=$('#signaturePadDone'),padCancel=$('#signaturePadCancel');
   const save=$('#signatureSave'),cancel=$('#signatureCancel'),undo=$('#signatureUndo'),rewrite=$('#signatureRewrite');
   const bitmap=()=>canvas.evaluate(c=>c.toDataURL());
   const read=()=>fetch(origin+'/sales/api/my-signature').then(r=>r.json());
@@ -72,8 +73,10 @@ async function check(width,height){
   try{
     await page.goto(origin+'/sales/');await select(0);await open();await layout('empty');
     const blank=await bitmap(),initial=await read();assert.equal(initial.signature,'');
-    await stroke([[.5,.5]]);await stroke([[.5,.5],[.504,.504]]);
+    await stroke([[.5,.5]]);await padCancel.waitFor();await layout('expanded');
+    await stroke([[.5,.5],[.501,.501]]);
     assert.ok(await save.isHidden() && await undo.isDisabled());assert.ok(await bitmap()===blank);
+    assert.ok(await padDone.isDisabled());await padCancel.click();
     await save.evaluate(b=>b.click());assert.equal(posts.length,0);
 
     await stroke(curve);const first=await bitmap();assert.ok(first!==blank);
@@ -86,6 +89,11 @@ async function check(width,height){
     await $('#signaturePhone').fill('020-00000020');await stroke(curve);await stroke(underline);
     assert.equal(await $('#signatureContact input:focus').count(),0);
     const draft=await bitmap();assert.ok(draft!==blank);await layout('draft');
+    await $('#signatureExpand').focus();await page.keyboard.press('Enter');await padDone.waitFor();
+    await layout('expanded-draft');assert.ok(await bitmap()===draft);
+    await rewrite.click();assert.ok(await bitmap()===blank && await padDone.isDisabled());
+    await page.keyboard.press('Escape');await padCancel.waitFor({state:'hidden'});
+    assert.ok(await bitmap()===draft && await save.isEnabled() && await dialog.isVisible());
     if(touch){
       await page.setViewportSize({width:height,height:width});
       await $('#signatureHead').evaluate(el=>{
@@ -104,8 +112,9 @@ async function check(width,height){
     assert.ok(await img.getAttribute('src')===draft && await bitmap()===blank);
     assert.equal(await $('#signaturePhone').inputValue(),'020-00000020');
 
-    await stroke([[.4,.4]]);
+    await stroke([[.4,.4]]);await padCancel.waitFor();assert.ok(await img.count()===0);
     if(touch)await stroke(underline,'touch',true);
+    assert.ok(await bitmap()===blank && await padDone.isDisabled());await padCancel.click();
     assert.ok(await img.isVisible() && await bitmap()===blank && await save.isHidden());
     await rewrite.click();assert.ok(await save.isDisabled());await cancel.click();
     await stroke(underline);await rewrite.click();await save.evaluate(b=>b.click());await cancel.click();

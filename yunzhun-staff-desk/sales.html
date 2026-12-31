@@ -552,6 +552,7 @@
   #signatureTools button{min-height:44px;padding-inline:4px;gap:4px}
   #signatureTools button:disabled{color:var(--mut);opacity:.55;text-decoration:none;cursor:default}
   #signatureMessage{flex:1;font-size:15px;font-weight:600;color:var(--acc)}
+  #signatureExpand,#signaturePadDone,#signaturePadCancel{white-space:nowrap}
   #signaturePreview{position:relative;display:grid;place-items:center;aspect-ratio:5/2;margin:3px 0 10px;overflow:hidden;
     border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--mut);user-select:none;-webkit-user-select:none}
   #signaturePreview img,#signatureCanvas{position:absolute;inset:0;width:100%;height:100%}
@@ -579,6 +580,34 @@
     #signatureDialog{max-height:100dvh}
     #signatureDialog .pb-h,#signatureDialog .pb-f{padding-block:5px}
     #signaturePreview{max-width:calc((100dvh - 168px) * 2.5);margin-inline:auto}
+  }
+  /* 工作台内嵌和独立页面复用同一画布，旋转时保留笔迹和原图比例。 */
+  #signatureDialog.is-expanded{position:fixed;inset:0;margin:0;width:100%;height:100%;height:100dvh;max-width:none;
+    max-height:none;border-radius:0;overflow:hidden;overscroll-behavior:none}
+  #signatureDialog.is-expanded :is(.pb-h,.pb-f,#signatureContact,.subtle){display:none}
+  #signatureDialog.is-expanded .pb-b{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .is-expanded #signatureHead{flex:none;gap:16px;min-height:56px;padding:4px 14px;border-bottom:1px solid var(--line)}
+  .is-expanded #signatureMessage{font-size:16px;color:var(--ink)}
+  .is-expanded #signatureTools{gap:14px}
+  #signaturePadCancel{min-height:44px;min-width:56px;color:var(--ink2)}
+  #signatureTools #signaturePadDone{display:inline-flex;align-items:center;justify-content:center;font-size:15px;
+    padding:6px 18px;color:#fff}
+  .is-expanded #signatureSurface{display:flex;align-items:center;justify-content:center;flex:1;min-height:0;
+    padding:10px 14px;background:var(--bg);container-type:size}
+  .is-expanded #signaturePreview{width:100%;max-width:calc((100vh - 76px) * 2.5);margin:0;color:#7b8781;
+    font-size:21px;border-color:#ccd9d1}
+  @media (orientation:portrait) and (max-width:600px), (orientation:portrait) and (pointer:coarse){
+    #signatureDialog.is-expanded .pb-b{inset:0 auto auto 100%;width:100vh;height:100vw;width:100dvh;height:100dvw;
+      transform-origin:top left;transform:rotate(90deg);
+      padding:env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top)}
+    .is-expanded #signaturePreview{max-width:calc((100vw - 76px) * 2.5)}
+  }
+  @supports (width:1cqh){.is-expanded #signaturePreview{max-width:250cqh}}
+  @media (max-width:480px) and (max-height:480px){
+    .is-expanded #signatureHead,.is-expanded #signatureTools{gap:8px}
+    .is-expanded #signatureMessage{font-size:14px}
+    #signatureTools #signaturePadDone{padding-inline:10px}
   }
 </style>
 </head>
@@ -879,6 +908,9 @@ SOFTWARE. -->
       </div>
     </div>
     <div id="signatureHead">
+      <button type="button" class="sales-link" id="signaturePadCancel" hidden>
+        <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>取消
+      </button>
       <p id="signatureMessage" role="status"></p>
       <div id="signatureTools" hidden>
         <button type="button" class="sales-link" id="signatureUndo" title="撤销上一笔" disabled>
@@ -887,11 +919,19 @@ SOFTWARE. -->
         <button type="button" class="sales-link" id="signatureRewrite" title="清空手写笔迹，重新签名" disabled>
           <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.74 3.03L3 8m0-5v5h5"/></svg>重写
         </button>
+        <button type="button" class="sales-link" id="signatureExpand" title="全屏签名" aria-controls="signatureCanvas">
+          <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/></svg>全屏签名
+        </button>
+        <button type="button" class="btn pri" id="signaturePadDone" disabled hidden>
+          <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>完成
+        </button>
       </div>
     </div>
-    <div id="signaturePreview" hidden>
-      <span id="signatureHint" aria-hidden="true">在此手写签名</span>
-      <canvas id="signatureCanvas" width="1000" height="400" aria-label="手写电子签名" hidden></canvas>
+    <div id="signatureSurface">
+      <div id="signaturePreview" hidden>
+        <span id="signatureHint" aria-hidden="true">在此手写签名</span>
+        <canvas id="signatureCanvas" width="1000" height="400" aria-label="手写电子签名" hidden></canvas>
+      </div>
     </div>
     <p class="subtle">工作姓名用于新邀请，不改变登录账号。签名仅用于新发起的项目服务确认单，已发原件不变。</p>
     <p class="subtle" id="signatureFormat">支持 PNG、JPEG、WebP 图片。</p>
@@ -1293,6 +1333,7 @@ SOFTWARE. -->
     var choose=$('signatureChoose'),clear=$('signatureClear'),cancel=$('signatureCancel'),save=$('signatureSave'),retry=$('signatureRetry');
     var canvas=$('signatureCanvas'),pen=canvas.getContext('2d'),hint=$('signatureHint');
     var undo=$('signatureUndo'),rewrite=$('signatureRewrite');
+    var expand=$('signatureExpand'),padCancel=$('signaturePadCancel'),padDone=$('signaturePadDone'),body=dialog.querySelector('.pb-b');
     var name=$('signatureName'),nameError=$('signatureNameError');
     var phone=$('signaturePhone'),phoneError=$('signaturePhoneError');
     var session=null;
@@ -1301,10 +1342,15 @@ SOFTWARE. -->
     function updateButtons(s){
       var changed=name.value.trim()!==s.initialName || phone.value.trim()!==s.record?.phone;
       var writing=s.state==='writing',confirming=s.state==='confirm' || writing;
+      expand.hidden=!!s.pad;padCancel.hidden=padDone.hidden=!s.pad;
+      expand.disabled=padCancel.disabled=!!s.stroke;
+      padDone.disabled=!!s.stroke || !s.strokes.length;
+      undo.hidden=!s.pad && !writing;
+      rewrite.hidden=!s.pad && !writing && !s.record?.signature;
       undo.disabled=!!s.stroke || !s.strokes.length;
-      rewrite.disabled=!!s.stroke || (!s.strokes.length && (writing || !s.record?.signature));
+      rewrite.disabled=!!s.stroke || (!s.strokes.length && (!!s.pad || writing || !s.record?.signature));
       choose.disabled=clear.disabled=cancel.disabled=!!s.stroke;
-      save.disabled=!!s.stroke || (writing && !s.strokes.length);
+      save.disabled=!!s.pad || !!s.stroke || (writing && !s.strokes.length);
       save.hidden=!confirming && !(s.state==='ready' && changed);
       if(!confirming)save.textContent='保存资料';
       else if(s.pending==='')save.textContent=changed?'清除签名并保存资料':'确认清除';
@@ -1331,7 +1377,7 @@ SOFTWARE. -->
       s.state=state;
       message.textContent=label;message.classList.toggle('error',!!error);
       var stored=s.record?.signature,ready=state==='ready',writing=state==='writing',confirming=state==='confirm' || writing;
-      var image=writing?'':s.pending || stored;
+      var image=writing || s.pad?'':s.pending || stored;
       preview.querySelector('img')?.remove();
       if(image){
         var img=new Image();img.alt=confirming && s.pending?'待保存的签名':'当前签名';img.src=image;
@@ -1356,8 +1402,10 @@ SOFTWARE. -->
     }
     function point(e){
       var r=canvas.getBoundingClientRect();
-      return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*canvas.width,
-        y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))*canvas.height};
+      var x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+      // 竖屏时整块签名区顺时针旋转，笔迹始终存为横向的原始画布坐标。
+      if(r.height>r.width)[x,y]=[y,1-x];
+      return {x:Math.max(0,Math.min(1,x))*canvas.width,y:Math.max(0,Math.min(1,y))*canvas.height};
     }
     function segment(a,b){
       pen.beginPath();pen.moveTo(a.x,a.y);pen.lineTo(b.x,b.y);pen.stroke();
@@ -1369,8 +1417,44 @@ SOFTWARE. -->
       }
     }
     function writing(s){
-      render(s,'writing',s.strokes.length?'手写签名（待保存）':'手写签名');
+      if(s.pad){showInk(s);updateButtons(s);return;}
+      render(s,'writing',s.strokes.length?'待保存':'手写签名');
     }
+    function setExpanded(open){
+      dialog.classList.toggle('is-expanded',open);
+      dialog.setAttribute('aria-labelledby',open?'signatureMessage':'signatureTitle');
+      if(window.parent!==window)window.parent.postMessage({type:'yunzhun-signature-pad',expanded:open},location.origin);
+    }
+    function openPad(){
+      var s=session;
+      if(!canDraw(s) || s.stroke || s.pad)return;
+      // 已完成的笔画不会再变，保留数组副本即可撤销整次全屏编辑。
+      s.pad={state:s.state,strokes:s.strokes.slice(),label:message.textContent,error:message.classList.contains('error'),
+        scroll:body.scrollTop};
+      setExpanded(true);
+      render(s,s.state,'手写签名');
+      padCancel.focus({preventScroll:true});
+    }
+    function leavePad(done){
+      var s=session;
+      if(!canDraw(s) || !s.pad || (done && (s.stroke || !s.strokes.length)))return;
+      var previous=s.pad;
+      s.pad=null;s.stroke=null;
+      setExpanded(false);
+      if(done)writing(s);
+      else{
+        s.strokes=previous.strokes;redraw(s);
+        render(s,previous.state,previous.label,previous.error);
+      }
+      body.scrollTop=previous.scroll;
+      if(done && matchMedia('(max-height:480px) and (orientation:landscape)').matches){
+        body.scrollTop+=$('signatureHead').getBoundingClientRect().top-body.getBoundingClientRect().top;
+      }
+      (done?save:expand).focus({preventScroll:true});
+    }
+    expand.onclick=openPad;
+    padCancel.onclick=()=>leavePad(false);
+    padDone.onclick=()=>leavePad(true);
     canvas.onpointerdown=function(e){
       var s=session;
       if(!canDraw(s) || s.stroke || !e.isPrimary || e.button!==0)return;
@@ -1400,6 +1484,7 @@ SOFTWARE. -->
       }else{
         if(points.length>1)redraw(s);
         showInk(s);updateButtons(s);
+        if(e.type==='pointerup' && !s.pad)openPad();
       }
     };
     undo.onclick=rewrite.onclick=function(){
@@ -1410,6 +1495,7 @@ SOFTWARE. -->
     };
     function close(){
       if(session?.state==='saving')return;
+      if(session?.pad)setExpanded(false);
       session?.request?.abort();session=null;
       pen?.clearRect(0,0,canvas.width,canvas.height);preview.querySelector('img')?.remove();
       file.value='';clearContact();message.textContent='';
@@ -1453,12 +1539,12 @@ SOFTWARE. -->
       dialog.showModal();read();
     };
     $('signatureClose').onclick=close;
-    dialog.oncancel=function(e){e.preventDefault();close();};
+    dialog.oncancel=function(e){e.preventDefault();if(session?.pad)leavePad(false);else close();};
     retry.onclick=read;
-    choose.onclick=function(){if(active(session) && session.state==='ready')file.click();};
+    choose.onclick=function(){if(active(session) && !session.pad && session.state==='ready')file.click();};
     file.onchange=async function(){
       var s=session,selected=file.files[0];file.value='';
-      if(!selected || !active(s) || s.state!=='ready' || s.stroke)return;
+      if(!selected || !active(s) || s.pad || s.state!=='ready' || s.stroke)return;
       render(s,'preparing','正在处理图片…');
       try{
         var image=await signatureImage(selected);
@@ -1470,18 +1556,18 @@ SOFTWARE. -->
     };
     clear.onclick=function(){
       var s=session;
-      if(!active(s) || s.state!=='ready' || s.stroke || !s.record.signature)return;
+      if(!active(s) || s.pad || s.state!=='ready' || s.stroke || !s.record.signature)return;
       s.pending='';render(s,'confirm','确认清除当前签名？新发起的确认单将不再带此签名。');cancel.focus({preventScroll:true});
     };
     cancel.onclick=function(){
       var s=session;
-      if(!active(s) || s.stroke || !['confirm','writing'].includes(s.state))return;
+      if(!active(s) || s.pad || s.stroke || !['confirm','writing'].includes(s.state))return;
       s.strokes=[];redraw(s);
       s.pending=null;render(s,'ready',s.record.signature?'当前签名':'个人电子签名');choose.focus({preventScroll:true});
     };
     save.onclick=function(){
       var s=session;
-      if(!active(s) || !s.record || s.stroke || !['ready','confirm','writing'].includes(s.state))return;
+      if(!active(s) || s.pad || !s.record || s.stroke || !['ready','confirm','writing'].includes(s.state))return;
       var changes={sellerId:s.record.sellerId,revision:s.record.revision},number=phone.value.trim();
       var label=name.value.trim();
       if(label!==s.initialName){
