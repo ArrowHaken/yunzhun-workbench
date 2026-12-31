@@ -20,6 +20,18 @@
   // The editor and the server project the same two legacy schemas by field key.
   var seqSchema = window.YZ_SEQ_SCHEMA;
   var identity = window.YZ_IDENTITY_COLUMNS || [];
+  function applyMemberOptions() {
+    // 两张表的人员列共用表单名单；恢复默认时清除先前下发的选项。
+    for (const schema of [S,seqSchema]) for (const col of schema?.columns || []) {
+      if (col.type !== 'staff') continue;
+      const role = /chk$/i.test(col.key) ? 'checker' : /op$/i.test(col.key) ? 'operator' : '';
+      const names = window.YZ_MEMBER_OPTIONS?.[role];
+      if (Array.isArray(names)) col.memberOptions = names;
+      else delete col.memberOptions;
+    }
+  }
+  applyMemberOptions();
+  window.addEventListener('yunzhun-member-options',applyMemberOptions);
   for (const schema of [S,seqSchema]) {
     const company=schema?.columns?.find(c=>c.key==='seqco');
     if (company) company.options=['诺禾','瑞普基因','海普洛斯 · 华大'];
@@ -177,7 +189,7 @@
       return /^-?\d+(\.\d+)?$/.test(v) ? null : '要填数字';
     }
     if (col.type === 'staff') {
-      return STAFF.indexOf(v) >= 0 ? null : '要从人员名单里选';
+      return (col.memberOptions || STAFF).includes(v) ? null : '要从人员名单里选';
     }
     if (col.type === 'select') {
       var list = col.options || [];
@@ -390,7 +402,7 @@
     if (!inScope() || onSecondSheet()) return null;
     var col = COLS[c];
     if (!col || col.readonly) return null;
-    if (col.type === 'staff') return STAFF.slice();
+    if (col.type === 'staff') return (col.memberOptions || STAFF).slice();
     if (col.type === 'select') return (col.options || []).slice();
     // index 编号：跟着同一行的 index 种类走
     if (c === COL_IDX && COL_IDXKIND >= 0) {

@@ -1880,8 +1880,8 @@ body[data-page="list"] .pager{padding-bottom:12px}
   @media(max-width:600px){
     #pager .pick[data-k="platform"]{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
-  #fRows .inp[aria-invalid="true"]{border-color:var(--red)}
-  #fRows .inp[aria-invalid="true"]:focus{box-shadow:0 0 0 3px var(--redS)}
+  #fRows .inp[aria-invalid="true"],#fCount[aria-invalid="true"]{border-color:var(--red)}
+  #fRows .inp[aria-invalid="true"]:focus,#fCount[aria-invalid="true"]:focus{box-shadow:0 0 0 3px var(--redS)}
   .sample-name-error:not(:empty){margin-top:5px;color:var(--red);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
   #pager .date-choice{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
   #pager .date-choice .dtwrap{flex:1 1 158px;min-width:0}
@@ -1994,13 +1994,15 @@ body[data-page="list"] .pager{padding-bottom:12px}
     #projectSignForm,#signRetry{display:none}
     .ps-parties,.ps-lines tr,.ps-total{break-inside:avoid}
   }
-  .pg-in.cf-document{max-width:822px;padding:0 14px}
+  body[data-page="confirm"] .pg-in.cf-document{max-width:822px!important;padding:0 14px}
   .cf-document yz-sheet,#projectSign yz-sheet{background:#fff;box-shadow:0 1px 5px #18342820}
   .cf-document details,.ps-extra{margin-top:16px;line-height:1.55;font-size:14px}
   .cf-document summary,.ps-extra summary{cursor:pointer;font-weight:600;padding:10px 0}
   html.project-sign body:has(.yz-page){background:var(--paper);padding-left:0}
   #projectSign:has(.yz-page){max-width:842px}
   #projectSign .ps-toolbar,.cf-document .ps-toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .cf-document .ps-toolbar{flex-wrap:wrap;gap:0 4px}
+  .cf-document .ps-toolbar>div{margin-left:auto}
   #projectSign .ps-toolbar button,.cf-document .ps-toolbar button{background:transparent;border:0;color:var(--acc);font-size:14px;min-height:38px;padding:4px;cursor:pointer;font-weight:500}
   #projectSign .ps-toolbar button:hover:enabled,.cf-document .ps-toolbar button:hover{text-decoration:underline;background:transparent}
   #projectSign .ps-extra .ps-info{margin:6px 0;font-size:14px}
@@ -2327,7 +2329,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
     if (drafts.length && (LIST_FILTER==='all' || LIST_FILTER==='todo')) {
       h += '<div class="iqbox"><div class="iq-h">送样信息确认单 · 待核对</div>';
       drafts.forEach(function (it) {
-        var n = Number(it.count) || 1;
+        var n = Number(it.count) || it.names?.length || 0;
         /* 整行可点：提交过的登记单要能翻出来看自己填了什么。
            以前这里是一行纯文字，客户核对时只能凭记忆。 */
         h += '<button class="iq" type="button" data-ik="' + esc(it.id) + '">' +
@@ -2344,7 +2346,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
     function cardHTML(row) {
       var o = row.o, st = row.st;
       var sr = stageRows(o);
-      var names = o.samples.filter(Boolean);
+      var names = o.samples.map(sampleLabel);
       var d = mainDate(o);
 
       /* 卡头第二行：送样日期单独加粗，服务与物种跟在后面。
@@ -2363,7 +2365,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
         '</span>' +
         (sub.length ? '<span class="ord-sub">' + sub.join("　·　") + '</span>' : '') +
         (analysis.get(o.id) || []).map(function(a){
-          return '<span class="ord-sub"><i>追加分析</i> · '+esc(a.samples.join('、'))+(a.signed?' · 已签认':'')+'</span>';
+          return '<span class="ord-sub"><i>追加分析</i> · '+esc(a.samples.map(sampleLabel).join('、'))+(a.signed?' · 已签认':'')+'</span>';
         }).join('') +
         '<span class="oprog">' + sr.map(function (r) {
           var cls = r.done ? "done" : (r.now ? "now" : "todo");
@@ -2770,17 +2772,22 @@ body[data-page="list"] .pager{padding-bottom:12px}
       (ph || "选填") +
       '" autocomplete="off" spellcheck="false">' + uspan + "</div></div></div>";
   }
+  function readSampleCount() {
+    var value = $('fCount').value.trim();
+    var n = /^\d+$/.test(value) ? Number(value) : 0;
+    return n >= 1 && n <= 24 ? n : 0;
+  }
   function fRows() {
     return FORM.names.map(function (n, i) {
-      return '<div class="f" data-name="' + i + '">' + fLabel("样本 " + (i + 1), true) +
+      return '<div class="f" data-name="' + i + '">' + fLabel("样本 " + (i + 1), false) +
         '<div><div class="sw"><input class="inp' + (n ? " filled" : "") +
         '" data-name-in="' + i + '" aria-label="样本 ' + (i+1) + '" type="text" value="' + esc(n) +
-        '" placeholder="样本名称" autocomplete="off" spellcheck="false" aria-describedby="nameError' + i + '"></div>' +
+        '" placeholder="样本名称（选填）" autocomplete="off" spellcheck="false" aria-describedby="nameError' + i + '"></div>' +
         '<div class="sample-name-error" id="nameError' + i + '" aria-live="polite"></div></div></div>';
     }).join("");
   }
 
-  // 与登记接口 checkIntakeNames 同口径。校验时不重画输入框，保留原文和光标。
+  // 与登记接口 intakeSamples 同口径。校验时不重画输入框，保留原文和光标。
   function markNameConflicts() {
     var groups = new Map();
     var inputs = $('fRows').querySelectorAll('[data-name-in]'), first = null;
@@ -2806,8 +2813,9 @@ body[data-page="list"] .pager{padding-bottom:12px}
     return first;
   }
 
-  function duplicateNameMessage(result) {
-    return result?.code === 'DUPLICATE_SAMPLE_NAME' ? result.error || '本单样本名称重复' : '';
+  function intakeSampleMessage(result) {
+    if (result?.code === 'DUPLICATE_SAMPLE_NAME') return result.error || '本单样本名称重复';
+    return ['INVALID_SAMPLE_COUNT','INVALID_SAMPLE_NAMES'].includes(result?.code) ? result.error || '请核对样本清单' : '';
   }
 
   function renderNew() {
@@ -2880,9 +2888,9 @@ body[data-page="list"] .pager{padding-bottom:12px}
       "</div></div></div>";
 
     h += '<div class="sbox"><div class="sgrp"><h5 class="sgrp-h">样本清单</h5><div class="gblk">' +
-      '<div class="f" data-field="count"><label class="lb" for="fCount"><span class="t">样本数量（个）</span></label>' +
-      '<div><div class="sw"><input class="inp" id="fCount" inputmode="numeric" type="text" value="' +
-      FORM.count + '"></div></div></div>' +
+      '<div class="f" data-field="count"><label class="lb" for="fCount"><span class="t">样本数量（个）</span><span class="rq" aria-label="必填">*</span></label>' +
+      '<div><div class="sw"><input class="inp" id="fCount" inputmode="numeric" type="text" required placeholder="1 至 24" value="' +
+      esc(FORM.count) + '"></div></div></div>' +
       '<div id="fRows">' + fRows() + "</div>" +
       fText("remark", "备注", FORM.remark, "选填") +
       "</div></div></div>";
@@ -2900,14 +2908,19 @@ body[data-page="list"] .pager{padding-bottom:12px}
      单位和客户名不传 —— 服务端按会话里的身份补，改请求也冒充不了别家。 */
   function submitNew() {
     if (!linkedInvite || SCOPE !== 'customer' || $("bAct").disabled || document.body.dataset.page !== "new") return;
+    var count = readSampleCount();
+    if (!count) {
+      $('fCount').setAttribute('aria-invalid','true');
+      $('fCount').focus();
+      return toast('样本数量必填，请输入 1 至 24 的正整数');
+    }
     var conflict = markNameConflicts();
     if (conflict) {
       conflict.focus({preventScroll:true});
       conflict.scrollIntoView({block:'center'});
       return;
     }
-    var names = (FORM.names || []).map(function (x) { return String(x || "").trim(); })
-      .filter(Boolean);
+    var names = Array.from({length:count}, function (_, i) { return (FORM.names[i] || '').trim(); });
     var platform = seqOn() ? newPlatform(FORM.platform) : '';
     var bad = "";
     if (!FORM.type) bad = "选样本类型";
@@ -2918,11 +2931,6 @@ body[data-page="list"] .pager{padding-bottom:12px}
     else if (seqOn() &&
       !(FORM.parts || []).some(function (x) { return String(x.amt || "").trim(); }))
       bad = "请填预计测序量";
-    else if (names.length !== FORM.count) {
-      var missing=FORM.names.findIndex(function(name){return !String(name || '').trim();});
-      $('fRows').querySelector('[data-name-in="'+missing+'"]')?.focus();
-      bad = '请填写第 ' + (missing+1) + ' 个样本名称';
-    }
     if (!bad && seqOn() && !platform) {
       var picker = $('pager').querySelector('[data-k="platform"]');
       picker.querySelector('button').focus({preventScroll:true});
@@ -2963,7 +2971,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
       sortNote: FORM.sortHas === "有" ? FORM.sortNote : "",
       sales: FORM.sales,
       remark: FORM.remark,
-      count: names.length,
+      count: count,
       names: names,
     };
 
@@ -2992,7 +3000,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
           setTimeout(showGate, 900);
           return;
         }
-        toast(duplicateNameMessage(x.j) || (linkedInvite && x.r.status === 409 ? '邀约已使用或已变更，请核对登记列表或联系销售' : '提交失败，请稍后重试'));
+        toast(intakeSampleMessage(x.j) || (linkedInvite && x.r.status === 409 ? '邀约已使用或已变更，请核对登记列表或联系销售' : '提交失败，请稍后重试'));
         btn.disabled = false; btn.textContent = "提交核对";
         return;
       }
@@ -3068,10 +3076,8 @@ body[data-page="list"] .pager{padding-bottom:12px}
       if (!text && optional) return '';
       return '<div class="cf-row"><span>'+esc(label)+'</span><b>'+esc(text || '未填写')+'</b></div>';
     }
-    var names=(it.names || it.samples || []).map(function (s) {
-      return typeof s==='string' ? s : s?.name || s?.sampleName || '';
-    });
-    var total=Number(it.count || it.sampleCount) || names.length;
+    var names=sampleNamesFor(it.names || it.samples, it.count ?? it.sampleCount);
+    var total=names.length;
     var parts=(it.parts || []).filter(function(p){ return p && String(p.amount ?? '').trim(); });
     var amount=parts.map(function(p){return [p.name,p.amount,p.unit || 'G'].filter(x=>x!=null && x!=='').join(' ');}).join('；');
     if (!amount && it.amt!=null && it.amt!=='') amount=it.amt+' '+(it.sequnit || 'G');
@@ -3199,8 +3205,8 @@ body[data-page="list"] .pager{padding-bottom:12px}
       return r.json().then(function (j) { return { r: r, j: j }; });
     }).then(function (x) {
       if (!x.r.ok || !x.j.ok) {
-        var duplicate = duplicateNameMessage(x.j);
-        if (duplicate) $('cfNameError').textContent = duplicate;
+        var message = intakeSampleMessage(x.j);
+        if (message) $('cfNameError').textContent = message;
         else toast((x.j && x.j.error) || "确认失败，请稍后重试");
         btn.disabled = false; btn.textContent = "信息无误，确认送样";
         return;
@@ -3234,6 +3240,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
      这里把他自己填的每一项原样摆回来，一格不改、一格不加，
      不出现内勤的备注和内部状态，也不提供任何编辑入口。 */
   function renderIntakeView(it) {
+    var names = sampleNamesFor(it.names, it.count);
     function kv(k, v) {
       var empty = v == null || !String(v).trim();
       return '<div class="r"><div class="k">' + esc(k) + '</div>' +
@@ -3244,7 +3251,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
     var h = '<div class="pg-in">' +
       '<button class="cback" type="button" id="ikBack">← 返回订单列表</button>' +
       '<div class="pg-h"><h2>' + esc(it.no || "") + '</h2>' +
-        '<span class="num">' + (Number(it.count) || 1) + ' 个样本</span>' +
+        '<span class="num">' + names.length + ' 个样本</span>' +
         '<span class="ik-badge">' + esc(it.statusLabel || "已收到") + '</span>' +
       '</div>' +
       /* 一句状态说明就够，不铺流程解释 */
@@ -3287,12 +3294,11 @@ body[data-page="list"] .pager{padding-bottom:12px}
     }
 
     /* 04 样本清单 */
-    var names = (it.names || []).filter(Boolean);
     h += '<div class="sbox"><div class="cf-t">样本清单' +
-      '<span class="ik-cnt">' + (Number(it.count) || names.length) + ' 个</span></div>' +
+      '<span class="ik-cnt">' + names.length + ' 个</span></div>' +
       '<div class="ik-names">' + (names.length
         ? names.map(function (n, i) {
-            return '<span class="ik-nm"><i>' + (i + 1) + '</i>' + esc(n) + '</span>';
+            return '<span class="ik-nm"><i>' + (i + 1) + '</i>' + esc(n || '名称未填写') + '</span>';
           }).join("")
         : '<span class="ik-none">未填样本名称</span>') + '</div>' +
       (it.note ? '<div class="kvs ik-notebox">' + kv("备注", it.note) + '</div>' : '') +
@@ -3476,17 +3482,15 @@ body[data-page="list"] .pager{padding-bottom:12px}
     /* 样本数量 */
     var cnt = $("fCount");
     if (cnt) cnt.addEventListener("input", function () {
-      cnt.value = cnt.value.replace(/\D/g, '');
-      var n = parseInt(cnt.value, 10);
-      if (!isFinite(n) || n < 1) return;
-      if (n > 24) { n = 24; cnt.value = String(n); }
+      FORM.count = cnt.value;
+      cnt.removeAttribute('aria-invalid');
+      var n = readSampleCount();
+      if (!n || n === FORM.names.length) return;
       while (FORM.names.length < n) FORM.names.push("");
       FORM.names = FORM.names.slice(0, n);
-      FORM.count = n;
       $("fRows").innerHTML = fRows();
       bindNames();
     });
-    if (cnt) cnt.addEventListener('blur',function(){cnt.value = String(FORM.count);});
     bindNames();
   }
   function bindNames() {
@@ -4118,7 +4122,7 @@ body[data-page="list"] .pager{padding-bottom:12px}
     if (o.remark) fact("备注", o.remark, true);
 
     /* 05 样本清单：并进同一张表，最后两行 */
-    var names = (o.samples || []).filter(Boolean);
+    var names = o.samples.map(sampleLabel);
     fact("样本数量", names.length + " 个");
     fact("样本名称", "", true);
 
@@ -4981,11 +4985,22 @@ body[data-page="list"] .pager{padding-bottom:12px}
     renderList();
   }
 
+  // 旧单可能只有数量，或只有名称。序号仅用于展示，不写进样本名称。
+  function sampleNamesFor(list, count) {
+    var samples = Array.isArray(list) ? list : [];
+    var n = Number(count);
+    var length = Number.isInteger(n) && n > 0 && n <= 200 ? n : samples.length;
+    return Array.from({length:length}, function (_, i) {
+      var s = samples[i];
+      var name = typeof s === 'string' ? s : s?.name || s?.sampleName || '';
+      return String(name).trim() ? name : '';
+    });
+  }
+  function sampleLabel(name, i) { return name || '样本 ' + (i + 1); }
+
   function normalizeOrder(o) {
     var data = o && (o.data || o.order || {});
-    var samples = Array.isArray(o && o.samples) ? o.samples.map(function (s) {
-      return typeof s === "string" ? s : (s.name || s.sampleName || "");
-    }) : [];
+    var samples = sampleNamesFor(o.samples, o.sampleCount);
     var apiProgress = Array.isArray(o && o.progress) ? o.progress : null;
     // An authoritative all-null array means no steps started. Never invent
     // detailed checkpoints from the coarse order status when detail is missing.

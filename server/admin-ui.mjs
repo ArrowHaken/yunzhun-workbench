@@ -284,6 +284,25 @@ input[type="text"]{height:30px;padding:0 8px;border:1px solid var(--line);border
   </section>
 
   <section class="panel">
+    <h2>操作人和复核人 <span class="sub">候选名单不改变角色与审核权限</span></h2>
+    <div id="memberOptions"></div>
+  </section>
+  <script type="module">
+    import {mountMemberOptions} from './member-options-settings.js';
+    const root = document.getElementById('memberOptions');
+    function loadOptions() {
+      mountMemberOptions(root, 'api/member-options', (url, init) => fetch(url, {
+        ...init, headers: {...init.headers, 'x-yz-admin': 'member-options'}
+      }));
+    }
+    loadOptions();
+    document.getElementById('refreshBtn').addEventListener('click', loadOptions);
+    window.addEventListener('yz-account-saved', () => {
+      if (root.querySelector('button[type=submit]')?.disabled) loadOptions();
+    });
+  </script>
+
+  <section class="panel">
     <h2>已配对的实验室拍照手机 <span class="sub">（实验员可在「实验工作台」右上角生成 6 位配对码绑定实验室手机）</span></h2>
     <div style="overflow-x:auto">
       <table>
@@ -486,6 +505,7 @@ window.saveAccount = async function (btn) {
     const j = await r.json();
     if (!r.ok || !j.ok) { showToast(j.error || '保存失败'); return; }
     showToast('已更新 ' + displayName + ' 的权限');
+    window.dispatchEvent(new Event('yz-account-saved'));
     await loadAll();
   } finally {
     btn.disabled = false;

@@ -3,7 +3,7 @@ import {formKeys,formLibrary,nextForm,readReplacement,wordFile} from './forms.mj
 // Legal and contact details belong to the document, not to the notification link.
 const defaults={
   confirmation:{title:'检测/分析服务项目确认单',note:'请核对服务项目、数量和金额，确认无误后签署。'},
-  invite:'【云准】{客户}，您好！我是云准的{销售}。\n这批{服务}样本麻烦您点开链接登记一下，核对单位和联系人，补充送样日期、样本类型、数量和每份样本的名称。谢谢您！',
+  invite:'【云准】{客户}，您好！我是云准的{销售}。\n这批{服务}样本麻烦您点开链接登记一下，核对单位和联系人，补充送样日期、样本类型和样本数量（必填，1 至 24 的正整数）。样本名称均为选填。谢谢您！',
   reportMessage:'【云准】{客户}，您好！我是云准的{销售}。\n您这批 {样本数} 份样本的质检报告出来了（订单号：{订单号}）。\n请查看报告，有问题随时联系我。',
   sign:'【云准】{客户}，您好！我是云准的{销售}。\n这是您这次的项目服务确认单（订单号：{订单号}）。请核对服务内容和金额，有需要调整的地方请告诉我。谢谢您！'
 };

@@ -145,14 +145,14 @@
   .newcuform.on{display:block}
   .newcuform .acts{display:flex;align-items:center;gap:8px;margin-top:11px}
 
-  /* 身份入口：标题行最右，点一下弹人员清单。
-     做成按钮而不是纯文字，是因为它现在真的能点。 */
-  .who{display:inline-flex;align-items:center;gap:5px;font-size:14px;
+  /* 姓名始终打开个人资料；仅隔离预览显示独立的切换按钮。 */
+  .who{display:inline-flex;min-width:0;max-width:40%;min-height:38px;font-size:14px;
     color:var(--acc);background:var(--accS);border:1px solid #cfe0d6;
-    border-radius:999px;padding:4px 11px;white-space:nowrap;font-weight:600;
-    cursor:pointer;font-family:inherit}
-  .who:hover{background:#d9e9e0}
-  .who-car{font-size:14.5px;opacity:.65}
+    font-weight:600}
+  .who button{background:none;color:inherit;border:0;border-radius:5px}
+  .who button:hover:not(:disabled){background:#d9e9e0}
+  #whoName{min-width:0;padding:4px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #who{display:grid;place-items:center;width:38px;flex:none;border-left:1px solid #cfe0d6}
 
   /* 人员清单：贴着右上角展开，点外面收起 */
   /* 身份清单：手机上几乎占满屏宽。
@@ -211,7 +211,7 @@
 
   .nrow{display:grid;grid-template-columns:3ch minmax(0,1fr);align-items:center;gap:4px 8px;margin:0 0 8px}
   .nrow .idx{text-align:right;font-size:15px;color:var(--mut)}
-  .nrow .sname[aria-invalid=true]{border-color:var(--red);box-shadow:0 0 0 2px var(--redS)}
+  .nrow .sname[aria-invalid=true],#cnt[aria-invalid=true]{border-color:var(--red);box-shadow:0 0 0 2px var(--redS)}
   .nrow .name-error{grid-column:2;font-size:13px;color:var(--red)}
   .nrow .name-error:empty{display:none}
   .nstat{font-size:14.5px;color:var(--mut);margin-top:4px}
@@ -358,13 +358,10 @@
   .sales-icon-btn{width:42px;border-radius:6px;flex:none}
   .sales-icon-btn:hover{background:var(--accS)}
   .sales-icon-btn:disabled{opacity:.5;cursor:wait}
-  .top .who{min-height:38px;max-width:40%;padding-inline:10px}
-  .top .who:disabled{color:var(--ink2);background:none;border-color:transparent;cursor:default}
-  .who:disabled .who-car,.top [hidden],.desk-dialog [hidden]{display:none!important}
-  #whoName{overflow:hidden;text-overflow:ellipsis}
+  .top [hidden],.desk-dialog [hidden]{display:none!important}
   #mySignature{padding-inline:6px;white-space:nowrap}
   .sect button.on #todoCount{display:none}
-  @media(max-width:759px){.top .who,.top #mySignature{min-height:44px}}
+  @media(max-width:759px){.top .who,.top #mySignature{min-height:44px}#who{width:44px}}
   @media(min-width:561px) and (max-width:759px){.wrap{max-width:100%}#sectNew,#sectCommission{max-width:532px;margin-inline:auto}}
   #sectOrders,.desk-dialog{font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
   .order-tools{display:grid;grid-template-columns:auto minmax(180px,1fr) 172px 42px;gap:12px;align-items:center;padding-block:18px 16px}
@@ -528,6 +525,7 @@
   #signaturePreview{display:grid;place-items:center;height:174px;margin:10px 0 12px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--mut)}
   #signaturePreview img{width:100%;height:154px;object-fit:contain;padding:5px}
   #signatureMessage{font-size:15px;font-weight:600;color:var(--acc)}
+  #signatureContact{margin-bottom:14px}
   #signatureMessage.error,.desk-dialog .error{color:var(--red)}
   #signatureDialog .subtle{font-size:13px;margin-top:5px}
   @media(max-width:759px){
@@ -580,9 +578,12 @@ SOFTWARE. -->
   <button id="mySignature" class="sales-link" type="button" aria-haspopup="dialog" hidden>
     <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m21 17-2.156-1.868A.5.5 0 0 0 18 15.5v.5a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1c0-2.545-3.991-3.97-8.5-4a1 1 0 0 0 0 5c4.153 0 4.745-11.295 5.708-13.5a2.5 2.5 0 1 1 3.31 3.284M3 21h18"/></svg>我的签名
   </button>
-  <button class="who" id="who" type="button" title="切换身份" aria-controls="whopop">
-    <span id="whoName">未选</span><svg class="sales-icon who-car" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-  </button>
+  <div class="who">
+    <button id="whoName" type="button" aria-haspopup="dialog" aria-controls="signatureDialog" disabled>未选</button>
+    <button id="who" type="button" title="切换销售" aria-label="切换销售" aria-controls="whopop" hidden disabled>
+      <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+  </div>
   <div class="whopop" id="whopop" hidden>
     <div class="whopop-h">切换销售</div>
     <div class="picks" id="salesPick"></div>
@@ -731,11 +732,11 @@ SOFTWARE. -->
     <div class="card">
       <h2>样本清单</h2>
       <div class="f">
-        <label for="cnt">样本数量</label>
-        <input class="inp" id="cnt" type="text" inputmode="numeric" value="1">
+        <label class="req" for="cnt">样本数量</label>
+        <input class="inp" id="cnt" type="text" inputmode="numeric" required placeholder="1 至 200" value="1">
       </div>
       <div class="f">
-        <label class="req">样本名称</label>
+        <label>样本名称（选填）</label>
         <div id="names"></div>
         <div class="nstat" id="nstat"></div>
       </div>
@@ -816,18 +817,25 @@ SOFTWARE. -->
   <div class="pb-f" id="detailActions"></div>
 </dialog>
 <dialog class="desk-dialog" id="signatureDialog" aria-labelledby="signatureTitle">
-  <div class="pb-h"><h2 id="signatureTitle">我的签名</h2><button type="button" class="sales-icon-btn" id="signatureClose" aria-label="关闭签名" autofocus>
+  <div class="pb-h"><h2 id="signatureTitle">个人资料</h2><button type="button" class="sales-icon-btn" id="signatureClose" aria-label="关闭个人资料" autofocus>
     <svg class="sales-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
   </button></div>
   <div class="pb-b">
+    <div id="signatureContact" hidden>
+      <div class="f">
+        <label for="signatureName">工作姓名</label>
+        <input class="inp" id="signatureName" maxlength="40" autocomplete="off" aria-describedby="signatureNameError">
+        <p class="error" id="signatureNameError" role="alert"></p>
+      </div>
+      <div class="f">
+        <label for="signaturePhone">销售电话</label>
+        <input class="inp" id="signaturePhone" type="tel" maxlength="32" autocomplete="off" aria-describedby="signaturePhoneError">
+        <p class="error" id="signaturePhoneError" role="alert"></p>
+      </div>
+    </div>
     <p id="signatureMessage" role="status"></p>
     <div id="signaturePreview"></div>
-    <div class="f" id="signatureContact" hidden>
-      <label for="signaturePhone">销售电话</label>
-      <input class="inp" id="signaturePhone" type="tel" maxlength="32" autocomplete="off" aria-describedby="signaturePhoneError">
-      <p class="error" id="signaturePhoneError" role="alert"></p>
-    </div>
-    <p class="subtle">仅用于新发起的项目服务确认单，已发原件不变。</p>
+    <p class="subtle">工作姓名用于新邀请，不改变登录账号。签名仅用于新发起的项目服务确认单，已发原件不变。</p>
     <p class="subtle" id="signatureFormat">支持 PNG、JPEG、WebP 图片。</p>
     <input type="file" id="signatureFile" accept="image/png,image/jpeg,image/webp" aria-label="选择签名图片" hidden>
   </div>
@@ -1056,6 +1064,7 @@ SOFTWARE. -->
     document.querySelectorAll('#panelFill select,#kit').forEach(function(el){el.selectedIndex = 0;});
     document.querySelectorAll('#panelFill .picks button').forEach(function(b){b.classList.remove('on');});
     TYPE = SPECIES_V = SEQ = SORTWAY = '';
+    $('cnt').removeAttribute('aria-invalid');
     NAMES = ['']; drawNames();
     resetIntakeFields();
     $('done').classList.remove('on'); $('doneNo').textContent = '';
@@ -1087,6 +1096,23 @@ SOFTWARE. -->
     if(/^(sales[-_]|demo[-_]|test[-_])|@/i.test(name))return '销售人员';
     return name.replace(/^(?:模拟|演示)(?:账号)?[ ·：:-]*/, '').replace(/[（(](?:内部|演示|模拟)账号[）)]$/, '') || '销售人员';
   }
+  // ME 始终是宿主提供的登录身份。页面只保留本人的工作姓名和版本，不缓存电话或签名。
+  var displayName='',profileRevision=-1;
+  function workName(){return displayName || sellerLabel(ME);}
+  function applyProfileName(j){
+    if(!j?.ok || !j.sellerId || j.name!==ME || (sellerId() && j.sellerId!==sellerId()) ||
+      !Number.isSafeInteger(j.revision) || j.revision<profileRevision)return;
+    profileRevision=j.revision;
+    var next=typeof j.displayName==='string'?j.displayName:'';
+    if(next===displayName)return;
+    displayName=next;paintWho();
+    if(PICK && !inviteDraft?.id && !registeringInvite)renderSay();
+  }
+  function selectSeller(name){
+    ME=name;displayName='';profileRevision=-1;
+    fetch('api/my-profile',{credentials:'include',cache:'no-store',headers:inviteHeaders()})
+      .then(r=>r.ok && r.json()).then(applyProfileName).catch(()=>{});
+  }
   function drawSales() {
     $("salesPick").innerHTML = SALES.map(function (n) {
       return '<button type="button" data-n="' + esc(n) + '">' + esc(sellerLabel(n)) + "</button>";
@@ -1107,7 +1133,7 @@ SOFTWARE. -->
           syncPicked();
           refreshCustomers(b.getAttribute('data-n'));
         }
-        ME = b.getAttribute("data-n");
+        selectSeller(b.getAttribute('data-n'));
         rememberPreviewSeller();
         renderSay();
         paintWho();
@@ -1119,13 +1145,12 @@ SOFTWARE. -->
       };
     });
   }
-  /* 当前身份：右上角那颗胶囊。点它弹人员清单，点外面收起。 */
   function paintWho() {
     var name = $("whoName");
-    if (name) name.textContent = sellerLabel(ME);
+    name.textContent=workName();name.disabled=!ME;
+    name.title=ME?'编辑个人资料：'+workName():'请选择销售';
     $('mySignature').hidden = !ME;
-    var el = $("who");
-    if (el) el.title = el.disabled ? sellerLabel(ME) : '切换销售';
+    $('who').hidden=!demoIdentity;
     var pop = $("whopop");
     if (pop && !ME && demoIdentity) {
       /* 没选人就把清单直接摊开 —— 第一次进来不用先猜哪能点 */
@@ -1133,11 +1158,12 @@ SOFTWARE. -->
     }
   }
 
-  /* 弹层开关：点胶囊切换，点空白处收起 */
+  /* 仅隔离预览允许切换销售。 */
   (function bindWho(){
     var btn = $("who"), pop = $("whopop");
     if (!btn || !pop) return;
     btn.onclick = function (e) {
+      if(!demoIdentity)return;
       e.stopPropagation();
       pop.hidden = !pop.hidden;
     };
@@ -1150,8 +1176,6 @@ SOFTWARE. -->
       if (e.key === "Escape") pop.hidden = true;
     });
   })();
-  $('who').disabled=true;
-
   /* 共用设备不能把上一位销售当作当前登录人。 */
   paintWho();
 
@@ -1195,12 +1219,13 @@ SOFTWARE. -->
       if(!changes && (response.status===404 || response.status===405))throw Error(signatureUpgrade);
       var j=await response.json();
       if(!response.ok || !j?.ok)throw Error(typeof j?.error==='string'?j.error:'签名服务暂不可用');
-      if(typeof j.phone!=='string')throw Error(signatureUpgrade);
+      if(typeof j.phone!=='string' || (j.displayName!==undefined && typeof j.displayName!=='string'))throw Error(signatureUpgrade);
       if(s.request.signal.aborted || ME!==s.owner || !j.sellerId || j.name!==s.owner || (s.id && s.id!==j.sellerId) ||
         (changes && changes.sellerId!==j.sellerId))throw Error('销售身份不符，请关闭后重新核对');
       if(!Number.isSafeInteger(j.revision) || j.revision<0 || typeof j.signature!=='string' ||
         (changes && (j.revision<=changes.revision || j.signature!==(changes.signature ?? s.record.signature) ||
-          j.phone!==(changes.phone ?? s.record.phone))))throw Error('签名版本或保存结果不符，请重新读取');
+          j.displayName!==(changes.displayName ?? s.record.displayName) ||
+          j.phone!==(changes.phone ?? s.record.phone))))throw Error('资料版本或保存结果不符，请重新读取');
       signatureApiSeller=j.sellerId;
       return j;
     }finally{clearTimeout(timeout);}
@@ -1208,22 +1233,29 @@ SOFTWARE. -->
   (function bindSignature(){
     var dialog=$('signatureDialog'),file=$('signatureFile'),preview=$('signaturePreview'),message=$('signatureMessage');
     var choose=$('signatureChoose'),clear=$('signatureClear'),cancel=$('signatureCancel'),save=$('signatureSave'),retry=$('signatureRetry');
+    var name=$('signatureName'),nameError=$('signatureNameError');
     var phone=$('signaturePhone'),phoneError=$('signaturePhoneError');
     var session=null;
     function active(s){return s && session===s && dialog.open && ME===s.owner && sellerId()===s.id;}
     function updateSave(s){
-      var changed=phone.value.trim()!==s.record?.phone,confirming=s.state==='confirm';
+      var changed=name.value.trim()!==s.initialName || phone.value.trim()!==s.record?.phone,confirming=s.state==='confirm';
       save.hidden=!confirming && !(s.state==='ready' && changed);
-      if(!confirming)save.textContent='保存电话';
-      else if(s.pending==='')save.textContent=changed?'清除签名并保存电话':'确认清除';
+      if(!confirming)save.textContent='保存资料';
+      else if(s.pending==='')save.textContent=changed?'清除签名并保存资料':'确认清除';
       else save.textContent=s.record.signature && !changed?'确认更换':'确认保存';
       save.classList.toggle('danger',s.pending==='');
       choose.classList.toggle('pri',save.hidden);
     }
-    phone.oninput=function(){
-      if(!active(session))return;
-      phoneError.textContent='';phone.removeAttribute('aria-invalid');updateSave(session);
-    };
+    function clearContact(){
+      name.value=phone.value=nameError.textContent=phoneError.textContent='';
+      name.removeAttribute('aria-invalid');phone.removeAttribute('aria-invalid');
+    }
+    for(const [field,error] of [[name,nameError],[phone,phoneError]]){
+      field.oninput=function(){
+        if(!active(session))return;
+        error.textContent='';field.removeAttribute('aria-invalid');updateSave(session);
+      };
+    }
     function render(s,state,label,error){
       if(!active(s))return;
       s.state=state;
@@ -1240,7 +1272,7 @@ SOFTWARE. -->
       choose.querySelector('span').textContent=stored?'更换签名':'上传签名';
       cancel.hidden=!confirming;
       $('signatureContact').hidden=!ready && !confirming && state!=='saving';
-      phone.disabled=!ready && !confirming;
+      name.disabled=phone.disabled=!ready && !confirming;
       updateSave(s);
       retry.hidden=state!=='failed';
       $('signatureClose').disabled=state==='saving';
@@ -1250,7 +1282,7 @@ SOFTWARE. -->
     function close(){
       if(session?.state==='saving')return;
       session?.request?.abort();session=null;
-      preview.replaceChildren();file.value='';phone.value='';message.textContent='';$('signatureTitle').textContent='我的签名';
+      preview.replaceChildren();file.value='';clearContact();message.textContent='';
       dialog.close();
     }
     async function request(s,changes){
@@ -1263,31 +1295,31 @@ SOFTWARE. -->
           await image.decode().catch(()=>{throw Error('签名图片读取失败，请重新核对');});
         }
         if(!active(s))return;
+        applyProfileName(j);
         if(changes){
-          s.state='saved';close();toast(changes.signature===undefined?'销售电话已保存':j.signature?'签名已保存':'签名已清除');return;
+          s.state='saved';close();toast(changes.signature===undefined?'个人资料已保存':j.signature?'签名已保存':'签名已清除');return;
         }
-        s.record=j;phone.value=j.phone;render(s,'ready',j.signature?'当前签名':'个人电子签名');
+        s.record=j;name.value=s.initialName=j.displayName || sellerLabel(ME);phone.value=j.phone;
+        render(s,'ready',j.signature?'当前签名':'个人电子签名');
       }catch(e){
         if(!active(s))return;
         // 保存超时可能已经落库，必须重新读取版本，不能沿用旧图和旧版本重试。
-        s.record=null;s.pending=null;phone.value='';
-        var fallback=changes?'保存结果未确认，请重新读取核对':'签名读取失败，请重试';
+        s.record=null;s.pending=null;clearContact();
+        var fallback=changes?'保存结果未确认，请重新读取核对':'个人资料读取失败，请重试';
         render(s,'failed',e.constructor===Error?e.message:fallback,true);
       }
     }
     function read(){
       if(!ME || !dialog.open)return;
       var s=session={owner:ME,id:sellerId()};
-      phone.value='';phoneError.textContent='';phone.removeAttribute('aria-invalid');
-      render(s,'loading','正在读取签名…');
+      clearContact();render(s,'loading','正在读取个人资料…');
       request(s);
     }
-    $('mySignature').onclick=function(){
+    $('whoName').onclick=$('mySignature').onclick=function(){
       if(!ME || modalOpen())return;
       if(busy())return toast('请等待当前操作结束',true);
       $('whopop').hidden=true;
       if(demoIdentity)$('signatureFormat').textContent='支持 PNG、JPEG、WebP。当前可切换身份，请勿使用真实签名或电话。';
-      $('signatureTitle').textContent='我的签名 · '+sellerLabel(ME);
       dialog.showModal();read();
     };
     $('signatureClose').onclick=close;
@@ -1320,6 +1352,13 @@ SOFTWARE. -->
       var s=session;
       if(!active(s) || !s.record || !['ready','confirm'].includes(s.state))return;
       var changes={sellerId:s.record.sellerId,revision:s.record.revision},number=phone.value.trim();
+      var label=name.value.trim();
+      if(label!==s.initialName){
+        if(!label || label.length>40 || /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}<>]/u.test(label)){
+          nameError.textContent='请填写 1 至 40 个字符的有效工作姓名';name.setAttribute('aria-invalid','true');name.focus();return;
+        }
+        changes.displayName=label;
+      }
       if(number!==s.record.phone){
         if(number && !/^\d{6,15}$/.test(number.replace(/[ ()+-]/g,''))){
           phoneError.textContent='请填写含 6 至 15 位数字的电话';phone.setAttribute('aria-invalid','true');phone.focus();return;
@@ -1327,7 +1366,7 @@ SOFTWARE. -->
         changes.phone=number;
       }
       if(s.state==='confirm')changes.signature=s.pending;
-      else if(changes.phone===undefined)return;
+      else if(changes.phone===undefined && changes.displayName===undefined)return;
       render(s,'saving','正在保存…');
       request(s,changes);
     };
@@ -1434,7 +1473,7 @@ SOFTWARE. -->
     if(!$('sectCommission').hidden)loadMine();
     refreshVisibleNotice();
   });
-  window.addEventListener('pageshow',function(e){if(e.persisted)refreshVisibleNotice();});
+  window.addEventListener('pageshow',function(e){if(e.persisted){refreshOrderLists();refreshVisibleNotice();}});
 
   /* ---------- 两个操作 ---------- */
   /* 切模式不归顶。销售常常是填到一半想换个录法，
@@ -1571,7 +1610,7 @@ SOFTWARE. -->
     .then(function (r) { return r.json(); })
     .then(function (j) {
       demoIdentity = (location.hostname==='127.0.0.1' || document.documentElement.hasAttribute('data-isolated-demo')) && j && j.demoIdentity===true && !j.salesIdentity;
-      if(!j || !j.ok || (!demoIdentity && (!j.salesIdentity || !j.salesId))) {
+      if(!j || !j.ok || (!demoIdentity && (!String(j.salesIdentity || '').trim() || !String(j.salesId || '').trim()))) {
         $('list').textContent='未取得销售身份，请重新登录工作台。';return;
       }
       CUST = customerList(j.customers || []);
@@ -1580,7 +1619,7 @@ SOFTWARE. -->
         demoSellerIds = Array.isArray(j.demoSellerIds) ? j.demoSellerIds : [];
         $('who').disabled=false; drawSales();
         if (j.reportPreview && location.hash!=='#commission') {
-          ME = previewSeller(j.suggestedSeller);
+          selectSeller(previewSeller(j.suggestedSeller));
           $('whopop').hidden=true;
           Array.from($('salesPick').children).forEach(function(b){b.classList.toggle('on',b.dataset.n===ME);});
           if (j.portalUrl) PORTAL = j.portalUrl;
@@ -1592,7 +1631,7 @@ SOFTWARE. -->
       if (j && j.portalUrl) PORTAL = j.portalUrl;
       if (j && j.salesIdentity) {
         SALES_ID = String(j.salesId || '').trim();
-        ME = String(j.salesIdentity).trim();
+        selectSeller(String(j.salesIdentity).trim());
         $("whopop").hidden = true;
         $("who").disabled = true;
         paintWho(); renderSay(); loadInvites(); loadOrders();
@@ -1681,18 +1720,24 @@ SOFTWARE. -->
   };
 
   /* ---------- 模式一：发链接 ---------- */
+  function noticeSender(kind,id=inviteDraft?.id){
+    if(kind!=='invite')return sellerLabel(ME);
+    // 已登记的邀请沿用当时的姓名，只有新草稿跟随个人资料更新。
+    var saved=id && (inviteDraft?.id===id ? inviteDraft.sales : invites.find(i=>i.id===id)?.sales);
+    return saved ? (saved===ME?sellerLabel(ME):saved) : workName();
+  }
   function urlOf(c, inviteId, serviceName=$('kit').value) {
     var u = PORTAL + (PORTAL.indexOf("?") >= 0 ? "&" : "?") +
       "code=" + encodeURIComponent(c.code) + "&to=new&invite=" + encodeURIComponent(inviteId);
     var k = String(serviceName || '').trim();
     if (k) u += "&kit=" + encodeURIComponent(k);
     /* 价格只保存在服务端邀约，不进入链接、剪贴板或浏览记录。 */
-    if (ME) u += "&sales=" + encodeURIComponent(ME);
+    if (ME) u += "&sales=" + encodeURIComponent(noticeSender('invite',inviteId));
     return u;
   }
-  function greeting(name) {
+  function greeting(name, kind='invite') {
     var who = String(name || '').trim();
-    return '【云准】' + (who ? who + '，' : '') + '您好！我是云准的' + sellerLabel(ME) + '。';
+    return '【云准】' + (who ? who + '，' : '') + '您好！我是云准的' + noticeSender(kind) + '。';
   }
   // 只把本次场景允许的字段交给模板。真实链接独立于可编辑的正文。
   var notices=new WeakMap();
@@ -1714,7 +1759,7 @@ SOFTWARE. -->
         s.edit=s.link?area.value.replaceAll(s.link,''):area.value;
       };
     }
-    s.fields={销售:sellerLabel(ME),...fields};s.fallback=fallback;
+    s.fields={销售:noticeSender(kind),...fields};s.fallback=fallback;
     s.link=link;
     writeNotice(area);
     if(fresh)refreshNotice(area);
@@ -1745,7 +1790,7 @@ SOFTWARE. -->
     var filled = c.company && c.name ? '单位和联系人我已经帮您填好了' : '';
     if (k) filled += (filled ? '，' : '') + '服务按咱们说好的选了「' + k + '」';
     if (filled) L.push(filled + '。');
-    L.push('请您核对一下，再补上' + (k ? '' : '服务、') + '送样日期、样本类型、数量和每份样本的名称。谢谢您！');
+    L.push('请您核对一下，再补上' + (k ? '' : '服务、') + '送样日期、样本类型和样本数量（必填，1 至 24 的正整数）。样本名称均为选填。谢谢您！');
     return L.join("\n");
   }
   function renderSay() {
@@ -1794,24 +1839,37 @@ SOFTWARE. -->
   };
 
   /* ---------- 待转单 ---------- */
-  // 邀约与代填登记来自两份异步回包，按登记 ID 去重，转单后不再展示原链接。
+  // 两份回包可能不同步。客户自填登记只参与关联，不作为新的代填行展示。
   function syncPendingInvites(){
-    var converted=new Set(orderRows.map(r=>r.order.inviteId).filter(Boolean));
-    var ordered=new Set(orderRows.map(r=>r.order.intakeId || r.order.data?.intakeId).filter(Boolean));
+    var converted=new Map(),ordered=new Map(),registered=new Map();
+    for(const {order:o} of orderRows){
+      const inviteId=o.inviteId || o.data?.inviteId,intakeId=o.intakeId || o.data?.intakeId;
+      if(inviteId)converted.set(inviteId,o);
+      if(intakeId)ordered.set(intakeId,o);
+    }
+    for(var i of intakes)if(i.inviteId)registered.set(i.inviteId,i);
     if(ordered.has($('done').dataset.intakeId)){
       $('done').querySelector('h3').textContent='客户已确认，已转订单';
       $('done').querySelector('.invite-link')?.remove();$('copyIntake').hidden=true;$('copyIntake').onclick=null;
     }
-    var pending=intakes.map(i=>({status:'filled',intakeId:i.id,intakeNo:i.no,customerId:i.customerId,
+    var closed=i=>i.orderId || i.orderNo || i.confirmedAt || i.status==='converted';
+    var pending=intakes.filter(i=>i.authorRole==='sales' && !closed(i)).map(i=>({
+      id:i.inviteId,status:'filled',intakeId:i.id,intakeNo:i.no,customerId:i.customerId,
       customerName:i.customer || i.customerName,company:i.company,serviceName:i.kit || i.serviceName,at:i.at,delegated:true}));
     var seen=new Set();
     inviteRows=[];
     for(var x of [...pending,...invites]){
-      if((x.id && converted.has(x.id)) || (x.intakeId && ordered.has(x.intakeId)))continue;
-      var key=x.intakeId || (x.intakeNo && x.customerId && x.customerId+':'+x.intakeNo);
+      var item=registered.get(x.id);
+      if(item && item.customerId!==x.customerId)item=null;
+      const intakeId=x.intakeId || item?.id,order=converted.get(x.id) || ordered.get(intakeId);
+      const source=order?.inviteId || order?.data?.inviteId;
+      if(item && closed(item))continue;
+      if(order && (!source || !x.id || source===x.id) && (!x.customerId || !order.customerId || x.customerId===order.customerId))continue;
+      var key=intakeId?'intake:'+intakeId:x.id && 'invite:'+x.id;
       if(key && seen.has(key))continue;
       if(key)seen.add(key);
-      var filled=x.status==='filled' || !!x.intakeNo || !!x.intakeId,stage=filled?'待客户确认':'待客户填写';
+      if(item && !x.intakeNo)x={...x,intakeNo:item.no};
+      var filled=x.status==='filled' || !!x.intakeNo || !!intakeId,stage=filled?'待客户确认':'待客户填写';
       var service=x.serviceName || (!filled && x.serviceName===''?'由客户选择':'');
       inviteRows.push({invite:x,stage,service,filled,search:[x.customerName,x.company,service,x.intakeNo,stage,
         x.delegated?'销售代填':'',filled?'已登记':'已发链接'].join(' ').toLowerCase()});
@@ -1827,7 +1885,7 @@ SOFTWARE. -->
       .then(function (j) {
         if (version !== inviteVersion) return;
         if (!j || !j.ok || !Array.isArray(j.invites)) throw Error();
-        invites = j.invites.filter(x=>x && !x.orderNo && !x.orderId && !x.revokedAt && !x.discardedAt &&
+        invites = j.invites.filter(x=>x && !x.orderNo && !x.orderId && !x.confirmedAt && !x.revokedAt && !x.discardedAt &&
           ['saved','sent','filled'].includes(x.status) && (!x.salesId || x.salesId===sellerId()));
         inviteMessage='';syncPendingInvites();
         if(orderScope==='invites')drawOrders(true);
@@ -2167,8 +2225,8 @@ SOFTWARE. -->
       var j=await response.json();
       if(version!==ordersVersion)return;
       if(j.ok===false || !Array.isArray(j.orders))throw Error();
-      intakes=(j.intakes || []).filter(i=>i?.id && i.customerId && id && i.salesId===id && i.authorRole==='sales' &&
-        (!i.authorId || i.authorId===id) && !i.orderId && !i.orderNo && !i.confirmedAt && !i.discardedAt && !i.revokedAt && i.status!=='converted');
+      intakes=(j.intakes || []).filter(i=>i?.id && i.customerId && id && i.salesId===id && !i.discardedAt && !i.revokedAt &&
+        (i.authorRole==='sales' ? !i.authorId || i.authorId===id : !!i.inviteId));
       setOrderRows(j.orders.filter(o=>id ? o.salesId===id : demoIdentity && !demoSellerIds.length && o.data?.salesname===ME)
         .map(orderView).sort((a,b)=>Number(b.todo)-Number(a.todo) || Number(a.done)-Number(b.done) || b.date.localeCompare(a.date) || String(b.order.no).localeCompare(String(a.order.no))));
       syncPendingInvites();orderMessage='';
@@ -2345,7 +2403,7 @@ SOFTWARE. -->
 
     var report = o.qc?.report;
     var count = report?.samples?.length || o.labSamples?.length || o.samples?.length || o.sampleCount;
-    var text = [greeting(whom), '您这批' + (count ? ' ' + count + ' 份' : '') + '样本的质检报告出来了（订单号：' + o.no + '）。',
+    var text = [greeting(whom,'report'), '您这批' + (count ? ' ' + count + ' 份' : '') + '样本的质检报告出来了（订单号：' + o.no + '）。',
       '麻烦您点开链接看一下，有问题随时联系我。看完后咱们再确认后续安排。'].join('\n');
     var preview = report?.samples?.length ? '<table class="report-preview"><thead><tr><th>样本</th><th>质检等级</th></tr></thead><tbody>' +
       report.samples.map(function(s){return '<tr><td>'+esc(s.name)+'</td><td>'+esc(s.grade)+'</td></tr>';}).join('') + '</tbody></table>' : '';
@@ -2449,7 +2507,7 @@ SOFTWARE. -->
     var whom = String(d.custname || o.customerName || "").trim();
     var link = signUrl(o.signLink);
     if(!link)return toast('签认链接异常，请核对',true);
-    var L = [greeting(whom), '这是您这次的项目服务确认单' + (o.no ? '（订单号：' + o.no + '）' : '') + '。',
+    var L = [greeting(whom,'sign'), '这是您这次的项目服务确认单' + (o.no ? '（订单号：' + o.no + '）' : '') + '。',
       '请点开链接核对服务内容和金额，确认无误后签署。如需调整，请告诉我。谢谢您！'];
 
     var ov = document.createElement("div");
@@ -2789,6 +2847,7 @@ SOFTWARE. -->
     }).then(registrationResult)
       .then(function (j) {
         if (!j.inviteId || j.customerId!==customerId || (draft.id && draft.id!==j.inviteId)) throw Error();
+        draft.sales=j.sales || workName();
         loadInvites();return j.inviteId;
       });
   }
@@ -2825,10 +2884,9 @@ SOFTWARE. -->
   resetIntakeFields();
 
   function readCnt() {
-    var n = parseInt(String($("cnt").value || "").replace(/[^\d]/g, ""), 10);
-    if (!n || n < 1) n = 1;
-    if (n > 200) n = 200;
-    return n;
+    var value = $('cnt').value.trim();
+    var n = /^\d+$/.test(value) ? Number(value) : 0;
+    return n >= 1 && n <= 200 ? n : 0;
   }
   function drawNames() {
     var n = readCnt();
@@ -2837,7 +2895,7 @@ SOFTWARE. -->
     $("names").innerHTML = NAMES.map(function (v, i) {
       return '<div class="nrow"><span class="idx">' + (i + 1) + '</span>' +
         '<input class="inp sname" type="text" data-i="' + i + '" value="' + esc(v) +
-        '" placeholder="样本名称" autocomplete="off" aria-label="第 '+(i+1)+' 行样本名称" aria-describedby="nameError'+i+'">'+
+        '" placeholder="样本名称（选填）" autocomplete="off" aria-label="第 '+(i+1)+' 行样本名称" aria-describedby="nameError'+i+'">'+
         '<small class="name-error" id="nameError'+i+'" aria-live="polite"></small></div>';
     }).join("");
     Array.prototype.forEach.call($("names").querySelectorAll(".sname"), function (inp) {
@@ -2867,23 +2925,19 @@ SOFTWARE. -->
       error.textContent=message;
       if(message)input.setAttribute('aria-invalid','true');else input.removeAttribute('aria-invalid');
     });
-    $("nstat").innerHTML = "已填 <b>" + filled + "</b> / " + readCnt() + " 个";
+    $("nstat").innerHTML = "已填名称 <b>" + filled + "</b> / " + NAMES.length + " 个";
     return duplicate;
   }
   $("cnt").addEventListener("input", function () {
-    this.value = String(this.value).replace(/[^\d]/g, "").slice(0, 4);
-    if (!+this.value) return;
-    if (+this.value > 200) this.value='200';
-    if (readCnt() !== NAMES.length) drawNames();
+    this.removeAttribute('aria-invalid');
+    var n = readCnt();
+    if (n && n !== NAMES.length) drawNames();
   });
-  // 离开数量框时保留刚点中的名称输入框，空值回到上一次有效数量。
-  $("cnt").addEventListener("blur", function () { this.value = String(NAMES.length); });
   drawNames();
 
   $("btnSubmit").onclick = function () {
     if (this.disabled) return;
     if ($("price2").value.trim() && !priceVal()) return toast("请核对服务单价", true);
-    var names = NAMES.map(function (v) { return String(v || "").trim(); }).filter(Boolean);
     if (!ME) return toast("先选你是哪位销售", true);
     if (!PICK) return toast("先从上面选一个客户", true);
     if (PICK.pending && !PICK.code) return toast('未取得客户码，无法发核对链接，请刷新后重试',true);
@@ -2899,11 +2953,13 @@ SOFTWARE. -->
     if(SEQ==='测序' && !parts.length)return toast('填预计测序量',true);
     var invalid=parts.find(part=>!/^\d+(\.\d+)?$/.test(part.amount) || !(Number(part.amount)>0 && Number.isFinite(Number(part.amount))));
     if(invalid)return toast('请核对'+invalid.name+'测序量',true);
-    if (names.length !== readCnt()) {
-      var missing=NAMES.findIndex(function(n){return !n.trim();});
-      $('names').querySelectorAll('input')[missing]?.focus();
-      return toast('请填写第 ' + (missing+1) + ' 个样本名称',true);
+    var count = readCnt();
+    if (!count) {
+      $('cnt').setAttribute('aria-invalid','true');
+      $('cnt').focus();
+      return toast('样本数量必填，请输入 1 至 200 的正整数',true);
     }
+    var names = Array.from({length:count}, function (_, i) { return (NAMES[i] || '').trim(); });
     var duplicate=checkNames();
     if(duplicate>=0){
       $('names').querySelectorAll('.sname')[duplicate].focus();
@@ -2949,7 +3005,7 @@ SOFTWARE. -->
       sortHas: SORT,
       sort: SORT === "有" ? SORTWAY : "",
       sortNote: SORT === "有" ? String($("sortNote").value || "").trim() : "",
-      count: names.length,
+      count: count,
       names: names,
       remark: String($("remarkF").value || "").trim(),
     };

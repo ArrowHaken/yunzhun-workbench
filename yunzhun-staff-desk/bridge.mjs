@@ -6,10 +6,10 @@ import {addService,setServiceItems,deleteReason,removeAddition} from './services
 import {createRequire} from 'node:module';
 import {signatureDocument,customerIntake,confirmOnce,confirmQuote,intakeOnce,listInvites,ownsOrder,requestSignature,saveInvite,saveReceipt} from './operations.mjs';
 
-function mySignature(store,viewer){
+function myProfile(store,viewer){
   const record=store.sellerSignatures?.find(s=>s.sellerId===viewer.id);
-  return {sellerId:viewer.id,name:viewer.name,revision:record?.revision ?? 0,signature:record?.signature ?? '',
-    phone:String(record?.phone ?? viewer.phone ?? '').trim()};
+  return {sellerId:viewer.id,name:viewer.name,displayName:record?.displayName,revision:record?.revision ?? 0,
+    signature:record?.signature ?? '',phone:String(record?.phone ?? viewer.phone ?? '').trim()};
 }
 async function validImage(value){
   if(value==='')return true;
@@ -35,28 +35,40 @@ export function businessRoutes(host){
   return async function handle(req,res,path,viewer){
     const respond=(code,body)=>{json(res,code,body);return true;};
     if(path==='/api/templates' || path==='/api/notification-templates')return templateRoute(host,req,res,path,viewer,validImage);
-    if(path==='/api/my-signature'){
+    if(path==='/api/my-signature' || path==='/api/my-profile'){
       res.setHeader('Cache-Control','private, no-store');
       const fail=(code,error)=>respond(code,{ok:false,error});
-      if(viewer?.role!=='sales' || !viewer.id)return fail(403,'仅销售本人可管理签名');
-      if(req.method==='GET')return respond(200,{ok:true,...mySignature(await readStore(),viewer)});
-      if(req.method!=='POST')return fail(405,'不支持此操作');
-      if(!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))return fail(415,'请提交签名或销售电话');
+      if(viewer?.role!=='sales' || !viewer.id)return fail(403,'仅销售本人可管理个人资料');
+      if(req.method==='GET'){
+        const profile=myProfile(await readStore(),viewer);
+        // The page header only needs the name. Leave the phone and image out of the initial response.
+        if(path==='/api/my-profile'){
+          const {sellerId,name,displayName,revision}=profile;
+          return respond(200,{ok:true,sellerId,name,displayName,revision});
+        }
+        return respond(200,{ok:true,...profile});
+      }
+      if(req.method!=='POST' || path!=='/api/my-signature')return fail(405,'不支持此操作');
+      if(!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))return fail(415,'请提交个人资料');
       let body;
       try{body=JSON.parse(await readBody(req,485000));}catch{return fail(400,'请确认图片格式及大小');}
       if(body?.sellerId!==viewer.id)return fail(403,'销售身份已变化，请重新打开');
+      const displayName=typeof body.displayName==='string'?body.displayName.trim():body.displayName;
+      if(displayName!==undefined && (typeof displayName!=='string' || !displayName || displayName.length>40 ||
+        /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}<>]/u.test(displayName)))return fail(400,'请填写 1 至 40 个字符的有效工作姓名');
       const phone=typeof body.phone==='string'?body.phone.trim():body.phone;
       if(phone!==undefined && (typeof phone!=='string' || phone.length>32 ||
         (phone && !/^\d{6,15}$/.test(phone.replace(/[ ()+-]/g,'')))))return fail(400,'请填写有效的销售电话');
-      if(body.signature===undefined && phone===undefined)return fail(400,'请提交签名或销售电话');
+      if(body.signature===undefined && phone===undefined && displayName===undefined)return fail(400,'请提交个人资料');
       if(body.signature!==undefined && !await validImage(body.signature))
         return fail(400,'请选择 350 KB 以内的 PNG、JPEG 或 WebP 图片');
       return serial(async()=>{
         const store=structuredClone(await readStore());
-        const current=mySignature(store,viewer);
-        if(current.revision!==body.revision)return fail(409,'签名或电话已更新，请重新读取核对');
+        const current=myProfile(store,viewer);
+        if(current.revision!==body.revision)return fail(409,'个人资料已更新，请重新读取核对');
         const rows=store.sellerSignatures ??= [];
-        const next={sellerId:viewer.id,signature:body.signature ?? current.signature,phone:phone ?? current.phone,revision:current.revision+1};
+        const next={sellerId:viewer.id,displayName:displayName ?? current.displayName,signature:body.signature ?? current.signature,
+          phone:phone ?? current.phone,revision:current.revision+1};
         const index=rows.findIndex(s=>s.sellerId===viewer.id);
         if(index<0)rows.push(next);else rows[index]=next;
         await writeStore(store);
@@ -105,7 +117,7 @@ export function businessRoutes(host){
       try{
         if(invitePath){
           const invite=saveInvite(store,viewer,b);
-          result={inviteId:invite.id,customerId:invite.customerId};
+          result={inviteId:invite.id,customerId:invite.customerId,sales:invite.sales};
         }else if(register){
           delete b.paper;
           const item=intakeOnce(store,viewer,b,data=>{
@@ -154,7 +166,8 @@ export function businessRoutes(host){
               document=signatureDocument(order);
             }else{
               const {items}=templateLibrary(store);
-              const base=host.signDocument(store,order,context),sellerSignature=mySignature(store,viewer);
+              const base=host.signDocument(store,order,context),{displayName,...sellerSignature}=myProfile(store,viewer);
+              if(displayName)sellerSignature.name=displayName;
               if(context?.confirmed){
                 const missing=[!sellerSignature.signature && '销售签名',!sellerSignature.phone && '销售电话',!items.companySeal && '公司电子章'].filter(Boolean);
                 if(missing.length)return respond(409,{ok:false,error:'签署前请补齐：'+missing.join('、')});
@@ -171,7 +184,8 @@ export function businessRoutes(host){
           }
         }
       }catch(error){
-        if(error?.code==='DUPLICATE_SAMPLE_NAME')return respond(409,{ok:false,error:error.message,code:error.code});
+        if(['DUPLICATE_SAMPLE_NAME','INVALID_SAMPLE_COUNT','INVALID_SAMPLE_NAMES'].includes(error?.code))
+          return respond(409,{ok:false,error:error.message,code:error.code});
         return respond(409,{ok:false,error:'单据、版本或归属已变化，请刷新核对'});
       }
       await writeStore(store);

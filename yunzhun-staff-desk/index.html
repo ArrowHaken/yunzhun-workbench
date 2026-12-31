@@ -972,8 +972,11 @@
   .dir-row .dir-step[aria-expanded=true]:before{transform:rotate(135deg)}
   .dir-heading,.dir-row,.dir-section,.dir-actions{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
   .dir-heading,.dir-row,.dir-section{justify-content:space-between}
-  .dir-heading{padding:14px 0 10px;border-bottom:1px solid var(--line2)}
+  .dir-heading{container-type:inline-size;padding:14px 0 10px;border-bottom:1px solid var(--line2)}
   .dir-heading [data-editco]{margin-right:auto}
+  .dir-tax{flex:1;min-width:0;text-align:center;color:var(--ink3)}
+  .dir-tax b{color:var(--ink);font-weight:500;user-select:all}
+  @container(max-width:520px){.dir-tax{order:-1;flex-basis:100%;text-align:left;padding-top:6px}}
   .dir-actions{gap:5px 14px;font-size:13px}
   .dir-section{margin-top:14px;padding:6px 12px;color:var(--ink2);background:#f4f7f6;border-radius:5px}
   .dir-section h4,.dir-row>button:first-child{min-width:0;flex:1 1 130px}
@@ -4192,6 +4195,25 @@
   function orderedBy(r){
     return r.originalCustomerId && r.originalCustomerId!==r.customerId?'<small>下单：'+esc(r.originalCustomerName || r.originalCustomerId)+'</small>':'';
   }
+  function projectLabel(r){
+    if(!r.opening)return r.no || '订单号待补';
+    // 旧宿主的期初行仍可能把客户键放在 no 中，分配行也可能没有单数。
+    return r.openingLabel || '期初汇总'+(r.openingCount==null?'':' · '+r.openingCount+' 单');
+  }
+  function projectRef(r,mode){
+    var label=esc(projectLabel(r));
+    if(!r.opening){
+      if(mode!=='plain' && r.orderId){
+        var attrs=mode==='full'?' class="rowact"':mode==='drill'?' data-drill="'+esc(r.id)+'"':'';
+        label='<button type="button"'+attrs+' data-order="'+esc(r.orderId)+'">'+label+'</button>';
+      }
+      label+='<small>'+esc(r.signNo || '确认单号待补')+'</small>';
+    }
+    if((r.opening && r.date) || mode==='full' || mode==='drill'){
+      label+='<small title="'+(r.opening?'期初日期':'下单日期')+'">'+esc(r.date || '—')+'</small>';
+    }
+    return label;
+  }
   function projectService(r){
     if(!(r.serviceItems?.length>1))return esc(r.serviceType || '—');
     return '<details><summary>'+r.serviceItems.length+' 项服务</summary>'+r.serviceItems.map(function(item){
@@ -4218,11 +4240,7 @@
     }
     // 列宽、表头和单元格共用一份定义，调序时不用同步数字下标。
     var identity = [
-      [136,'订单号','order',function(r){
-        var order = r.opening ? esc(r.no) + ' · ' + r.openingCount + ' 单' :
-          '<button class="rowact" type="button" data-order="' + esc(r.orderId) + '">' + esc(r.no || r.orderId) + '</button>';
-        return order + '<small title="' + (r.opening ? '期初日期' : '下单日期') + '">' + esc(r.date || '—') + '</small>';
-      },'订单客户'],
+      [136,'订单 / 确认单','order',function(r){return projectRef(r,'full');},'订单客户'],
       [126,'客户 / 单位','client',function(r){
         return (r.customerId?'<button class="booklink" data-account="'+esc(r.customerId)+'">'+esc(r.custName || r.customerId)+'</button>':esc(r.custName || '—')) +
           (r.custShared ? '<span class="shared" title="这个客户名对应多个开票抬头，金额是合并值">合并</span>' : '') +
@@ -4405,7 +4423,8 @@
         if(PJF.from && String(r.date||"") < PJF.from) return false;
         if(PJF.to && String(r.date||"") > PJF.to) return false;
         if(q){
-          var hay = [r.no,r.custName,r.originalCustomerName,r.contractNo,r.signNo,r.serviceType,r.company,r.remark,r.sales,r.archiveReason,r.deliveryNote,
+          var numbers=r.opening?projectLabel(r):[r.no,r.legacyNo,r.signNo].join(' ');
+          var hay = [numbers,r.custName,r.originalCustomerName,r.contractNo,r.serviceType,r.company,r.remark,r.sales,r.archiveReason,r.deliveryNote,
             (r.serviceItems || []).map(function(item){return item.category+' '+item.serviceType;}).join(' ')].join(' ').toLowerCase();
           if(hay.indexOf(q) < 0) return false;
         }
@@ -4459,15 +4478,14 @@
         {n:fmt(sumMoney(rows,'reserved')),k:'余额待抵扣'},
         {n:fmt(sumMoney(rows,'tailUnpaid')),k:'还需支付（元）',cls:'accent'}
       ].concat(invoices));
-      h += reviewBlock(j.review);
+      h += reviewBlock(j);
 
       if(!fullProjects){
         h+='<div class="project-cash">'+bookTable(['订单 / 确认单','客户 / 单位','实际服务','=订单金额','=已结算','=余额待抵扣','=还需支付','=已开票','=已开票未回','销售','操作'],rows.map(function(r,i){
-          var order=r.opening?'期初 · '+r.openingCount+' 单':'<button data-order="'+esc(r.orderId)+'">'+esc(r.no)+'</button>';
           var actions=r.allocations.length?'<button data-parts="'+i+'">分配明细</button>':'';
           if(j.canWrite && !r.opening && !r.isAddTest && !r.isExtra)actions+='<button data-pje="'+i+'">财务调整</button>';
-          return '<tr><td>'+order+'<small>'+esc(r.opening?r.no:r.signNo || '确认单号待补')+'</small></td><td><button data-account="'+esc(r.customerId)+'">'+esc(r.custName || r.customerId)+'</button><small>'+esc(r.company)+'</small>'+orderedBy(r)+'</td>'+
-            '<td>'+projectService(r)+(r.opening?'<small>'+esc(r.date)+'</small>':r.serviceItems?.length>1?'<small>签认 '+esc(r.signedAt)+'</small>':
+          return '<tr><td>'+projectRef(r)+'</td><td><button data-account="'+esc(r.customerId)+'">'+esc(r.custName || r.customerId)+'</button><small>'+esc(r.company)+'</small>'+orderedBy(r)+'</td>'+
+            '<td>'+projectService(r)+(r.opening?'':r.serviceItems?.length>1?'<small>签认 '+esc(r.signedAt)+'</small>':
             '<details><summary>数量 '+projectQuantity(r)+' · 单价 '+projectPrice(r)+'</summary><small>签认 '+esc(r.signedAt || '待核对')+'</small>'+
             '<small>入库日 '+esc(r.actualStartedAt || '—')+'</small></details>')+
             (r.archiveReason?'<small>归档：'+esc(r.archiveReason)+' · 交付：'+esc(r.deliveryNote || '未填写')+'</small>':'')+
@@ -4553,10 +4571,15 @@
   }
 
   function exportBook(){ window.open('api/settlement/export.xlsx','_blank','noopener'); }
-  function reviewBlock(issues){
+  function reviewBlock(j,customerId){
+    var issues=customerId?j.review.filter(function(i){return i.customerId===customerId;}):j.review;
     if(!issues.length) return '';
+    // 旧接口用“期初键 / 原流水号”作待核凭据，只替换同一客户的期初前缀。
+    var openings=new Map((j.rows || []).filter(r=>r.opening && r.no).map(r=>[r.customerId,r]));
     return '<details class="book-review"><summary>全账待核 '+issues.length+' 项</summary><ul>'+issues.map(function(i){
-      return '<li>'+esc(i.ref || '无编号')+' · '+esc(i.reason)+'</li>';
+      var ref=String(i.ref || '无编号'),opening=openings.get(i.customerId);
+      if(opening && ref.startsWith(opening.no+' / '))ref=projectLabel(opening)+ref.slice(opening.no.length);
+      return '<li>'+esc(ref)+' · '+esc(i.reason)+'</li>';
     }).join('')+'</ul></details>';
   }
   function moneyCell(n){return '<td class="cash">'+(n==null?'待核':fmt(n))+'</td>';}
@@ -4610,8 +4633,8 @@
         return '<div><dt>'+pair[0]+'</dt><dd>'+yuanText(pair[1])+'</dd></div>';
       }).join('')+'</dl>';
     var rows=j.rows.filter(function(r){return r.customerId===id;});
-    body+=bookTable(['订单号','服务','订单金额（元）','还需支付（元）'],rows.map(function(r){
-      return '<tr><td>'+esc(r.opening?'期初 · '+r.openingCount+' 单':r.no)+'</td><td>'+esc(r.serviceType)+'</td>'+moneyCell(r.actualIncome)+accountDue(r)+'</tr>';
+    body+=bookTable(['订单 / 确认单','服务','订单金额（元）','还需支付（元）'],rows.map(function(r){
+      return '<tr><td>'+projectRef(r,'plain')+'</td><td>'+esc(r.serviceType)+'</td>'+moneyCell(r.actualIncome)+accountDue(r)+'</tr>';
     }).join(''));
     quickLook((c.name || id)+' · '+c.count+' 单',body);
   }
@@ -4627,8 +4650,8 @@
     };
   }
   function partsTable(parts){
-    var main=bookTable(['订单号','销售','=分配金额（元）','=点数','=已核提成','提成所属月','审核状态'],parts.map(function(a){
-      return '<tr><td>'+(a.opening?esc(a.no):'<button data-order="'+esc(a.orderId)+'">'+esc(a.no)+'</button>')+'</td><td>'+esc(a.sales || '待核')+'</td>'+
+    var main=bookTable(['订单 / 确认单','销售','=分配金额（元）','=点数','=已核提成','提成所属月','审核状态'],parts.map(function(a){
+      return '<tr><td>'+projectRef(a)+'</td><td>'+esc(a.sales || '待核')+'</td>'+
         moneyCell(a.amount)+'<td class="cash">'+(a.rate==null?'':pct(a.rate))+'</td>'+(a.kind==='invoice'?'<td></td>':moneyCell(a.commission))+
         '<td>'+esc(a.month)+'</td><td>'+esc(cmStates[a.status])+(a.reason?'<small>'+esc(a.reason)+'</small>':'')+'</td></tr>';
     }).join(''));
@@ -4636,7 +4659,7 @@
     return main+'<details><summary>原流水与日期</summary>'+bookTable(['订单号','服务','类别','入库日','原流水日期','本次日期','原流水','经手人'],parts.map(function(a){
       // 分配行的 opening 指期初项目，不代表收款也是期初余额。
       var category=a.deductionId?flowBadge('余额抵扣'):entryBadge({kind:a.kind,agent:a.agent});
-      return '<tr><td>'+esc(a.no)+'</td><td>'+esc(a.serviceType)+'</td><td>'+category+'</td><td>'+esc(a.actualStartedAt || '未记录')+'</td><td>'+esc(a.receivedAt)+'</td><td>'+esc(a.at)+'</td><td>'+esc(a.entryId)+'</td><td>'+esc(a.by)+'</td></tr>';
+      return '<tr><td>'+esc(projectLabel(a))+'</td><td>'+esc(a.serviceType)+'</td><td>'+category+'</td><td>'+esc(a.actualStartedAt || '未记录')+'</td><td>'+esc(a.receivedAt)+'</td><td>'+esc(a.at)+'</td><td>'+esc(a.entryId)+'</td><td>'+esc(a.by)+'</td></tr>';
     }).join(''))+'</details>';
   }
   function invoiceIcon(id){
@@ -4703,7 +4726,7 @@
       info+=invoiceProof(row.kind==='invoice'?row:row.collectionInvoice)+bookHeading('已分配记录');
     }
     modal.innerHTML='<div class="modal-in book-form" role="dialog" aria-modal="true" aria-label="分配明细" style="max-width:1000px">'+
-      '<div class="modal-h"><b>分配明细 · '+(row.no?esc(row.no):esc(row.at)+' '+entryBadge(row))+'</b><button class="x" id="mX" aria-label="关闭">×</button></div>'+
+      '<div class="modal-h"><b>分配明细 · '+(row.kind?esc(row.at)+' '+entryBadge(row):esc(projectLabel(row)))+'</b><button class="x" id="mX" aria-label="关闭">×</button></div>'+
       '<div class="modal-b">'+info+partsTable(row.allocations)+'</div></div>';
     labelBookRows('.bookscroll table',modal,true);
     modal.classList.add('on'); $('mX').onclick=closeModal; $('mX').focus();
@@ -4845,7 +4868,7 @@
     }else head.push('=还需支付',service?'=订单金额':'=客户余额','开票情况');
     head.push('操作');
     var balance=overview?unitBalance(rows,org):accountBalance(rows,null,service);
-    return balance+reviewBlock(j.review)+'<div class="account-grid account-list'+(overview?' account-units':'')+'">'+bookTable(head,rows.map(function(r,i){
+    return balance+reviewBlock(j)+'<div class="account-grid account-list'+(overview?' account-units':'')+'">'+bookTable(head,rows.map(function(r,i){
       var label=unit?'<button data-unit="'+i+'">'+esc(r.company || '单位待核')+'</button><small>'+esc(r.companyId || '单位待核 · '+r.customerIds[0])+' · '+(r.customerIds.length-(r.billingGroupCount || 0))+' 位客户'+(r.billingGroupCount?' · '+r.billingGroupCount+' 个报销组':'')+'</small>':
         '<button data-client="'+esc(r.customerId)+'">'+esc(r.name || r.customerId)+'</button><small>'+esc(org?[r.group,r.customerId].filter(Boolean).join(' · '):r.company || '单位待核')+'</small>';
       var orders=Number.isSafeInteger(r.count)?r.count+' 单':'单数待核';
@@ -4866,16 +4889,15 @@
     var h='<div class="account-path"><button class="btn" id="backAccounts">返回</button><b>'+esc(c.name || c.customerId)+'</b>'+
       '<span>'+esc([c.company,c.group,c.customerId].filter(Boolean).join(' · '))+'</span></div>';
     h+=accountBalance([c],c);
-    h+=reviewBlock(j.review.filter(function(r){return r.customerId===c.customerId;}));
+    h+=reviewBlock(j,c.customerId);
     h+=bookHeading('订单明细 · '+c.count+' 单','<button class="booklink" id="accountProjects">查看项目明细</button>');
     var head=['订单 / 确认单','实际服务','=还需支付','=订单金额'];
     if(SUMMARY.audit)head.push('=已结算','=余额待抵扣','=已分配开票','下单日期','签名日期','销售','备注');
     else head.push('开票情况');
     h+='<div class="account-grid account-orders">'+bookTable(head,rows.map(function(r){
-      var label=r.opening?'期初汇总 · '+r.openingCount+' 单':'<button data-order="'+esc(r.orderId)+'">'+esc(r.no)+'</button><small>'+esc(r.signNo)+'</small>';
-      var extra=SUMMARY.audit?moneyCell(r.paid)+moneyCell(r.reserved)+moneyCell(r.invoiced)+'<td>'+esc(r.date)+'</td><td>'+esc(r.signedAt || '—')+
+      var extra=SUMMARY.audit?moneyCell(r.paid)+moneyCell(r.reserved)+moneyCell(r.invoiced)+'<td>'+esc(r.opening?'—':r.date)+'</td><td>'+esc(r.signedAt || '—')+
         '</td><td>'+esc(r.sales || '—')+'</td><td>'+esc(r.remark)+'</td>':invoiceProgress(r);
-      return '<tr><td>'+label+orderedBy(r)+'</td><td>'+projectService(r)+'</td>'+accountDue(r)+moneyCell(r.actualIncome)+extra+'</tr>';
+      return '<tr><td>'+projectRef(r)+orderedBy(r)+'</td><td>'+projectService(r)+'</td>'+accountDue(r)+moneyCell(r.actualIncome)+extra+'</tr>';
     }).join(''))+'</div>';
     var first=rows.find(function(r){return r.opening;});
     if(first && SUMMARY.audit)h+='<p class="book-note">期初 '+esc(first.date)+' · 历史订单金额 '+fmt(first.actualIncome)+' · 已结算 '+fmt(first.openingPaid)+' · 已开票 '+fmt(first.openingIssued)+' · 客户余额 '+fmt(first.initialAdvance)+'</p>';
@@ -5096,12 +5118,11 @@
       esc(owner?.name || project.customerId)+'</h3><span>'+esc([owner?.company,project.customerId].filter(Boolean).join(' · '))+
       '</span><strong>共 '+count+' 项</strong></div>';
     if(rows.length)h+=summaryCells(rows,[['actualIncome','应收（元）'],['paid','已结算'],['tailUnpaid','还需支付'],['invoiced','已开票']]);
-    h+=bookTable(['订单号 / 日期','服务类型','服务数量','服务单价','应收（元）','已结算','还需支付','已开票'],rows.map(function(r){
-      var order=r.opening?'期初汇总 · '+esc(r.openingCount)+' 单':'<button data-order="'+esc(r.orderId)+'" data-drill="'+esc(r.id)+'">'+esc(r.no || r.orderId)+'</button>';
+    h+=bookTable(['订单 / 确认单','服务类型','服务数量','服务单价','应收（元）','已结算','还需支付','已开票'],rows.map(function(r){
       var due=r.tailUnpaid==null?'待核':r.tailUnpaid?'<span class="outstanding">'+fmt(r.tailUnpaid)+'</span>':
         '<span class="settled">'+(r.reserved?'无需再付':r.actualIncome?'已结清':'免收')+'</span>';
       if(r.reserved)due+='<small>待抵扣 '+fmt(r.reserved)+'</small>';
-      return '<tr><td>'+order+'<small>'+esc(r.date || '—')+'</small>'+orderedBy(r)+'</td><td>'+projectService(r)+'</td><td>'+projectQuantity(r)+
+      return '<tr><td>'+projectRef(r,'drill')+orderedBy(r)+'</td><td>'+projectService(r)+'</td><td>'+projectQuantity(r)+
         '</td><td>'+projectPrice(r)+'</td><td>'+projectReceivable(r)+'</td>'+moneyCell(r.paid)+'<td>'+due+'</td>'+moneyCell(r.invoiced)+'</tr>';
     }).join(''));
     paintList(h+'</section>');
@@ -6679,7 +6700,7 @@
     });
   }
 
-  var CO_CUSTS=[],CO_GROUPS=[],CO_LIST=[],directoryRevision,legacyDirectory=false;
+  var CO_CUSTS=[],CO_GROUPS=[],CO_LIST=[],directoryRevision,legacyDirectory=false,supportsReviewGroup=false;
   var pendingCustomers=[],pendingRead=0;
   function openPendingCustomer(id){
     var editor=$('dirEditor');
@@ -6819,11 +6840,11 @@
     if(!co || personalUnit(co))return [];
     return co.taxNoOptions ?? [co.tax].filter(Boolean);
   }
-  function directoryCompanyFacts(co){
-    var unit=!personalUnit(co),taxes=unitTaxes(co);
+  function directoryCompanyFacts(co,tax){
+    var unit=!personalUnit(co);
     var facts=directoryFacts([['简称',co.short],['单位性质',unit && co.type],['联系人',co.contact],['联系电话',co.phones?.join('、')],
       ['信用代码',unit && co.code],['邮箱',co.mail],['开票名称',unit && co.bill],
-      ['单位税号',taxes.length>1?'有多个历史税号，待核对':taxes[0]],['送样地址',co.addr,true]]);
+      ['单位税号',tax],['送样地址',co.addr,true]]);
     return facts?'<details><summary>基础资料</summary>'+facts+'</details>':'';
   }
   function customerAction(c,label){
@@ -6844,9 +6865,11 @@
     }
     var h='';
     if(co){
+      var taxes=unitTaxes(co),tax=taxes.length>1?'有多个历史税号，待核对':taxes[0];
       h='<div class="dir-heading"><button data-editco="'+id+'">'+(u.personal?'编辑个人档案':'编辑单位')+'</button>'+
-        (!u.personal?'<button data-addg="'+id+'">新增组别</button>':'')+
-        (person?customerAction(person,'编辑客户'):addCustomer())+'</div>'+directoryCompanyFacts(co);
+        (!u.personal?'<span class="dir-tax">单位税号：<b'+(taxes.length>1?' class="dir-warn"':'')+'>'+esc(tax || '未填写')+'</b></span>'+
+          '<button data-addg="'+id+'">新增组别</button>':'')+
+        (person?customerAction(person,'编辑客户'):addCustomer())+'</div>'+directoryCompanyFacts(co,tax);
     }
     if(person)return h+'<div class="dir-person">'+(person.name!==u.name?'<h4>'+esc(person.name)+'</h4>':'')+directoryPerson(person,portalUrl)+'</div>';
     u.groups.forEach(function(g){
@@ -6884,6 +6907,7 @@
       var data=result[1],byName=new Map(),units=new Map();
       directoryRevision=result[0].directoryRevision;
       legacyDirectory=!!data.demoIdentity && directoryRevision==null;
+      supportsReviewGroup=result[0].supportsReviewGroup===true && directoryRevision!=null;
       // 仅旧预览按客户重复返回单位。正式档案以编号区分，同名不能推断归属。
       (result[0].companies || []).forEach(function(co){
         if(!co.name?.trim() || units.has(co.id) || legacyDirectory && byName.has(co.name.trim()))return;
@@ -7032,6 +7056,7 @@
       '<div class="fld" id="cuCompanyField"><label for="'+prefix+'Co">单位名称<span class="rq"></span></label><div><input class="inp combo" id="'+prefix+'Co" autocomplete="off" placeholder="选择或输入单位全称">'+
       (review?'<small id="rvUnitNote" class="dir-unit-note" role="status"></small>':'')+'</div></div>'+
       '<div class="fld" id="cuGroupField"><label for="'+prefix+'Group">组别</label><select class="inp" id="'+prefix+'Group"></select></div>'+
+      (review && supportsReviewGroup?fld('rvNewGroupName','新组名','','最多 40 字',true):'')+
       fld(prefix+'Phone','联系电话',c?.phones?.[0] || '','选填')+fld(prefix+'Note','备注',c?.note,'选填');
     var form=directoryEditor(trigger,title,h,saveId,save,c && !review?'cuDelete':'','删除客户');
     if(!form)return;
@@ -7041,25 +7066,39 @@
     var companyList=CO_LIST.filter(function(u){return !personalUnit(u);});
     input.value=personalUnit(co)?'':co?.name || c?.company || '';
     form.noValidate=true;name.required=true;input.readOnly=fixed;$(prefix+'Phone').type='tel';
-    var selectedId=co?.id;
+    var selectedId=co?.id,groupOwner,unitGroups,newGroupName=$('rvNewGroupName');
     function selectedCompany(){
       var matches=companyList.filter(function(u){return u.name.trim()===input.value.trim();});
       return matches.length===1?matches[0]:matches.find(function(u){return u.id===selectedId;});
     }
-    function setGroups(selected){
-      var unit=selectedCompany();
-      if(review)$('rvUnitNote').textContent=unit?'已匹配单位':!input.value.trim()?'':
-        companyList.some(function(x){return x.name.trim()===input.value.trim();})?'有同名单位，请选择':'保存时新建单位';
-      var list=unit?CO_GROUPS.filter(function(g){return g.companyId?g.companyId===unit.id:g.company===unit.name;}):[];
-      groups.innerHTML='<option value="">未分组</option>'+list.map(function(g){
-        return '<option value="'+esc(g.id)+'"'+(g.id===selected?' selected':'')+'>'+esc(g.name)+'</option>';
-      }).join('');
-      groups.disabled=!list.length;
+    function toggleGroupName(){
+      var adding=!personal && groups.selectedOptions[0]?.hasAttribute('data-new');
+      newGroupName.closest('.fld').hidden=newGroupName.disabled=!adding;
+      newGroupName.required=adding;
+      if(!adding)newGroupName.value='';
     }
-    // 从行内新增时，归属已由入口确定；同名单位也必须使用原编号。
-    setGroups(c?.groupId || groupId);
-    function mode(value){
+    if(newGroupName)groups.onchange=toggleGroupName;
+    function setGroups(selected){
+      var company=input.value.trim(),unit=selectedCompany(),owner=personal?null:unit || company;
+      // 同名单位按对象区分；同一次输入的失焦事件不能清掉刚填的组名。
+      if(groupOwner===owner)return;
+      groupOwner=owner;
+      var matches=CO_LIST.filter(function(u){return u.name.trim()===company;});
+      if(review)$('rvUnitNote').textContent=unit?'已匹配单位':!company?'':!matches.length?'保存时新建单位':
+        matches.every(personalUnit)?'与个人档案同名':'有同名单位，请选择';
+      unitGroups=unit && !personal?CO_GROUPS.filter(function(g){
+        return g.companyId?g.companyId===unit.id:matches.length===1 && g.company?.trim()===company;
+      }):[];
+      var canAdd=newGroupName && !personal && company && (unit || !matches.length);
+      groups.innerHTML='<option value="">未分组</option>'+unitGroups.map(function(g){
+        return '<option value="'+esc(g.id)+'"'+(g.id===selected?' selected':'')+'>'+esc(g.name)+'</option>';
+      }).join('')+(canAdd?'<option value="__new__" data-new>新增组别</option>':'');
+      groups.disabled=groups.options.length===1;
+      if(newGroupName)toggleGroupName();
+    }
+    function mode(value,selected){
       personal=value;
+      setGroups(selected);
       $('cuCompanyField').hidden=personal;
       input.required=!personal;
       $('cuGroupField').hidden=personal || fixed;
@@ -7068,7 +7107,8 @@
       });
       err.textContent='';
     }
-    mode(personal);
+    // 从行内新增时，归属已由入口确定；同名单位也必须使用原编号。
+    mode(personal,c?.groupId || groupId);
     if(!fixed){
       $('cuUnit').onclick=function(){mode(false);form.dataset.dirty='1';};
       $('cuPersonal').onclick=function(){mode(true);form.dataset.dirty='1';};
@@ -7079,8 +7119,8 @@
       });},function(item){selectedId=item.id;});
       // 失焦的 change 会刷新候选列表，需在松开保存按钮前收起。
       input.addEventListener('blur',combo.close);
-      input.addEventListener('input',function(){selectedId=null;setGroups(groups.value);});
-      input.addEventListener('change',function(){setGroups(groups.value);});
+      input.addEventListener('input',function(){selectedId=null;setGroups();});
+      input.addEventListener('change',function(){setGroups();});
     }
     if($('cuDelete'))$('cuDelete').onclick=function(){
       if(!confirm('删除客户「'+c.name+'」？专属码将作废，已有业务记录的客户不能删除。'))return;
@@ -7102,6 +7142,14 @@
       var phone=val(prefix+'Phone');
       var body={name:customerName,kind:personal?'personal':'company',companyId:unit?.id || '',
         groupId:personal?'':fixed?groupId:groups.value,note:val(prefix+'Note'),phones:(phone?[phone]:[]).concat(c?.phones?.slice(1) || [])};
+      if(newGroupName && !newGroupName.disabled && !personal){
+        var groupName=newGroupName.value.trim(),warning;
+        if(!groupName)warning='请填写组名';
+        else if(groupName.length>40)warning='组名最多 40 字';
+        else if(unitGroups.some(function(g){return g.name?.trim()===groupName;}))warning='该单位已有同名组别，请选择已有组别';
+        if(warning){err.textContent=warning;newGroupName.focus();return;}
+        body.groupId='';body.newGroupName=groupName;
+      }
       if(!personal)body.company=company;
       if(c)body.id=c.id;
       saveDirectoryForm(form,review?'ct/customer-review':'ct/customer','POST',body,function(j){

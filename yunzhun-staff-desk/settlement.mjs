@@ -7,8 +7,11 @@ export function fen(value) {
 const yuan = value => value / 100;
 const text = x => String(x ?? '').trim();
 const cmp = (a,b) => a < b ? -1 : a > b ? 1 : 0;
-const chronological = (a,b) => cmp(a.date,b.date) || cmp(a.no,b.no) || cmp(a.id,b.id);
-const projectOrder = (a,b) => cmp(a.date,b.date) || cmp(a.no,b.no) || cmp(a.source.orderId,b.source.orderId) ||
+// 旧期初键只用于保持同日项目的 FIFO 顺序，不是订单号或确认单号。
+const sortNo = p => (p.source?.opening || p.opening) ? '期初-'+p.customerId : p.no;
+const byDateAndNo = (a,b) => cmp(a.date,b.date) || cmp(sortNo(a),sortNo(b));
+const chronological = (a,b) => byDateAndNo(a,b) || cmp(a.id,b.id);
+const projectOrder = (a,b) => byDateAndNo(a,b) || cmp(a.source.orderId,b.source.orderId) ||
   Number(!!(a.source.isExtra || a.source.isAddTest)) - Number(!!(b.source.isExtra || b.source.isAddTest)) || cmp(a.id,b.id);
 const newPlan = '2025-01-01';
 
@@ -205,8 +208,9 @@ export function settle({rows, entries, deductions = [], customers = [], issues =
     const contract=fen(o.amount),paid=fen(o.paid),invoiced=fen(o.issued),advance=fen(o.advance);
     if(paid>contract)throw Error('期初已结算超过应收：'+cid);
     c.openingId=id;
-    const source={opening:true,orderId:id,openingCount:o.count,remark:o.note,discountLog:[],by:o.by,initialAdvance:o.advance};
-    const p={...totals(projectFields),id,date,no:'期初-'+cid,customerId:cid,serviceType:'历史汇总',
+    const source={opening:true,orderId:id,openingCount:o.count,openingLabel:'期初汇总 · '+o.count+' 单',
+      remark:o.note,discountLog:[],by:o.by,initialAdvance:o.advance};
+    const p={...totals(projectFields),id,date,no:'',customerId:cid,serviceType:'历史汇总',
       contract,actualIncome:contract,paid,invoiced:Math.min(invoiced,contract),openingPaid:paid,openingIssued:invoiced,
       pending:0,source,allocations:[]};
     c.issued+=invoiced;c.openingAdvance=advance;
@@ -274,13 +278,14 @@ export function settle({rows, entries, deductions = [], customers = [], issues =
       {commission:null,rate:null,reason:'期初欠款回收，按历史提成记录另行核对'} : commission(p.source,amount,at,redemption && e.date);
     const part = {entryId:e.id,kind:redemption?'advance':e.kind,at,receivedAt:e.date,customerId:p.customerId,opening:!!p.source.opening,agent:e.source.agent || '',
       projectId:p.id,orderId:p.source.orderId,no:p.no,serviceType:p.serviceType,amount:yuan(amount),
+      ...(p.source.opening?{openingLabel:p.source.openingLabel,openingCount:p.source.openingCount}:{signNo:p.source.signNo}),
       salesId:text(p.source.salesId),sales:text(p.source.sales),actualStartedAt:businessDate(p.source.actualStartedAt),
       rate:result.rate,commission:result.commission == null ? null : yuan(result.commission),reason:result.reason,
       deductionId:redemption?.id || '',by:redemption?.by || e.source.by || ''};
     // The standalone calculator estimates rates. The posted ledger counts only reviewed amounts.
     if (!invoice && !p.source.opening && reviewPart) reviewPart(part,p.source);
     if (part.reason || (part.status && part.status!=='confirmed')) p.pending++;
-    if (part.reason) reject(p.no+' / '+(redemption?.id || e.id),part.reason,p.customerId);
+    if (part.reason) reject((part.openingLabel || p.no)+' / '+(redemption?.id || e.id),part.reason,p.customerId);
     p.commission+=part.commission==null ? 0 : fen(part.commission);
     if (invoice) p.invoiced+=amount;
     else p.paid+=amount;

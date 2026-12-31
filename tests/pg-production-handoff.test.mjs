@@ -191,6 +191,28 @@ test(
       });
       assert.equal(salesTryStaff.status, 403, '销售越权访问内勤财务必须 403');
 
+      const optionsPath = '/app/admin/api/member-options';
+      const adminHeaders = testViewerHeader(adminViewer);
+      const operatorHeaders = testViewerHeader(labOpViewer);
+      assert.equal((await reqJson(mainUrl, optionsPath, { headers: operatorHeaders })).status, 403);
+      const settings = await reqJson(mainUrl, optionsPath, { headers: adminHeaders });
+      assert.equal(settings.data.revision, 0);
+      const options = { revision: 0, operator: [labOpAcc.id], checker: [revAcc.id] };
+      const updateOptions = (headers) => reqJson(mainUrl, optionsPath, { method: 'POST', headers, body: options });
+      assert.equal((await updateOptions(adminHeaders)).status, 403);
+      const adminWrite = { ...adminHeaders, 'x-yz-admin': 'member-options', origin: mainUrl };
+      const writes = await Promise.all([updateOptions(adminWrite), updateOptions(adminWrite)]);
+      assert.deepEqual(writes.map(r => r.status).sort(), [200, 409]);
+      const choices = { operator: ['实验员小王'], checker: ['实验主管老李'] };
+      for (const app of ['lab-oa', 'gridsheet']) {
+        const html = await (await fetch(`${mainUrl}/app/${app}/`, { headers: operatorHeaders })).text();
+        assert.ok(html.includes(`window.YZ_MEMBER_OPTIONS=${JSON.stringify(choices)};`));
+        const result = await reqJson(mainUrl, `/app/${app}/api/member-choices`, { headers: operatorHeaders });
+        assert.deepEqual(result.data, { ok: true, choices });
+      }
+      const operatorMe = await reqJson(mainUrl, '/app/lab-oa/api/me', { headers: operatorHeaders });
+      assert.equal(operatorMe.data.viewer.canReviewGrades, false);
+
       // 验证手机拍照端双模鉴权：未配对 401 -> 配对码兑换 -> 成功访问 -> 超管吊销后立即 401
       const unauthPhoto = await reqJson(photoUrl, '/api/photo-needs');
       assert.equal(unauthPhoto.status, 401);
@@ -215,6 +237,10 @@ test(
         headers: { cookie: photoCookie },
       });
       assert.equal(authedPhotoNeeds.status, 200);
+      const phoneHeaders = { cookie: photoCookie };
+      const phonePage = await fetch(`${photoUrl}/`, { headers: phoneHeaders });
+      assert.match(await phonePage.text(), /capture="environment"/);
+      assert.equal((await fetch(`${photoUrl}/order-icons.svg`, { headers: phoneHeaders })).status, 200);
 
       // ======================================================================
       // 1. 验收项一：同名客户防合并、临时客户转单、销售禁代确认、连续两次确认幂等 + 重启留存
@@ -260,6 +286,17 @@ test(
       assert.equal(salesList.data.portalUrl, `${portalUrl}/`, '对客门户地址必须指向独立客户页入口');
       const tempCustWithCode = salesList.data.customers.find((c) => c.id === tempCust.id);
       assert.ok(tempCustWithCode?.code, '临时客户必须生成专属码');
+
+      const salesHeaders = testViewerHeader(salesViewer);
+      const profileWrite = await reqJson(mainUrl, '/app/sales/api/my-signature', {
+        method: 'POST', headers: salesHeaders,
+        body: { sellerId: salesAcc.id, revision: 0, displayName: '测试工作姓名', phone: '020-00000001' },
+      });
+      assert.equal(profileWrite.status, 200);
+      assert.equal((await reqJson(mainUrl, '/app/sales/api/intake', {
+        method: 'POST', headers: salesHeaders,
+        body: { requestId: 'missing-count', customerId: tempCust.id, names: ['A'] },
+      })).data.code, 'INVALID_SAMPLE_COUNT');
 
       // 销售为临时客户代填一份送样登记（2 份样本，普通测序，单价 6000 元/份）
       const intakeRes = await reqJson(mainUrl, '/app/sales/api/intake', {
@@ -320,6 +357,7 @@ test(
       assert.equal(confirm1.data.orderId, confirm2.data.orderId, '连续确认两次必须返回同一张主单');
       const mainOrderId = confirm1.data.orderId;
       const mainOrderNo = confirm1.data.orderNo;
+      assert.match(mainOrderNo, /^PO-20261229-\d{2}$/);
 
       // 关闭进程并彻底重启新实例，核验抗重启持久化！
       await wb.close();
@@ -335,6 +373,11 @@ test(
       });
       assert.equal(salesOrdersAfterRestart.data.intakes.length, 0, '已转单登记重启后不再占用待转单列表');
       assert.equal(salesOrdersAfterRestart.data.orders.length, 1, '重启后只存在一张主单');
+      assert.equal(salesOrdersAfterRestart.data.orders[0].data.salesname, '测试工作姓名');
+      const profile = await reqJson(mainUrl, '/app/sales/api/my-profile', { headers: salesHeaders });
+      assert.deepEqual(profile.data, { ok: true, sellerId: salesAcc.id, name: '销售小张', displayName: '测试工作姓名', revision: 1 });
+      const restoredChoices = await reqJson(mainUrl, '/app/lab-oa/api/member-choices', { headers: operatorHeaders });
+      assert.deepEqual(restoredChoices.data.choices, choices);
 
       const labState1 = await reqJson(mainUrl, '/app/lab-oa/api/state', { headers: testViewerHeader(labOpViewer) });
       assert.equal(labState1.status, 200);
@@ -342,12 +385,20 @@ test(
       assert.equal(labState1.data.state.LIBRARIES.length, 0, '新单发计划前没有文库编号');
 
       // 内勤将临时客户「林老师」补档转正，原专属码与原会话仍能查到该订单
+      const directory = await reqJson(mainUrl, '/app/staff-desk/api/companies', { headers: testViewerHeader(staffViewer) });
+      assert.equal(directory.data.supportsReviewGroup, true);
       const reviewTempRes = await reqJson(mainUrl, '/app/staff-desk/api/ct/customer-review', {
         method: 'POST',
-        headers: testViewerHeader(staffViewer),
-        body: { id: tempCust.id, name: '林老师', company: '东湖医学院', kind: 'company' },
+        headers: { ...testViewerHeader(staffViewer), 'x-directory-revision': String(directory.data.directoryRevision) },
+        body: { id: tempCust.id, name: '林老师', company: '东湖医学院', kind: 'company', newGroupName: '测试组' },
       });
       assert.equal(reviewTempRes.status, 200);
+      assert.equal(reviewTempRes.data.customer.id, tempCust.id);
+      assert.equal(reviewTempRes.data.customer.code, tempCustWithCode.code);
+      const groupResult = await reqJson(mainUrl, '/app/staff-desk/api/groups', { headers: testViewerHeader(staffViewer) });
+      const newGroup = groupResult.data.groups.find(g => g.id === reviewTempRes.data.customer.groupId);
+      assert.equal(newGroup.name, '测试组');
+      assert.equal(newGroup.companyId, reviewTempRes.data.customer.companyId);
 
       const custOrdersAfterReview = await reqJson(mainUrl, '/app/customer-portal/api/orders', {
         headers: { 'x-view-token': custSessionToken },
@@ -676,7 +727,7 @@ test(
       await reqJson(mainUrl, '/app/sales/api/my-signature', {
         method: 'POST',
         headers: testViewerHeader(salesViewer),
-        body: { sellerId: salesAcc.id, revision: 0, phone: '13600008888', signature: sigPng },
+        body: { sellerId: salesAcc.id, revision: 1, phone: '13600008888', signature: sigPng },
       });
       await reqJson(mainUrl, '/app/staff-desk/api/templates', {
         method: 'POST',
@@ -984,6 +1035,20 @@ test(
       });
       assert.equal(restoredPdf.status, 200);
       assert.equal(restoredPdf.headers.get('content-type'), 'application/pdf');
+
+      const blankIntake = await reqJson(mainUrl, '/app/sales/api/intake', {
+        method: 'POST', headers: salesHeaders,
+        body: { customerId: tempCust.id, requestId: 'optional-names', count: 3, names: ['', 'B'] },
+      });
+      assert.equal(blankIntake.status, 200);
+      const lookup = await reqJson(portalUrl, '/api/lookup', { method: 'POST', body: { code: tempCustWithCode.code } });
+      const confirmed = await reqJson(portalUrl, '/api/intake/confirm', {
+        method: 'POST', headers: { 'x-view-token': lookup.data.token }, body: { id: blankIntake.data.id },
+      });
+      assert.equal(confirmed.status, 200);
+      const latest = await reqJson(mainUrl, '/app/lab-oa/api/state', { headers: operatorHeaders });
+      const added = latest.data.state.ORDERS.find(o => o.sourceOrderId === confirmed.data.orderId);
+      assert.deepEqual(latest.data.state.SAMPLES.filter(s => s.oid === added.id).map(s => s.name), ['', 'B', '']);
     } finally {
       if (wb) await wb.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });

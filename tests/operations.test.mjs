@@ -27,9 +27,14 @@ test('个人签名按销售隔离，拒绝无效图片及旧版本，换图和�
   const post=(target,data,seller='1')=>fetch(target,{method:'POST',headers:{'x-demo-seller':seller,'content-type':'application/json'},body:JSON.stringify(data)});
   const a=await read('1'),b=await read('2');
   assert.notEqual(a.sellerId,b.sellerId);assert.equal(b.signature,'');
+  assert.deepEqual([a.revision,a.displayName,a.phone,a.signature],[0,undefined,'','']);
   for(const role of ['staff','customer']){
     const denied=root+'/'+role+'/api/my-signature';
     assert.equal((await fetch(denied)).status,403);assert.equal((await post(denied,a)).status,403);
+    assert.equal((await fetch(root+'/'+role+'/api/my-profile')).status,403);
+  }
+  for(const displayName of ['  ','甲\n乙','<姓名>','名'.repeat(41),'\ud800',null,42]){
+    assert.equal((await post(endpoint,{...a,displayName})).status,400);
   }
   const png=await image('png'),jpeg=await image('jpeg'),webp=await image('webp');
   for(const signature of ['data:image/png;base64,aGVsbG8=',png.replace('png','webp'),png.slice(0,55),'data:image/svg+xml;base64,PHN2Zy8+',
@@ -37,15 +42,20 @@ test('个人签名按销售隔离，拒绝无效图片及旧版本，换图和�
     assert.equal((await post(endpoint,{...a,signature})).status,400);
   }
   assert.equal((await post(endpoint,{...a,signature:png},'2')).status,403);
-  const changes=await Promise.all([1,2].map(()=>post(endpoint,{...a,signature:png,phone:'020-00000001'})));
+  const changes=await Promise.all([1,2].map(()=>post(endpoint,{...a,displayName:' '+b.name+' ',signature:png,phone:'020-00000001'})));
   assert.deepEqual(changes.map(r=>r.status).sort(),[200,409]);
   assert.equal((await read('1')).signature,png);assert.deepEqual(await read('2'),b);
+  const summary=await fetch(root+'/sales/api/my-profile');
+  assert.match(summary.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await summary.json(),{ok:true,sellerId:a.sellerId,name:a.name,displayName:b.name,revision:1});
+  assert.equal((await post(endpoint,{sellerId:a.sellerId,revision:1,displayName:'其他姓名'},'2')).status,403);
   const link=async()=>post(root+'/sales/api/orders/PO-1231-03/sign-link',{orderNo:'PO-1231-03',total:1});
   const draft=await (await link()).json();assert.ok(draft.ok);
   assert.equal(new URL(draft.url).pathname,'/customer/');assert.equal(draft.code,undefined);
   assert.equal((await fetch(draft.url)).headers.get('referrer-policy'),'no-referrer');
   assert.equal((await readDocument(draft,'x')).ok,false);
   const original=await readDocument(draft);
+  assert.equal(original.document.sellerSignature.name,b.name);
   assert.equal(original.document.sellerSignature.signature,png);assert.equal(original.document.total,4000);
   assert.equal(original.document.providerPhone,'020-00000001');assert.ok(original.document.providerDate);
   assert.equal(original.canSign,false);
@@ -54,11 +64,28 @@ test('个人签名按销售隔离，拒绝无效图片及旧版本，换图和�
   assert.equal(new URL(retry.signLink,root).href,draft.url);assert.equal(retry.signCode,undefined);
   assert.equal(retry.sign.token,undefined);assert.equal(retry.sign.code,undefined);
   for(const signature of [jpeg,webp,'']){
-    const next=await (await post(endpoint,{...await read('1'),signature,phone:'020-00000002'})).json();assert.equal(next.signature,signature);
+    const next=await (await post(endpoint,{...await read('1'),displayName:'新姓名',signature,phone:'020-00000002'})).json();assert.equal(next.signature,signature);
     assert.deepEqual(await (await link()).json(),draft);assert.deepEqual(await readDocument(draft),original);
   }
   for(const area of ['staff','customer','sales'])assert.doesNotMatch(await (await fetch(root+'/'+area+'/api/orders')).text(),/data:image|sellerSignature/);
   assert.deepEqual(await read('2'),b);
+});
+
+test('工作姓名按 UID 固定在新邀约中，同名账号、旧邀约和登记归属互不影响',()=>{
+  const agent={...sales,customerIds:['c1']},other={...agent,id:'other'};
+  const s={customers:[{id:'c1'}],sellerSignatures:[{sellerId:other.id,displayName:'其他销售'},{sellerId:agent.id,displayName:'工作甲'}]};
+  const data={requestId:'invite-a',customerId:'c1',sales:'伪造姓名',salesId:other.id};
+  const first=saveInvite(s,agent,data);
+  s.sellerSignatures[1].displayName='工作乙';
+  assert.equal(saveInvite(s,agent,data).sales,'工作甲');
+  assert.deepEqual(openInvite(s,'c1',first.id),{sales:'工作甲',serviceName:''});
+  assert.equal(saveInvite(s,agent,{...data,requestId:'invite-b'}).sales,'工作乙');
+  assert.equal(saveInvite(s,other,data).sales,'其他销售');
+  assert.deepEqual(listInvites(s,agent).map(i=>i.sales),['工作乙','工作甲']);
+  const item=intakeOnce(s,customer,{requestId:'intake-a',inviteId:first.id,count:1},()=>({id:'d',no:'IK-1'}));
+  assert.equal(item.salesId,agent.id);assert.equal(item.sales,'工作甲');assert.equal(agent.name,sales.name);
+  const entered=intakeOnce(s,agent,{requestId:'intake-b',customerId:'c1',count:1},()=>({id:'e',no:'IK-2'}));
+  assert.equal(entered.sales,'工作乙');assert.equal(entered.salesId,agent.id);
 });
 
 test('两次报价分别绑定原邀约，重试不重复，客户不能指定单价或借用其他人的邀约',()=>{
@@ -72,7 +99,7 @@ test('两次报价分别绑定原邀约，重试不重复，客户不能指定�
   const second=saveInvite(s,agent,{...data,requestId:'invite-02',unitPrice:'980'});
   assert.notEqual(first.id,second.id);assert.equal(listInvites(s,agent).length,2);
   assert.equal(listInvites(s,{...agent,id:'same-name'}).length,0);
-  const submit={inviteId:first.id,requestId:'intake-01',unitPrice:3,salesId:'other'};
+  const submit={inviteId:first.id,requestId:'intake-01',unitPrice:3,salesId:'other',count:1};
   for(const inviteId of [null,undefined,'','not-mine'])assert.throws(()=>intakeOnce(s,customer,{...submit,inviteId},()=>assert.fail()),/销售|邀约/);
   assert.deepEqual(openInvite(s,'c1',first.id),{sales:sales.name,serviceName:''});
   assert.equal(openInvite(s,'c2',first.id),null);
@@ -98,16 +125,45 @@ test('待转单按邀约编号独立跟进，同一客户的另一份链接和�
   const next=[second.id,'saved','服务乙'];
   assert.deepEqual(pending(),[next,[first.id,'saved','服务甲']]);
   assert.deepEqual(listInvites(s,{...agent,customerIds:[]}),[]);
-  const item=intakeOnce(s,customer,{inviteId:first.id,requestId:'intake-01',kit:'服务甲'},()=>({id:'d',no:'IK-1'}));
+  const item=intakeOnce(s,customer,{inviteId:first.id,requestId:'intake-01',kit:'服务甲',count:1},()=>({id:'d',no:'IK-1'}));
   assert.deepEqual(pending(),[next,[first.id,'filled','服务甲']]);
   assert.equal(listInvites(s,agent)[1].intakeNo,item.no);
   assert.doesNotMatch(JSON.stringify(listInvites(s,agent)),/unitPrice|quotePending|orderNo|requestId/);
   confirmOnce(s,customer,item,order);
   assert.deepEqual(pending(),[next]);
   assert.equal(s.invites.length,2);assert.equal(first.unitPrice,'850');assert.equal(s.orders[0].inviteId,first.id);
-  delete first.orderNo;assert.deepEqual(pending(),[next]);
+  assert.deepEqual([first.status,first.orderId,s.orders[0].intakeId],['converted',item.orderId,item.id]);
+  delete first.orderNo;delete first.orderId;first.status='filled';assert.deepEqual(pending(),[next]);
   delete s.orders[0].inviteId;assert.deepEqual(pending(),[next]);
   second.revokedAt='2026-12-24';assert.deepEqual(pending(),[]);
+});
+
+test('待转单按订单、登记、邀约 ID 反查，旧状态和其他销售的记录不串单',()=>{
+  const agent={...sales,customerIds:['c1']},owner={salesId:agent.id,customerId:'c1'};
+  const invites=['a','b'].map(id=>({...owner,id,status:'saved',serviceName:'同一服务'}));
+  const intakes=[{...owner,id:'draft-a',inviteId:'a',no:'IK-01'}];
+  const pending=orders=>listInvites({orders,invites,intakes},agent).map(i=>i.id);
+  for(const link of [{intakeId:'draft-a'},{data:{intakeId:'draft-a'}}]){
+    assert.deepEqual(pending([{...owner,...link}]),['b']);
+    assert.deepEqual(pending([{...owner,...link,salesId:'other'},{...owner,...link,customerId:'c2'}]),['b','a']);
+  }
+  assert.deepEqual(pending([{...owner,inviteId:'b',salesId:'other'},{...owner,inviteId:'a',customerId:'c2'}]),['b','a']);
+  assert.deepEqual(invites.map(i=>i.status),['saved','saved']);
+});
+
+test('旧登记漏写订单 ID 时，重复确认只返回同一客户同一销售的唯一主单',()=>{
+  for(const delegated of [false,true]){
+    const item={id:'d',no:'IK-1',customerId:'c1',salesId:'s',
+      ...(delegated?{authorRole:'sales'}:{authorRole:'customer',inviteId:'a'})};
+    const existing={...order(),...(delegated?{intakeId:item.id}:{data:{intakeId:item.id}})};
+    const s={intakes:[item],orders:[existing],invites:[{id:'a',customerId:'c1',salesId:'s',status:'filled',intakeNo:item.no}]};
+    const before=structuredClone(s),retry=()=>confirmOnce(s,customer,{id:item.id},()=>assert.fail('不得重复转单'));
+    assert.equal(retry(),existing);assert.deepEqual(s,before);
+    for(const change of [{salesId:'other'},{customerId:'c2'},{inviteId:'b'}]){
+      s.orders=[{...existing,...change}];assert.throws(retry,/原订单待核对/);
+    }
+    s.orders=[existing,{...existing,id:'another'}];assert.throws(retry,/原订单待核对/);
+  }
 });
 
 test('待转单兼容旧的已发链接，排除仅有成单标记或仅有关联订单的记录',()=>{
@@ -121,7 +177,7 @@ test('待转单兼容旧的已发链接，排除仅有成单标记或仅有关�
 test('变更服务不沿用原价，仅本人可重新核价，记录原价、新价及原因',()=>{
   const s={customers:[{id:'c1'}],intakes:[],orders:[]},agent={...sales,customerIds:['c1']};
   const invite=saveInvite(s,agent,{requestId:'invite-01',customerId:'c1',unitPrice:'850',serviceName:'服务甲'});
-  const item=intakeOnce(s,customer,{inviteId:invite.id,requestId:'intake-01',kit:'服务乙'},()=>({id:'d',no:'IK-1'}));
+  const item=intakeOnce(s,customer,{inviteId:invite.id,requestId:'intake-01',kit:'服务乙',count:1},()=>({id:'d',no:'IK-1'}));
   const o=confirmOnce(s,customer,item,order);
   assert.deepEqual(listInvites(s,agent),[]);
   o.lifecycle='sign';assert.equal(o.quotePending,true);assert.equal(o.unitPrice,undefined);
@@ -295,7 +351,7 @@ test('从送样到项目单：待上机、部分完成、撤回、核价、纯�
 test('同一次登记或确认重复调用只产生一条；不能代其他客户确认',()=>{
   const s={customers:[{id:'c1'}],intakes:[],orders:[]};
   const {id:inviteId}=saveInvite(s,{...sales,customerIds:['c1']},{requestId:'invite-01',customerId:'c1'});
-  const data={requestId:'request-123',customerId:'other',inviteId};
+  const data={requestId:'request-123',customerId:'other',inviteId,count:1};
   const i=intakeOnce(s,customer,data,row=>({...row,id:'draft1',no:'IK-01'}));
   assert.equal(i.customerId,'c1');
   assert.equal(intakeOnce(s,customer,data,()=>assert.fail()),i);
@@ -311,7 +367,7 @@ test('同一次登记或确认重复调用只产生一条；不能代其他客�
 test('仅本人负责的客户可代填，代填和自填都只有客户确认后转单',()=>{
   const s={customers:[{id:'c1'}],intakes:[],orders:[]};
   const agent={...sales,customerIds:['c1']};
-  const data={customerId:'c1',salesId:'foreign',orderId:'spoof',requestId:'request-sales'};
+  const data={customerId:'c1',salesId:'foreign',orderId:'spoof',requestId:'request-sales',count:1};
   assert.throws(()=>intakeOnce(s,agent,{...data,customerId:'c2'},()=>assert.fail()));
   const item=intakeOnce(s,agent,data,body=>({...body,id:'d',no:'IK-1'}));
   assert.equal(item.salesId,agent.id);assert.equal(item.orderId,undefined);
@@ -319,7 +375,7 @@ test('仅本人负责的客户可代填，代填和自填都只有客户确认�
   assert.throws(()=>confirmOnce(s,agent,item,order));
   assert.equal(confirmOnce(s,customer,item,order).id,'order1');
   const {id:inviteId}=saveInvite(s,agent,{requestId:'invite-01',customerId:'c1'});
-  const other=intakeOnce(s,customer,{requestId:'request-mine',inviteId},body=>({...body,id:'d2',no:'IK-2',salesId:sales.id}));
+  const other=intakeOnce(s,customer,{requestId:'request-mine',inviteId,count:1},body=>({...body,id:'d2',no:'IK-2',salesId:sales.id}));
   assert.throws(()=>confirmOnce(s,agent,other,order));
 });
 

@@ -152,6 +152,7 @@ export function book(store, sourceRows) {
       issues.push({ref:order.no,customerId:id,reason:'结算改挂的原客户或目标客户待核'});continue;
     }
     const row={...pick(source,projectKeys), signed:true, customerId:assignment?.customerId || id, date:order.at, no:order.no,
+      ...(order.legacyNo?{legacyNo:str(order.legacyNo)}:{}),
       signedAt,signNo:str(snapshot?.signNo || snapshot?.confirmationNo || (extra?source.signNo:order.sign.no)),
       originalCustomerId:id,originalCustomerName:str(snapshot?.customerName || order.customerName || order.data?.custname || byClient.get(id)?.name),
       billingGroupId:assignment?.groupId || '',billingGroupName:assignment?.groupName || '',
@@ -629,6 +630,7 @@ function reportView(result){
 export async function workbook(result,ExcelJS,projectsOnly=false) {
   const book=reportView(result);
   const wb=new ExcelJS.Workbook();
+  const projectCells=r=>r.opening?{...r,no:null,signNo:null}:r;
   const amounts={contract:'签认金额',discount:'减款',actualIncome:'应收',invoiced:'已分配开票',uninvoiced:'未开票',
     paid:'已结算',bookUnpaid:'账面未结',reserved:'待抵扣',tailUnpaid:'还需支付',invoicedUnpaid:'已开未回',advanceUsed:'余额抵扣',commission:'已核提成',pending:'提成待核笔数'};
   function sheet(name,fields,items) {
@@ -649,14 +651,15 @@ export async function workbook(result,ExcelJS,projectsOnly=false) {
   }
   sheet('项目表',{no:'订单号',date:'日期',signedAt:'签名日期',signNo:'确认单号',openingCount:'历史订单数',sales:'销售',company:'单位',custName:'结算客户',customerId:'结算客户编号',originalCustomerId:'原客户编号',serviceType:'服务类型',execQty:'数量',serviceUnitPrice:'单价',...amounts,discountReason:'减款原因',remark:'备注',
     actualStartedAt:'收样入库日',archiveReason:'归档原因',deliveryNote:'交付说明',originalCustomerName:'原下单人',billingGroupId:'报销组编号',billingGroupName:'报销课题组',
-    itemText:'签认分项（类别 / 服务 / 数量 × 单价 / 净额）'},book.rows.map(p=>({...p,
+    itemText:'签认分项（类别 / 服务 / 数量 × 单价 / 净额）',openingLabel:'期初摘要'},book.rows.map(p=>({...projectCells(p),
       itemText:p.serviceItems?.map(i=>[i.category,i.serviceType,(i.quantity ?? '待核')+' × '+(i.unitPrice ?? '待核'),i.actualIncome].join(' / ')).join('；')})));
   if(projectsOnly)return wb.xlsx.writeBuffer();
   const kinds={advance:'回款',invoice:'开票',payment:'回款'};
   sheet('票款流水',{id:'流水号',at:'日期',kind:'类型',customerId:'客户编号',customerName:'客户',amount:'金额',remaining:'未分配或余额',converted:'超额留存',reserved:'待抵扣',
     agent:'代收公司',netReceived:'云准实收',agencyDue:'待转回',agencyPending:'未结毛额（含待确认损耗）',agencyFee:'税费/损耗',lossRate:'确认损耗率（%）',invNo:'发票号',issuer:'销方',issuerType:'主体类别',title:'购方',taxCategory:'税则号类别',evidence:'凭据',note:'备注',by:'经手人',partnerId:'合作方编号',invoiceContractId:'开票合同编号',invContractNo:'开票合同号',collectionNo:'代收结算票号'},
     book.entries.map(e=>({...e,kind:e.opening?(e.kind==='invoice'?'期初预开':'期初余额'):kinds[e.kind],issuerType:({partner:'合作方',self:'云准'})[e.issuerType],lossRate:e.agent?Number((100*e.agencyFee/e.amount).toFixed(2)):null,collectionNo:e.collectionInvoice?.invNo})));
-  sheet('分配与提成',{no:'订单号',serviceType:'服务',customerId:'客户编号',salesId:'销售编号',sales:'销售',kind:'类型',entryId:'原流水',deductionId:'抵扣编号',actualStartedAt:'收样入库日',receivedAt:'原流水日期',at:'分配或抵扣日期',month:'提成所属月',amount:'金额',rate:'点数（%）',commission:'已核提成',status:'审核状态',reason:'待核原因',by:'经手人',paidAt:'提成发放日',paidBy:'发放登记人'},book.allocations.map(e=>({...e,status:stateNames[e.status],kind:e.deductionId?'余额抵扣':kinds[e.kind]})));
+  sheet('分配与提成',{no:'订单号',serviceType:'服务',customerId:'客户编号',salesId:'销售编号',sales:'销售',kind:'类型',entryId:'原流水',deductionId:'抵扣编号',actualStartedAt:'收样入库日',receivedAt:'原流水日期',at:'分配或抵扣日期',month:'提成所属月',amount:'金额',rate:'点数（%）',commission:'已核提成',status:'审核状态',reason:'待核原因',by:'经手人',paidAt:'提成发放日',paidBy:'发放登记人',
+    signNo:'确认单号',openingLabel:'期初摘要'},book.allocations.map(e=>({...projectCells(e),status:stateNames[e.status],kind:e.deductionId?'余额抵扣':kinds[e.kind]})));
   sheet('待核',{ref:'凭据',customerId:'客户编号',reason:'待核事项'},book.review);
   sheet('单位总表',{companyId:'单位编号',company:'单位',count:'订单数',...amounts,...balances},book.companies);
   sheet('销售汇总',{salesId:'销售编号',sales:'销售',count:'服务项',...amounts},book.sellers);

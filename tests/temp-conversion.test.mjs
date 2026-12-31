@@ -81,7 +81,7 @@ test('档案停用、删除、编号重复或归属不符，不能凭姓名或�
     const {customer:c}=await send(owner,'/api/ct/customer',temp);
     const body={customerId:c.id,requestId:'test-temporary',createdById:owner.id,pending:true};
     await send(owner,'/api/invites',body);
-    const {id}=await send(owner,'/api/intake',{customerId:c.id,requestId:'initial-intake'});
+    const {id}=await send(owner,'/api/intake',{customerId:c.id,requestId:'initial-intake',count:1});
     const customer={id:'visitor',role:'customer',scope:'customer',customerId:c.id};
     const {orderId,orderNo}=await send(customer,'/api/intake/confirm',{id});
     invalidate(f.store.customers[0],f.store);

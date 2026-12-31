@@ -399,10 +399,14 @@
   function reviewOrderAvailable(order) {
     return order && !order.arch?.at && !order.archivedAt && !order.cancelled && !order.voided && !order.deletedAt;
   }
+  function reviewSampleAvailable(sm) {
+    return sm && !sm.sourceSampleId && !sm.voided && !sm.deletedAt && !D[sm.id]?.voided &&
+      reviewOrderAvailable(ORDERS.find(o=>o.id===sm.oid));
+  }
   function pendingGrade(sm) {
     var stage=sm?.st?.dissoc;
-    if (stage?.state!=='待审核' || sm.sourceSampleId || sm.voided || sm.deletedAt || D[sm.id]?.voided ||
-        !reviewOrderAvailable(ORDERS.find(o=>o.id===sm.oid))) return null;
+    // 确认时先锁表，保存回执到达后才进入待审队列。
+    if (stage?.state!=='待审核' || !reviewSampleAvailable(sm) || !savedStage(sm.id,'dissoc','','待审核')) return null;
     if (window.gradeInputs?.pendingReview) return window.gradeInputs.pendingReview(stage,D[sm.id]?.dissoc,ORD[sm.oid]?.order,GRADE_RULES);
     // 旧预览页可能仍缓存着上一版 grade.js，只使用已校验的原始字段。
     if ((stage.review?.state && stage.review.state!=='pending') || !window.gradeInputs?.complete(D[sm.id]?.dissoc || {})) return null;
@@ -434,16 +438,21 @@
   }
 
   // 待审列表、入口和角标共用同一条件，旧单的待审标记不能代替初评。
-  function pendingReviewRows() {
-    var out = [];
-    SAMPLES.forEach(function (sm) {
+  function reviewQueue(samples=SAMPLES) {
+    var rows=[];
+    for (var sm of samples) {
       var g=visibleInReview(sm);
-      if (!g) return;
+      if (g) rows.push({sm,g});
+    }
+    return rows;
+  }
+  function pendingReviewRows() {
+    var out=reviewQueue().map(function ({sm,g}) {
       var st = ((sm.st || {}).dissoc) || {};
       var od = (ORD[sm.oid] || {}).order || {};
       var oNo = (ORDERS.filter(function (o) { return o.id === sm.oid; })[0] || {}).no || "";
       var d = (D[sm.id] || {}).dissoc || {};
-      out.push({
+      return {
         sm: sm, oid: sm.oid, no: oNo, d: d, g: g,
         org: String(od.custorg || "").trim(),
         cust: String(od.custname || "").trim(),
@@ -451,16 +460,36 @@
         species: String(od.species || "").trim(),
         by: String(st.review?.by || st.by || d.op || '').trim(),
         at: String(st.review?.at || st.at || '').trim()
-      });
+      };
     });
     out.sort((a,b)=>a.at.localeCompare(b.at));
     return out;
   }
-  function reviewCount() {
-    return SAMPLES.filter(visibleInReview).length;
-  }
   function reviewSummary(rows) {
     return '<span class="num" role="status">'+rows.length+' 份待审</span>';
+  }
+  function reviewLabel(sm) {
+    if (!reviewSampleAvailable(sm)) return '';
+    var stage=sm.st?.dissoc;
+    if (!reviewLocked(sm)) return gradeOfSample(sm).g?'草稿未提交':'待补资料';
+    if (stage.state && !savedStage(sm.id,'dissoc','',stage.state)) return '提交待保存';
+    if (pendingGrade(sm)) return '待审核';
+    if (!gradeOfSample(sm).g) return '待补资料';
+    if (stage.state==='待审核' || stage.review?.state==='pending') return '待重新确认';
+    if (stage.review?.state==='passed') return stage.review.auto?'免审':'已审核';
+    return '暂无审核记录';
+  }
+  function reviewHint(label) {
+    return ['待补资料','草稿未提交','待重新确认','提交待保存'].includes(label)?label+' · 未进入审核':label;
+  }
+  function orderReviewNotice() {
+    var samples=samplesOf(OID), pending=samples.filter(pendingGrade);
+    if (!pending.length) return '';
+    var rows=reviewQueue(pending), target=rows.find(r=>r.sm.id===CUR) || rows[0];
+    var other=pending.length-rows.length;
+    return '<div class="rv-notice" role="status"><strong>本单 '+pending.length+' 份待审核</strong>'+
+      (other?'<span>'+other+' 份需其他审核人处理</span>':'')+
+      (target?'<button type="button" class="btn mini pri" data-rv-open="'+esc(target.sm.id)+'">进入评级审核</button>':'')+'</div>';
   }
 
   function persistStageCompletion(key, dataSk, missingCount, afterSaved, commitState) {
@@ -475,7 +504,7 @@
     clearTimeout(saveTimer);
     push(function (ok) {
       var confirmed = ok && savedStage(sampleId, key, libraryId, expect);
-      renderSteps();
+      refreshAfterSubmission(key);
       if (confirmed) {
         var name = key === "amplification" ? "扩增" : key === "library_prep" ? "建库" : stageName(key);
         if (operation === operationSequence) toast(expect === "待审核"
@@ -1349,11 +1378,24 @@
     } catch (e) { /* A missed read is retried on the next visible tick. */ }
     finally { photoPollBusy=false; }
   }
+  function readOnlyDetail() {
+    return PANEL==='lab' && VIEW==='fill' && !pendingCompletion &&
+      (S[pages[pi]?.si]?.k==='order' || !!$('pager').querySelector('.sbody.is-ro')) &&
+      !document.querySelector('dialog[open],#photoBox.on,.cal.on,.picker.on');
+  }
+  function showingReviewStatus() {
+    return PANEL==='review' || (PANEL==='lab' && VIEW==='list') || readOnlyDetail();
+  }
+  function refreshAfterSubmission(key) {
+    if (key==='dissoc' && showingReviewStatus()) render();
+    else renderSteps();
+  }
   function pull(resume) {
-    var keepEditor = resume===true && VIEW==='fill' && F.previewFlow;
-    var openOrder = OID, openSample = CUR;
+    var keepEditor = (resume===true && VIEW==='fill' && F.previewFlow) || readOnlyDetail();
+    var openOrder = OID, openSample = CUR, openPage=pi;
     if (listBusy() || !authenticated || !loaded || saving || applying || DIRTY || conflictBlocked || draftPaused || recoveryBusy || completionPreparing ||
-        window.OaSync.serialize(snap()) !== lastPushed || (VIEW === "fill" && !keepEditor)) {
+        (VIEW === "fill" && !keepEditor) ||
+        (window.OaSync.serialize(snap()) !== lastPushed && (!showingReviewStatus() || hasPendingEdits()))) {
       if (keepEditor || (!F.previewFlow && VIEW==='fill')) pollPhonePhotos();
       return;
     }
@@ -1364,9 +1406,10 @@
         return r.json();
       })
       .then(function (j) {
-        if (!j || !j.ok) return;
+        if (!j?.ok || !j.state || (keepEditor && j.me?.id && j.me.id!==draftOwner)) return;
         if (saving || applying || DIRTY || conflictBlocked || draftPaused || recoveryBusy || completionPreparing || listBusy() ||
-            (VIEW === 'fill' && !keepEditor) || OID!==openOrder || CUR!==openSample || window.OaSync.serialize(snap()) !== requestedSnapshot) return;
+            (VIEW === 'fill' && (!keepEditor || pi!==openPage || (resume!==true && !readOnlyDetail()))) ||
+            OID!==openOrder || CUR!==openSample || window.OaSync.serialize(snap()) !== requestedSnapshot) return;
         remoteOk = true;
         if ((j.rev || 0) > rev) {
           if (keepEditor && mergePhonePhotos(j)) return;
@@ -1498,10 +1541,14 @@
     reviewSession=null;
     labViewer=viewer;
     ME=String(viewer?.username || viewer?.name || '').trim();
-    if (PANEL==='review' && !reviewPage && !isGradeReviewer() && !previewReviewer()) PANEL='lab';
+    if (PANEL==='review' && !reviewPage && !isGradeReviewer() && !(F.previewFlow && labViewer?.id)) PANEL='lab';
     render();
   }
-  document.addEventListener('visibilitychange',()=>{ if (!document.hidden) loadMe(); });
+  function refreshReviewView() {
+    if (!document.hidden && !reviewSaving && showingReviewStatus()) pull();
+  }
+  document.addEventListener('visibilitychange',()=>{ if (!document.hidden) { loadMe();refreshReviewView(); } });
+  window.addEventListener('focus',refreshReviewView);
   async function changeReviewer(form) {
     if (reviewSaving || !await new Promise(resolve=>push(resolve))) throw Error('请先保存当前填写');
     var body=form?{username:form.elements.username.value.trim(),password:form.elements.password.value}:{action:'logout'};
@@ -1538,16 +1585,39 @@
     return '<button type="button" class="rv-account" data-review-account>'+ (isGradeReviewer()?esc(ME)+' · 退出审核':'审核登录')+'</button>';
   }
   function reviewAccess() {
-    if (previewReviewer()) return reviewPage ? '<a class="rv-account" href="./">返回实验工作台</a>' :
+    if (F.previewFlow && labViewer?.id && !labViewer.reviewLogin) return reviewPage ? '<a class="rv-account" href="./">返回实验工作台</a>' :
       '<a class="rv-account" href="review.html" target="_blank" rel="noopener" data-review-link>在新窗口打开</a>';
     if (isGradeReviewer() || labViewer?.reviewLogin) return reviewAccountButton();
     return '<span class="num" role="status">当前服务未连接评级审核</span>';
   }
 
+  // 只在 staffPick 字段上分流；名单不参与登录身份和评级权限判断。
+  window.addEventListener('yunzhun-member-options',()=>{
+    // 保留正在编辑的输入和弹层；下次正常渲染也会读取最新名单。
+    if (PANEL!=='lab' || VIEW!=='fill' || !loaded || DIRTY || saving || applying || pendingCompletion || listBusy() ||
+        document.querySelector('dialog[open],#photoBox.on,.cal.on,.picker.on,input:focus,textarea:focus,select:focus')) return;
+    render();
+  });
+  function memberList(key) {
+    var role = /chk$/i.test(key) ? 'checker' : /op$/i.test(key) ? 'operator' : '';
+    var names = window.YZ_MEMBER_OPTIONS?.[role];
+    return Array.isArray(names) ? names : null;
+  }
+  function inMemberList(key, fallback) {
+    var names = memberList(key) ?? fallback;
+    return !names || names.includes(ME);
+  }
   /* 选项来源：支持字符串键、数组、{n,enz} 对象数组、人员名单 */
-  function optsOf(src) {
+  function optsOf(src, key) {
+    var names = src === 'staffPick' && memberList(key);
+    if (names) return names.concat('其他');
     var a = typeof src === "string" ? (F[src] || []) : (src || []);
     return a.map(function (t) { return (t && typeof t === "object") ? t.n : t; });
+  }
+  function historicalOption(key, o, value) {
+    // 旧值只在本格回显，不把已停用或已移除的人重新加入可选项。
+    var disabled = (o.o || o.s) === 'staffPick' && memberList(key) ? ' disabled' : '';
+    return '<option selected' + disabled + '>' + esc(value) + '</option>';
   }
   /* 条件字段是否显示（多选字段按分隔符判断） */
   /* when 的目标值可以是单个值，也可以是一组值（命中任一即显示） */
@@ -1932,7 +2002,7 @@
               if (!labViewer?.reviewLogin) return '';
               return '<button class="rnav-i" type="button" id="railReviewLogin" aria-haspopup="dialog" title="审核登录"><span class="rnav-t">评级审核</span></button>';
             }
-            var rn=reviewCount(),railId=isGradeReviewer()?'railReview':'railReviewPreview';
+            var rn=reviewQueue().length,railId=isGradeReviewer()?'railReview':'railReviewPreview';
             return '<button class="rnav-i' + (PANEL === "review" ? " on" : "") +
               (rn ? " has" : "") + '" type="button" id="'+railId+'">' +
               '<span class="rnav-t">评级审核</span>' +
@@ -1980,6 +2050,7 @@
         VIEW = "list";
         syncRailActive();
         render();
+        refreshReviewView();
         var pg = $("pager"); if (pg) pg.scrollTop = 0;
       };
       var rall = document.getElementById("railAll");
@@ -2310,9 +2381,9 @@
     var p = pickPanel(), cur = String(sdOf(PK.sk)[PK.key] || "").trim();
     /* 候选源可能是对象数组（比如解离方案带酶种类），要先取出名字，
        否则面板上会显示一串 [object Object]。 */
-    var names = optsOf(PK.src);
+    var names = optsOf(PK.src, PK.key);
     /* 固定清单的字段（上机试剂盒类型）不掺历史，顺序就是清单里的顺序 */
-    var noHist = !!PK.trigger.dataset.nohist;
+    var noHist = PK.trigger.dataset.nohist || (PK.src === 'staffPick' && memberList(PK.key));
     if (!noHist) {
       histOf(PK.sk + "." + PK.key).forEach(function (t) { if (names.indexOf(t) < 0) names.push(t); });
     }
@@ -2740,7 +2811,7 @@
       var isMulti = (kind === "pm");
       var cur = String(v || "");
       var curArr = isMulti ? cur.split("|").filter(Boolean) : [];
-      var allOpts = optsOf(o.o || o.s);
+      var allOpts = optsOf(o.o || o.s, key);
       /* 选项多的时候，把常见的几个直接放出来，其余收进「更多」，
          免得一屏铺开几十个按钮。 */
       var common = (o.common && F[o.common]) ? optsOf(o.common) : null;
@@ -2748,12 +2819,12 @@
       var rest = common ? allOpts.filter(function (t) { return common.indexOf(t) < 0; }) : [];
       var hp = '<div class="pick' + (rest.length ? " has-rest" : "") +
         '" data-k="' + key + '" data-kinds="' + (isMulti ? "m" : "p") + '">';
-      var oBtn = function (t, hid) {
+      var oBtn = function (t, hid, retired) {
         var on = isMulti ? (curArr.indexOf(String(t)) >= 0) : (cur === String(t));
         var isOth = (String(t) === "其他");
         return '<button class="o' + (on ? " on" : "") + (isOth ? " oth" : "") +
           (hid ? " hid" : "") +
-          '" type="button" data-v="' + esc(t) + '"' + (isOth ? ' data-oth="1"' : "") +
+          '" type="button" data-v="' + esc(t) + '"' + (isOth ? ' data-oth="1"' : "") + (retired ? ' disabled' : '') +
           ">" + esc(t) + "</button>";
       };
       /* 当前值不在候选清单里时，也要把它摆出来并点亮。
@@ -2761,7 +2832,7 @@
          别的机器上填过的名字 —— 只在候选里找一遍的话，值明明存着，
          界面上却一个都没选中，人会以为没填。 */
       if (!isMulti && cur && allOpts.map(String).indexOf(cur) < 0) {
-        hp += oBtn(cur, false);
+        hp += oBtn(cur, false, (o.o || o.s) === 'staffPick' && memberList(key));
       }
       head.forEach(function (t) { hp += oBtn(t, false); });
       if (rest.length) {
@@ -2902,7 +2973,9 @@
     var out = histOf(sk + "." + key);
     /* 候选源可能是数组，也可能是一个名字（"kitTypes"）。
        以前这里直接 .slice()，遇到名字就得到字符串，后面 forEach 会炸。 */
-    var pre = optsOf(o.s && F[o.s] ? o.s : (o.o || []));
+    var src = o.s && F[o.s] ? o.s : (o.o || []);
+    var pre = optsOf(src, key);
+    if (src === 'staffPick' && memberList(key)) return pre;
     /* 动态候选：编号的候选完全跟着「种类」走。
        选了种类就只出这一类表里的编号，不掺历史记录
        —— 历史里可能留着别的种类的编号，混进来会选错。 */
@@ -3001,6 +3074,10 @@
   function updGroups() {
     var cur = pages[pi]; if (!cur) return;
     var s = S[cur.si];
+    if (s.k==='dissoc') {
+      var hint=$('pager').querySelector('[data-rv-draft]');
+      if (hint) hint.textContent=reviewHint(reviewLabel(stageSubject(s.k)));
+    }
     var el = document.querySelector(".pg.on .pg-h .num");
     if (!el) return;
     var st = grpStat(s.k, stageFields(s.k));
@@ -3280,12 +3357,12 @@
       return '<input class="inp sh-inp" type="date"' + base + ' value="' + esc(v.slice(0, 10)) + '">';
     }
     if (kind === "p") {
-      var opts = optsOf(o.o || o.s);
+      var opts = optsOf(o.o || o.s, key);
       var h = '<select class="inp sh-inp"' + base + '><option value=""></option>';
       opts.forEach(function (t) {
         h += '<option' + (v === String(t) ? " selected" : "") + ">" + esc(t) + "</option>";
       });
-      if (v && opts.indexOf(v) < 0) h += '<option selected>' + esc(v) + "</option>";
+      if (v && opts.indexOf(v) < 0) h += historicalOption(key,o,v);
       return h + "</select>";
     }
     /* 多选字段也走下拉：整张表一个交互，看到就能点开。
@@ -3744,7 +3821,7 @@
     if (!String(d[key] || "").trim() && !d.operationDay && !['待审核','已提交'].includes(curSample()?.st?.[sk]?.state)) {
       d[key] = today;
     }
-    if (sk === 'dissoc') fillSharedDefault(sk,'op',ME);
+    if (sk === 'dissoc' && inMemberList('op')) fillSharedDefault(sk,'op',ME);
     /* 样本大小沿用同一单上一管填过的值。
        一批样品通常是一起处理的，形态和量往往一样；
        每管都从十三个按钮里重挑一次是白费力气。
@@ -3772,9 +3849,9 @@
       else if (vv === false || String(vv).trim() === "不上门") d.venue = "非上门";
     }
 
-    if (sk === "load" && ME && (F.staffPick || []).indexOf(ME) >= 0) {
-      if (!String(d.lop || "").trim()) d.lop = ME;
-      if (!String(d.lochk || "").trim()) d.lochk = ME;
+    if (sk === "load" && ME) {
+      if (!String(d.lop || "").trim() && inMemberList('lop',F.staffPick || [])) d.lop = ME;
+      if (!String(d.lochk || "").trim() && inMemberList('lochk',F.staffPick || [])) d.lochk = ME;
     }
   }
 
@@ -3786,7 +3863,7 @@
     var ts = d2(t.getHours()) + ":" + d2(t.getMinutes());
     if (!String(d.arrive || "").trim()) d.arrive = ds;
     if (!String(d.arrtime || "").trim()) d.arrtime = ts;
-    if (!String(d.op || "").trim() && ME) d.op = ME;
+    if (!String(d.op || "").trim() && ME && inMemberList('op')) d.op = ME;
     if (!String(d.store || "").trim()) d.store = "4℃冰箱";
     if (!String(d.ok || "").trim()) d.ok = "合格";
 
@@ -4810,6 +4887,7 @@
   /* ===== 样本列表 ===== */
   function backToList() {
     VIEW = 'list'; save(); render();
+    refreshReviewView();
     var scroller = document.querySelector('#pager .order-list');
     if (scroller && LIST_RETURN) {
       scroller.scrollTop = LIST_RETURN.top;
@@ -5024,14 +5102,18 @@
         return {k:'load',text:'未安排上机',cur:'',tone:'doing'};
       }
       var left = subjects.filter(function (sm) {
+        if (step.k==='dissoc' && sm.st?.dissoc?.state==='待审核') return reviewSampleAvailable(sm);
         // Prefilled preview drafts are not submissions. Additional service is optional.
         if (F.previewFlow) return !stageComplete(sm, step.k) && (step.k !== 'add' || stageTouched(sm, 'add'));
         return !stageComplete(sm, step.k) && !stageTouched(sm, step.k);
       });
       if (left.length) {
-        if (F.previewFlow && step.k === 'dissoc') {
+        if (step.k === 'dissoc' && (F.previewFlow || left.some(sm=>sm.st?.dissoc?.state==='待审核'))) {
           var missing=left.filter(sm=>!gradeOfSample(sm).g);
           if (left.some(pendingGrade)) return {k:'review',text:'待审核',cur:missing.length?missing.length+' 份待补资料':'',tone:'doing'};
+          if (left.some(sm=>sm.st?.dissoc?.state==='待审核' && !savedStage(sm.id,'dissoc','','待审核'))) {
+            return {k:step.k,text:'提交待保存',cur:'',tone:'doing'};
+          }
           if (missing.length && (left.length<subjects.length || missing.some(sm=>sm.st?.dissoc?.state==='待审核'))) {
             return {k:step.k,text:'待补资料',fillId:missing[0].id,cur:'',tone:'doing'};
           }
@@ -5196,7 +5278,7 @@
       /* 已归档单列一档，放在最后。它不是流程里的一段，
          而是「这单到此为止」——和「已完成」混在一起数会让人以为都交付了。 */
       .concat([{ k: "archived", text: "已归档", c: pcnt.archived }]);
-    if (F.previewFlow) tabs.splice(3, 0, { k: 'review', text: '待审核', c: pcnt.review });
+    if (F.previewFlow || pcnt.review || LIST_FILTER==='review') tabs.splice(3, 0, { k: 'review', text: '待审核', c: pcnt.review });
     tabs.forEach(function (t) {
       /* 数量为 0 的档位压淡：五个阶段通常有几个是空的，
          全都一样黑的时候，眼睛得逐个读数字才知道哪几个要动手。 */
@@ -5819,7 +5901,7 @@
       if (!ok) { toast('请先保存当前填写');return; }
       if (!visibleInReview(SAMPLES.find(s=>s.id===sid && s.oid===sample.oid))) return;
       reviewSession={oid:sample.oid,activeId:sid,picks:new Map(),completed:new Map()};
-      PANEL='review';VIEW='list';SCROLL_TOP_NEXT=true;render();
+      PANEL='review';VIEW='list';SCROLL_TOP_NEXT=true;render();refreshReviewView();
     }
     if (!reviewPage && (VIEW==='fill' || isGradeReviewer() || previewReviewer())) push(open);
     else open(true);
@@ -5875,7 +5957,7 @@
       });
       table.querySelectorAll('[data-rv-row] td').forEach(cell=>{cell.dataset.rvLabel=labels[cell.cellIndex];});
     }
-    pg.querySelector('[data-rv-back]').onclick=()=>{if (!reviewSaving) { reviewSession=null;SCROLL_TOP_NEXT=true;render(); }};
+    pg.querySelector('[data-rv-back]').onclick=()=>{if (!reviewSaving) { reviewSession=null;SCROLL_TOP_NEXT=true;render();refreshReviewView(); }};
     pg.querySelectorAll('[data-review-account]').forEach(b=>b.onclick=reviewerLogin);
     pg.querySelectorAll('[data-rv-pick]').forEach(b=>b.onclick=()=>{
       if (reviewSaving) return;
@@ -6022,19 +6104,16 @@
         (sentAt ? " · 送样 " + esc(sentAt) : "") +
         " · 本页只读</span></div>";
     }
-    var revBar = "", pendingLabel='待审核';
-    if (pendingReview && s.k === 'dissoc') {
-      if (!pendingGrade(subj)) pendingLabel=gradeOfSample(subj).g?'待重新确认':'待补资料';
-      if (visibleInReview(subj)) revBar='<button type="button" class="btn mini" data-rv-open>进入评级审核</button>';
-    }
+    var pendingLabel=s.k==='dissoc'?reviewLabel(subj):'';
+    var reviewNotice=orderReviewNotice();
 
     var footHTML = s.k === "order" ? orderNote : ('<div class="pg-foot">' +
       (sheetOnly
         ? '<span class="ro-tag">由送测表同步 · 只读</span>'
-        : (pendingReview
-          ? (revBar || '<span class="ro-tag wait-rev">'+pendingLabel+'</span>')
+        : (pendingReview || pendingLabel==='提交待保存'
+          ? '<span class="ro-tag wait-rev">'+(s.k==='dissoc' ? pendingLabel || '只读' : '待审核')+'</span>'
           : (done
-          ? '<span class="ro-tag">已完成 · 只读</span>'
+          ? '<span class="ro-tag">'+(reviewNotice && s.k==='dissoc'?'当前项只读':'已完成 · 只读')+'</span>'
           : '<button class="btn mini" type="button" data-savestage="1">保存</button>' +
             (canSubmit
               ? '<button class="btn mini pri" type="button" data-donestage="1">确认</button>'
@@ -6045,16 +6124,15 @@
        审核动作摆到表格下面 —— 要看完四项、图片和取样信息才定得下等级，
        把按钮摆在标题行，等于催人没看内容先做决定。 */
     var reviewHTML = "";
-    if (s.k === "dissoc" && !RO_MODE) {
-      var revSt = (((stageSubject("dissoc") || {}).st || {}).dissoc) || {};
-      if (revSt.state === "待审核") {
-        reviewHTML = '<span class="ro-tag wait-rev">'+pendingLabel+'</span>';
-      } else if (revSt.state && revSt.review?.state === 'passed' && gradeOfSample(subj).g) {
-        var rvOK = revSt.review;
+    if (pendingLabel) {
+      if (pendingLabel==='免审' || pendingLabel==='已审核') {
+        var rvOK = subj.st.dissoc.review;
         reviewHTML = '<span class="ro-tag ok-rev" title="' +
           esc((rvOK.by || "") + " " + (rvOK.at || "")) + '">'+(rvOK.auto?'免审 ':'已审核 ') +
           esc(rvOK.grade || "") + (rvOK.aiGrade && rvOK.aiGrade !== rvOK.grade
             ? "（AI 判 " + esc(rvOK.aiGrade) + "）" : "") + "</span>";
+      } else {
+        reviewHTML = '<span class="ro-tag wait-rev"'+(done?'':' data-rv-draft')+'>'+reviewHint(pendingLabel)+'</span>';
       }
     }
 
@@ -6071,7 +6149,7 @@
         '<div class="pg-h"><h2>' + esc(s.n) + "</h2>" +
         (st.need ? '<span class="num">' + st.done + "/" + st.need + " 必填" + "</span>" : "") +
         reviewHTML + reopenHTML +
-        "</div>" +
+        "</div>" + reviewNotice +
         (s.d ? '<p class="pg-d">' + esc(s.d) + "</p>" : "");
     /* 已提交的这一阶段，字段全部按纯文本渲染；
        渲染完立刻关掉开关，免得影响下一屏。 */
@@ -6190,7 +6268,7 @@
       if (F.previewFlow && libraryStage(s.k)) { commitStage(); return; }
       confirmStageAll();
     };
-    pg.querySelectorAll('[data-rv-open]').forEach(b=>b.onclick=()=>openReview(subj.id));
+    pg.querySelectorAll('[data-rv-open]').forEach(b=>b.onclick=()=>openReview(b.dataset.rvOpen));
     var ro = pg.querySelector("[data-reopen]");
     if (ro) ro.onclick = function () {
       var sk = s.k, sm = stageSubject(sk);
@@ -7149,7 +7227,6 @@
       var keepCur = CUR;
       /* 已逐管检查四项；整单提交与单管提交走同一审核规则。 */
       var opOrd = (ORD[OID] || {}).order || {};
-      var needRev = 0;
       current.forEach(function (sm) {
         if ((runStage(sk) && stageComplete(sm,sk)) || (sk==='dissoc' && reviewLocked(sm))) return;
         if (sk !== "dissoc") { markStageOf(sm.id, sk, "已提交"); return; }
@@ -7162,7 +7239,6 @@
         sm.st.dissoc.review = need
           ? { state: "pending", by: who || "实验员", at: nowStr(), grade: g.g || "" }
           : { state: "passed", by: who || "实验员", at: nowStr(), grade: "A", auto: true };
-        if (need) needRev++;
       });
       CUR = keepCur;
       save(); renderSteps(); updGroups(); updBar();
@@ -7173,10 +7249,12 @@
       render();
       clearTimeout(saveTimer);
       push(function (ok) {
-        renderSteps();
+        if (ok) refreshAfterSubmission(sk);
+        else renderSteps();
         if (operation === operationSequence) {
+          var waiting=sk==='dissoc' ? samplesOf(oid).filter(pendingGrade).length : 0;
           toast(ok
-            ? "已确认 " + rows.length + " 个样品的" + name
+            ? (waiting ? '已提交，本单 '+waiting+' 份待审核' : "已确认 " + rows.length + " 个样品的" + name)
             : "确认没保存成功，看左上角提示");
         }
       });
@@ -8096,7 +8174,7 @@
     /* 下拉：跟 OA 表单同一份选项清单，不再让人自己敲
        （手敲出来「37℃」和「37 ℃」就是两个值，回头统计对不上）。 */
     if (kind === "p") {
-      var opts = optsOf(o.o || o.s);
+      var opts = optsOf(o.o || o.s, key);
       var h = '<select class="bc-inp" data-bk="' + esc(key) + '" data-bl="' + rk + '">' +
         '<option value=""></option>';
       opts.forEach(function (t) {
@@ -8104,7 +8182,7 @@
       });
       /* 已经填过、但不在清单里的老值也要留着，不然一打开就被悄悄清空 */
       if (v && opts.indexOf(String(v)) < 0) {
-        h += '<option selected>' + esc(v) + "</option>";
+        h += historicalOption(key,o,v);
       }
       return h + "</select>";
     }
@@ -8178,14 +8256,14 @@
     /* 共用那块跟逐样本的格子用同一套控件，只是落点固定成整单。
        两边规则必须一致：一处能选、另一处只能敲，人就会以为系统坏了。 */
     if (kind === "p") {
-      var opts = optsOf(o.o || o.s);
+      var opts = optsOf(o.o || o.s, key);
       var fixedSort=sk==='dissoc' && key==='sort' && sampleLists(OID).received;
       var h = '<select class="bc-inp" data-bk="' + esc(key) + '" data-bl="__ord__"'+(fixedSort?' disabled':'')+'>' +
         '<option value=""></option>';
       opts.forEach(function (t) {
         h += '<option' + (String(v) === String(t) ? " selected" : "") + ">" + esc(t) + "</option>";
       });
-      if (v && opts.indexOf(String(v)) < 0) h += '<option selected>' + esc(v) + "</option>";
+      if (v && opts.indexOf(String(v)) < 0) h += historicalOption(key,o,v);
       return h + "</select>";
     }
     if (kind === 'pm') return batchMulti(key,'__ord__',o,v);

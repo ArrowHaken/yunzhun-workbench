@@ -143,7 +143,7 @@ export function syncLabOrders(state,store,at=new Date().toISOString(),priorOrder
       row.no===order.no && row.customerId===order.customerId && row.salesId===order.salesId))continue;
     if(numbers.has(order.no) || ids.has(id))throw Error('实验订单编号冲突：'+order.no);
     const names=(order.samples || []).map(s=>text(typeof s==='string'?s:s?.name || s?.sampleName));
-    if(!names.length || names.some(n=>!n))continue;
+    if(!names.length)continue;
     if(next===state)next=structuredClone(state);
     const info=intakeInfo(order,item);
     next.ORDERS.push({id,no:order.no,sourceOrderId:order.id,customerId:order.customerId,salesId:order.salesId,actualStartedAt:'',

@@ -336,7 +336,16 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
   const rows=()=>original && scenarios?scenarioRows(labState):labRows;
   const readLedger=()=>original?originalLedger(readFileSync(new URL('../yunzhun-index-ledger/index.html',import.meta.url),'utf8'),rows()):source('yunzhun-index-ledger/index.html');
   const ledger=liveUI?null:readLedger();
+  // Membership fixtures exist only in the fresh, loopback-only acceptance instance.
+  const fixtureViewer=Object.freeze({id:'preview-directory'});
+  const memberHost=acceptance && {
+    json,readBody,serial:fn=>fn(),canManageMembers:viewer=>viewer===fixtureViewer,
+    readStore:()=>memory,writeStore:next=>{memory=next;},
+    listMembers:()=>labStaff.map((name,i)=>({id:'preview-'+i,name,active:true}))
+  };
+  const memberApi=acceptance && import('../yunzhun-staff-desk/member-options.mjs');
   const host=original && originalHost(process.env.YZ_UI_ROOT,rows(),policy,readBody,{liveUI,initialBooks,scenarios,
+    memberOptions:acceptance && (async()=>(await memberApi).readMemberOptions(memberHost)),
     connection:scenarios?{get:()=>labState,commit:updateLab}:null});
   const readStore=persistence?.readStore || (()=>memory);
   const writeStore=persistence?.writeStore || (s=>{checkpoint?.(s);memory=s;});
@@ -373,16 +382,16 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
         salesId:v.role==='sales'?v.id:sellers[reports?owner:0].id};
     },
     createOrder:(s,v,i)=>{
-      const samples=(i.names || []).map(name=>({name}));
+      const samples=Array.from({length:i.count},(_,index)=>({name:i.names[index]}));
       const seller=sellers.find(x=>x.id===i.salesId);
       const at=i.send || i.visitDate || new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
       return {id:randomUUID(),no:nextNumber(at,[...s.orders,...labState.ORDERS]),at,
         customerId:i.customerId,customerName:i.customer,companyName:i.company,salesId:i.salesId,companyId:s.customers.find(c=>c.id===i.customerId)?.companyId,
-        data:{custname:i.customer,custorg:i.company,salesname:seller?.name,stype:i.type,type:i.type,kit:i.kit,senddate:i.send,
+        data:{custname:i.customer,custorg:i.company,salesname:i.sales || seller?.name,stype:i.type,type:i.type,kit:i.kit,senddate:i.send,
           noseq:!i.seq,platform:i.seq?String(i.platform || '').trim().slice(0,40):'',readlen:i.seq?String(i.readlen || '').trim().slice(0,12):'',
           model:i.seq?String(i.model || '').trim().slice(0,80):'',parts:i.parts,collect:i.collect,
           species:i.species,site:i.site,visit:i.visit,visitDate:i.visitDate,ship:i.ship,intakeId:i.id},
-        samples,sampleCount:samples.length,signed:false,lifecycleLabel:'客户已确认',lifecycleGroup:'doing'};
+        samples,sampleCount:i.count,signed:false,lifecycleLabel:'客户已确认',lifecycleGroup:'doing'};
     },
     displayOrderNo,signatureContext:(s,o)=>signatureContext(labState,s,o),
     canSign:(s,o,v,context)=>['待发起签认','待客户签认'].includes(projectStatus(s,o,context)),
@@ -456,7 +465,19 @@ export function demo({monthly=false,accounts=false,lab=false,original=false,scen
     }
     if(path==='/console/shell.js' || path==='/console/apps.js'){
       res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'});
-      return res.end(consoleFile(path.split('/').pop()));
+      const extra=acceptance && path==='/console/apps.js' ?
+        `\nAPPS.push({id:'members',name:'成员与权限',desc:'操作人和复核人候选名单'});` : '';
+      return res.end(consoleFile(path.split('/').pop())+extra);
+    }
+    if(acceptance && path.startsWith('/console/app/members/')){
+      if(req.method==='GET' && path==='/console/app/members/choices')return ok({choices:await (await memberApi).readMemberOptions(memberHost)});
+      if(path==='/console/app/members/options')return (await memberApi).memberOptionsRoute(memberHost,req,res,fixtureViewer);
+      if(req.method==='GET' && path==='/console/app/members/')return page(res,loadSource('tests/preview-members.html'));
+      if(req.method==='GET' && path==='/console/app/members/settings.js'){
+        res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'});
+        return res.end(loadSource('yunzhun-staff-desk/member-options-settings.js'));
+      }
+      return json(res,404,{ok:false});
     }
     const tab=/^\/console\/app\/([a-z0-9-]+)\/$/.exec(path)?.[1];
     if(Object.hasOwn(previewPaths,tab)){res.writeHead(302,{location:previewPaths[tab]});return res.end();}

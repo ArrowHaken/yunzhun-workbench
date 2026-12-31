@@ -8,6 +8,50 @@ const {chromium}=createRequire(import.meta.url)('playwright');
 const browser=await chromium.launch(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'});
 const today='2026-12-24',yesterday='2026-12-23';
 
+async function checkPaper(page,width,no,company,names){
+  const paper=page.locator('.yz-intake');
+  assert.deepEqual(await paper.locator('tbody td:nth-child(3)').allTextContents(),names);
+  async function geometry(mode){
+    for(const text of [no,company,'检测/分析服务信息确认单']){
+      const line=await paper.getByText(text).evaluate(el=>{
+        const range=document.createRange();range.selectNodeContents(el);
+        const [first,...rest]=range.getClientRects(),r=range.getBoundingClientRect(),p=el.closest('article').getBoundingClientRect();
+        return {single:rest.every(x=>x.top<first.bottom),inside:r.left>=p.left && r.right<=p.right,center:(r.left+r.right-p.left-p.right)/2};
+      });
+      assert.ok(line.single && line.inside,`${width} ${mode} ${text}`);
+      if(text.endsWith('确认单'))assert.ok(Math.abs(line.center)<1,'标题居中');
+    }
+    assert.ok(await paper.locator('th,td').evaluateAll(cells=>cells.every(c=>c.scrollWidth<=c.clientWidth+1)));
+  }
+  await geometry('适应宽度');
+  const zoom=page.locator('[data-size]');
+  if(width>1000){
+    assert.equal(await zoom.isHidden(),true);
+    assert.ok(await paper.evaluate(el=>Math.abs(el.getBoundingClientRect().width-el.offsetWidth)<1));
+    await page.setViewportSize({width:375,height:825});await zoom.waitFor();
+    await page.setViewportSize({width,height:825});await zoom.waitFor({state:'hidden'});
+  }
+  if(width<700){
+    await zoom.click();await page.locator('yz-sheet[expanded]').waitFor();await geometry('原尺寸');
+    assert.ok(await paper.evaluate(el=>{
+      const sheet=el.parentElement;sheet.scrollLeft=sheet.scrollWidth;
+      const no=el.querySelector('.yz-order'),range=document.createRange();range.selectNodeContents(no);
+      const r=range.getBoundingClientRect(),box=sheet.getBoundingClientRect();
+      return sheet.scrollLeft>0 && r.left>=box.left && r.right<=box.right;
+    }),'原尺寸可横向查看完整编号');
+    if(process.env.SHOTS)await page.screenshot({path:`${process.env.SHOTS}/intake-original-${width}.png`,scale:'css'});
+    await zoom.click();await page.locator('yz-sheet:not([expanded])').waitFor();
+    assert.equal(await paper.evaluate(el=>el.parentElement.scrollLeft),0);
+  }
+  if(process.env.SHOTS)await page.pdf({preferCSSPageSize:true,printBackground:true,path:`${process.env.SHOTS}/intake-long-${width}.pdf`});
+  if(width>1000){
+    await page.emulateMedia({media:'print'});
+    assert.equal(await page.locator('.cf-document>:not(yz-sheet):visible').count(),0);
+    assert.equal(await paper.evaluate(el=>getComputedStyle(el).transform),'none');
+    await geometry('打印');await page.emulateMedia({media:'screen'});
+  }
+}
+
 async function check(width){
   let store;
   const server=demo({monthly:true,original:true,liveUI:true,financeExamples:false,checkpoint:s=>{store=s;}}).listen(0,'127.0.0.1');
@@ -78,11 +122,18 @@ async function check(width){
     for(const url of [link({intakeId:''}),target+'&intakeId='+first.id,target+'&no='+first.no,
       link({intakeId:second.id},other),link({intakeId:'absent',to:'confirm'}),target+'&to=new'])await missing(url);
     // Older single-intake sessions return intake instead of intakes.
-    const scoped=()=>page.route(base+'api/lookup',r=>r.fulfill({json:{ok:true,scope:'intake',token:'intake-only',intake:projected}}),{times:1});
+    const scoped=(intake=projected)=>page.route(base+'api/lookup',r=>r.fulfill({json:{ok:true,scope:'intake',token:'intake-only',intake}}),{times:1});
     await scoped();await missing(link({intakeId:first.id}));
     await scoped();await page.goto(target);await $('#cfOk').waitFor();assert.deepEqual(await receipt(),direct);
     assert.equal(await $('[data-go=profile]').count(),0);
     assert.deepEqual(confirms,[]);assert.equal(store.orders.length,count);assert.ok(!saved(second.id).orderId);
+    const no='IK-20261230-07',company='虚构东湾联合生命科学研究院转化医学与分子技术公共服务中心（北区实验室）';
+    const names=Array.from({length:36},(_,i)=>`DEMO-${String(i+1).padStart(2,'0')}`);
+    names[0]+='-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    await scoped({...projected,no,company,names,count:names.length,seq:true,type:'组织',species:'示例',
+      parts:[{name:'建库类型一',amount:10,unit:'G'},{name:'建库类型二',amount:20,unit:'G'}]});
+    await page.goto(target);await $('#cfOk').waitFor();await layout('long');
+    await checkPaper(page,width,no,company,names);
     await page.goto(target);await $('#cfOk').waitFor();
     await $('#cfOk').evaluate(b=>{b.click();b.click();});await $('.done-no b').waitFor();
     assert.deepEqual(confirms,[{id:second.id,no:second.no}]);assert.equal(store.orders.length,count+1);

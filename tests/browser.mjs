@@ -650,7 +650,7 @@ try {
         const r=await page.request.post(base+path,{data});assert.ok(r.ok(),path);return r.json();
       };
       const {inviteId}=await post('/sales/api/invites',{customerId:'C01',unitPrice:'121.01',serviceName:'测试甲',requestId:'invite-001'});
-      const {id}=await post('/customer/api/intake',{requestId:'draft-001',inviteId,kit:'测试乙'});
+      const {id}=await post('/customer/api/intake',{requestId:'draft-001',inviteId,kit:'测试乙',count:1});
       const {orderId}=await post('/customer/api/intake/confirm',{id});
       await go('/sales/');await el('[data-n="销售甲"]').click();await el('[data-sect="orders"]').click();
       await el('[data-act="quote"]').click();await el('#quotePrice').fill('152.233');await el('#quoteReason').fill('已协商');
